@@ -1,0 +1,82 @@
+# AI Context Card
+
+日常学习只读这张短卡；只有修改学习规则时才读 `AI_LEARNING_PROTOCOL.md`。
+
+## 目标
+
+按 `Nanite_Interview_Learning_Plan.md` 辅助学习 Nanite，做到省 token、不降智、证据清楚、可归档复习。
+
+## 默认读取顺序
+
+```text
+1. 当前阶段的 learning_notes/stage_xx_*.md
+2. Nanite_Interview_Learning_Plan.md 中当前阶段小段
+3. BattleFire 文章中当前阶段相关片段
+4. 当前阶段 1-3 个关键源码 / Shader 文件
+5. 必要时只查一个 PDF 概念
+```
+
+不要每次读完整协议，不要整篇读 PDF，不要扫完整工程目录。
+
+## 资料优先级
+
+```text
+L0 学习归档：stage_xx.md / 主计划
+L1 项目主线：BattleFire 文章 / 本地 006-038 工程
+L2 工程证据：源码 / Shader / RenderDoc / 程序输出
+L3 理论背景：GAMES104 / Karis / Journey / QEM / 其他 PDF
+```
+
+## 每阶段输出结构
+
+```text
+模块位置
+为什么需要
+输入
+输出
+项目实现
+证据
+面试表达
+常见追问
+小测
+```
+
+## 证据等级
+
+```text
+[代码证据] 本地源码可见
+[RenderDoc证据] 抓帧可见
+[文章证据] BattleFire 文章描述
+[PDF证据] PDF / 课程支持
+[推理] 基于上下文推断
+[待验证] 需要后续代码或抓帧确认
+```
+
+## 阶段完成标准
+
+```text
+更新对应 stage_xx.md
+写入结论卡
+写入 10 秒 / 1 分钟 / 3 分钟面试表达
+记录证据和易错点
+本地 git commit
+```
+
+## 常用口令
+
+```text
+继续阶段 1，按上下文卡来
+给我阶段 1 小测
+我回答阶段 1 小测：...
+把阶段 1 归档并提交
+用代码证据验证 ...
+用 RenderDoc 证据验证 ...
+```
+
+## 当前下一步
+
+```text
+建立 BattleFire 1-9 页标题 -> 本地阶段编号映射。
+写入 stage_00_gpu_driven_nanite_map.md。
+提交后进入阶段 1：006-008 | BVH / Hierarchy 基础。
+```

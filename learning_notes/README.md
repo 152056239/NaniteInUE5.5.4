@@ -4,9 +4,13 @@
 
 学习主计划来自仓库根目录的 `Nanite_Interview_Learning_Plan.md`。这里的文件不是替代主计划，而是把每次实际讲解后的内容沉淀下来，方便复习、提交和追踪进度。
 
-## 协作协议
+## AI 协作入口
 
-后续 AI 辅助学习默认遵循：
+日常学习默认只读短卡：
+
+[AI_CONTEXT_CARD.md](AI_CONTEXT_CARD.md)
+
+只有需要调整学习规则、重构流程或解释完整协作方式时，才读完整协议：
 
 [AI_LEARNING_PROTOCOL.md](AI_LEARNING_PROTOCOL.md)
 
