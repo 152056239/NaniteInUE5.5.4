@@ -1,6 +1,6 @@
 # AI Context Card
 
-日常学习只读这张短卡；只有修改学习规则时才读 `AI_LEARNING_PROTOCOL.md`。
+日常学习只读这张短卡和 `LEARNING_STATE.md`；只有修改学习规则时才读 `AI_LEARNING_PROTOCOL.md`。
 
 ## 目标
 
@@ -17,6 +17,12 @@
 ```
 
 不要每次读完整协议，不要整篇读 PDF，不要扫完整工程目录。
+
+当前阶段和下一步记录在：
+
+```text
+learning_notes/LEARNING_STATE.md
+```
 
 ## 资料优先级
 
@@ -71,12 +77,4 @@ L3 理论背景：GAMES104 / Karis / Journey / QEM / 其他 PDF
 把阶段 1 归档并提交
 用代码证据验证 ...
 用 RenderDoc 证据验证 ...
-```
-
-## 当前下一步
-
-```text
-建立 BattleFire 1-9 页标题 -> 本地阶段编号映射。
-写入 stage_00_gpu_driven_nanite_map.md。
-提交后进入阶段 1：006-008 | BVH / Hierarchy 基础。
 ```

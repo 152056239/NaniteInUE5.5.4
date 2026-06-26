@@ -6,9 +6,13 @@
 
 ## AI 协作入口
 
-日常学习默认只读短卡：
+日常学习默认先读短卡：
 
 [AI_CONTEXT_CARD.md](AI_CONTEXT_CARD.md)
+
+当前进度和下一步单独记录在：
+
+[LEARNING_STATE.md](LEARNING_STATE.md)
 
 只有需要调整学习规则、重构流程或解释完整协作方式时，才读完整协议：
 

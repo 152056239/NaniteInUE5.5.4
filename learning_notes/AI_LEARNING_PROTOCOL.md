@@ -334,24 +334,12 @@ git commit -m "Document stage X ..."
 4. 回报提交 hash
 ```
 
-## 9. 当前下一步
+## 9. 当前进度
 
-当前最优下一步：
-
-```text
-1. 读取 BattleFire 文章 1-9 页标题，建立文章页码 -> 本地阶段编号映射。
-2. 把映射写入 stage_00。
-3. 提交映射。
-4. 进入阶段 1：006-008 | BVH / Hierarchy 基础。
-```
-
-阶段 1 需要读取的最小材料：
+当前阶段、下一步和最近提交不写在本文，统一记录在：
 
 ```text
-learning_notes/stage_01_bvh_hierarchy_basics.md
-Nanite_Interview_Learning_Plan.md 中阶段 1 小段
-BattleFire 的 BVH 数据相关片段
-007单线程遍历BVH的所有节点/Nanite.cpp
-008通过数据画出NaniteMesh的BVH树/Nanite.cpp
-必要时对照 038实现虚幻的LOD自动切换逻辑/Res/Shader/NodeAndClusterCull.hlsl
+learning_notes/LEARNING_STATE.md
 ```
+
+这样完整协议保持稳定，日常恢复上下文只需要读短卡和状态文件。
