@@ -1,6 +1,6 @@
 # 阶段 0 - GPU-driven 几何管线与 Nanite 知识体系地图
 
-状态：已建立首版，待结合 GAMES104 视频和 PDF 继续补充证据。
+状态：已建立首版，待结合 GAMES104 视频、BattleFire 文章和 PDF 继续补充证据。
 
 ## 本阶段目标
 
@@ -10,19 +10,62 @@
 - Nanite 为什么不能只理解成自动 LOD。
 - 离线构建和运行时渲染的边界在哪里。
 - `Cluster / Hierarchy / Page / Culling / Rasterization / VisBuffer` 分别站在管线的什么位置。
-- PDF 概念如何映射到本 DX12 教学项目。
+- BattleFire 文章和 PDF 概念如何映射到本 DX12 教学项目。
 
 ## 资料顺序
 
 ```text
 0. GAMES104 第 22 节：GPU驱动的几何管线 - Nanite
-1. nanite-for-educators-and-students-2-b01ced77f058.pdf
-2. Journey_to_Nanite.pdf
-3. Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf
-4. Quadric Error Metrics.pdf
-5. Nanite - Multiresolution structures for interactive visualization of very large 3D datasets.pdf
-6. Nanite+GPU+Driven+Materials.pdf
+1. BattleFire 图形学宝典：使用D3D手搓Nanite
+2. nanite-for-educators-and-students-2-b01ced77f058.pdf
+3. Journey_to_Nanite.pdf
+4. Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf
+5. Quadric Error Metrics.pdf
+6. Nanite - Multiresolution structures for interactive visualization of very large 3D datasets.pdf
+7. Nanite+GPU+Driven+Materials.pdf
 ```
+
+## BattleFire 文章定位
+
+链接：
+
+```text
+https://edu.battlefire.cn/#/readtext?bid=129&name=%E6%89%8B%E6%90%93%E8%99%9A%E5%B9%BB5.5.4%E4%B8%AD%E7%9A%84Nanite
+```
+
+浏览器确认可访问：
+
+```text
+标题：使用D3D手搓Nanite - 图形学宝典
+当前可见页：3/9
+当前可见章节：代码实践 / BVH数据 / 虚幻NaniteBuild
+```
+
+它在学习体系里的作用：
+
+```text
+GAMES104
+   -> 帮助建立 GPU-driven geometry pipeline 的宏观位置
+
+BattleFire 图形学宝典
+   -> 对齐本地 006-038 阶段工程实现
+
+Karis / Journey / QEM PDF
+   -> 补理论来源、设计动机和权威表达
+
+本地代码 + RenderDoc
+   -> 验证每个 pass 的输入、输出和资源流
+```
+
+当前已读到的关键点：
+
+- 每个 NaniteMesh 对应一棵 BVH 树。
+- BVH 节点在内存中顺序存储。
+- 每个 BVH node 内部包含 4 个 child。
+- child 可能是叶子节点，也可能指向另一个 BVH 节点。
+- 叶子节点指向若干 Cluster，并能解码出 Cluster 所在分页和范围。
+
+阶段 0 只用它建立“文章 -> 本地工程”的路线感。后续进入阶段 1 时，再把 `BVH数据` 这部分和 `006-008` 目录一起精读。
 
 ## GPU-driven Geometry Pipeline 是什么
 
@@ -153,22 +196,22 @@ Nanite 先解决“每个像素看见谁”，再进入后续材质或可视化�
 ## 和本项目的映射
 
 ```text
-PDF / 视频中的 Cluster
+PDF / 视频 / 文章中的 Cluster
    -> ClusterPageData / packedCluster
 
-PDF / 视频中的 Hierarchy
+PDF / 视频 / 文章中的 Hierarchy
    -> mitsuba.bvh / HierarchyBuffer
 
-PDF / 视频中的 runtime traversal
+PDF / 视频 / 文章中的 runtime traversal
    -> NodeAndClusterCull.hlsl
 
-PDF / 视频中的 GPU cluster culling
+PDF / 视频 / 文章中的 GPU cluster culling
    -> ClusterCull.hlsl
 
-PDF / 视频中的 hardware rasterization
+PDF / 视频 / 文章中的 hardware rasterization
    -> HWRasterize.hlsl
 
-PDF / 视频中的 Visibility Buffer
+PDF / 视频 / 文章中的 Visibility Buffer
    -> VisBuffer64
 ```
 
@@ -235,7 +278,7 @@ Nanite 的做法是先在离线阶段把高模切成很多小的 Cluster，再�
 应对：
 
 ```text
-先用视频和 PDF 建立概念地图，再把 Cluster、Hierarchy、Page、VisBuffer 映射到项目资源和 pass。
+先用视频、BattleFire 文章和 PDF 建立概念地图，再把 Cluster、Hierarchy、Page、VisBuffer 映射到项目资源和 pass。
 ```
 
 ### 坑点 3：只讲几何选择，不讲 Visibility Buffer
@@ -257,5 +300,6 @@ Nanite 不只是选出要画的 Cluster，还要把几何可见性结果写到 V
 ## 待补充
 
 - GAMES104 第 22 节实际观看后的 5-8 句话总结。
+- BattleFire 文章 1-9 页目录和本地阶段编号映射。
 - PDF 快速阅读后的具体页码或图示定位。
 - RenderDoc 中 pass 链截图或事件名记录。

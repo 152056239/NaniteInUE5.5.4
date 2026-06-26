@@ -35,11 +35,12 @@
 - 不重度啃 PDF，不做论文复述。
 - 不把教学项目说成完整 UE5 Nanite。
 
-PDF、代码、RenderDoc 的定位：
+资料、代码、RenderDoc 的定位：
 
 ```text
 PDF       -> 理论来源和设计动机
 GAMES104  -> 中文框架课，用来快速建立 Nanite 总体认知
+BattleFire -> 项目主线文章，用来对齐本地 006-038 阶段实现
 代码      -> 本项目的工程实现
 RenderDoc -> 一帧内真实资源流动的证据
 面试表达  -> 把理解压缩成可讲清楚的话
@@ -147,6 +148,54 @@ Nanite 的核心不是简单替代传统 LOD，而是把超高精度网格预处
 我理解 Nanite 不能只当成自动 LOD，它更像 GPU-driven geometry pipeline 的一个代表实现。离线阶段把高模组织成 Cluster 和 Hierarchy，运行时尽量让 GPU 完成层级遍历、Cluster 筛选和光栅化，最后写入 Visibility Buffer。我的 DX12 项目虽然是教学实现，但也按这个方向实现了 NodeAndClusterCull、ClusterCull、HWRasterize 和 VisBuffer64。
 ```
 
+## 3.2 配套文章使用方式
+
+### BattleFire 图形学宝典：使用D3D手搓Nanite
+
+来源：
+
+- 链接：`https://edu.battlefire.cn/#/readtext?bid=129&name=%E6%89%8B%E6%90%93%E8%99%9A%E5%B9%BB5.5.4%E4%B8%AD%E7%9A%84Nanite`
+- 标题：`使用D3D手搓Nanite - 图形学宝典`
+- 用途：作为本项目 `006-038` 阶段学习的主线文章，把理论概念和本地 DX12 工程实现接起来。
+
+学习定位：
+
+```text
+GAMES104 用来建立 GPU-driven geometry pipeline 的宏观背景。
+BattleFire 文章用来对齐本地“手搓 UE5.5.4 Nanite”的工程阶段。
+Karis / Journey / QEM 等 PDF 用来补理论来源、设计动机和面试权威表述。
+本地代码和 RenderDoc 用来做最终工程证据。
+```
+
+重点关注：
+
+- 文章如何把 UE5.5.4 Nanite 的概念拆到可运行的 DX12 教学工程里。
+- 每一页提到的工程阶段，分别对应本地哪个编号目录。
+- 文章里的 BVH、Page、Cluster、VisBuffer、ClusterCull、HWRasterize 描述如何映射到本项目源码。
+- 文章提到的 UE NaniteBuild / 数据导出 / runtime pass 链路，哪些是教学工程保留的，哪些是完整 UE5 才有的。
+
+不重度关注：
+
+- 不把文章当成完整 UE5 Nanite 源码说明。
+- 不逐字搬运文章内容。
+- 不只看文章结论，关键资源流仍要用本地代码和 RenderDoc 验证。
+
+阶段学习中的使用方式：
+
+```text
+每进入一个项目阶段：
+1. 先读 BattleFire 对应页，明确这个阶段在做什么。
+2. 再看本地对应编号目录的关键源码。
+3. 再用 RenderDoc 或程序输出找证据。
+4. 最后压缩成 1 分钟面试表达。
+```
+
+面试表达：
+
+```text
+我学习这个教学工程时，会把 BattleFire 的手搓 Nanite 文章当作项目主线，因为它直接对应本地 006-038 的阶段实现。但我不会把它当成完整 UE5 Nanite 本身，而是用 Karis SIGGRAPH、Journey to Nanite 等资料补理论边界，再用本地代码和 RenderDoc 证明每个 pass 的输入输出。
+```
+
 ### Journey_to_Nanite.pdf
 
 用途：理解 Nanite 为什么出现。
@@ -221,27 +270,31 @@ Nanite 的核心不是简单替代传统 LOD，而是把超高精度网格预处
    目标：先用中文课程建立 GPU-driven geometry pipeline 和 Nanite 的整体位置。
    读法/看法：只抓主线，不逐字记笔记。
 
-1. nanite-for-educators-and-students-2-b01ced77f058.pdf
+1. BattleFire 图形学宝典：使用D3D手搓Nanite
+   目标：建立本地 DX12 教学工程和 Nanite 概念之间的阶段映射。
+   读法/看法：阶段 0 只浏览总目录和当前可访问页，后续每个项目阶段再精读对应页。
+
+2. nanite-for-educators-and-students-2-b01ced77f058.pdf
    目标：建立最粗的概念。
    读法：只读整体介绍、适用场景、传统 LOD 对比。
 
-2. Journey_to_Nanite.pdf
+3. Journey_to_Nanite.pdf
    目标：理解为什么需要 Nanite。
    读法：重点看动机、传统几何管线痛点、Virtualized Geometry 的提出。
 
-3. Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf
+4. Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf
    目标：建立技术主干。
    读法：重点找 Cluster、Hierarchy、Culling、Rasterization、Visibility Buffer、Streaming。
 
-4. Quadric Error Metrics.pdf
+5. Quadric Error Metrics.pdf
    目标：知道误差度量从哪里来。
    读法：只理解“简化需要误差度量”，不推公式。
 
-5. Nanite - Multiresolution structures for interactive visualization of very large 3D datasets.pdf
+6. Nanite - Multiresolution structures for interactive visualization of very large 3D datasets.pdf
    目标：理解多分辨率层级思想背景。
    读法：只看多分辨率结构和按需细化思想。
 
-6. Nanite+GPU+Driven+Materials.pdf
+7. Nanite+GPU+Driven+Materials.pdf
    目标：知道 VisBuffer 之后还有材质解析。
    读法：放到后期，只先建立位置感。
 ```
