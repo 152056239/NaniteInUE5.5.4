@@ -1,6 +1,6 @@
 # 阶段 0 - GPU-driven 几何管线与 Nanite 知识体系地图
 
-状态：已建立首版，待结合 GAMES104 视频、BattleFire 文章和 PDF 继续补充证据。
+状态：已建立首版和 BattleFire 目录映射，待结合 GAMES104 视频和 PDF 继续补充证据。
 
 ## 本阶段目标
 
@@ -66,6 +66,43 @@ Karis / Journey / QEM PDF
 - 叶子节点指向若干 Cluster，并能解码出 Cluster 所在分页和范围。
 
 阶段 0 只用它建立“文章 -> 本地工程”的路线感。后续进入阶段 1 时，再把 `BVH数据` 这部分和 `006-008` 目录一起精读。
+
+## BattleFire 1-9 页 -> 本地阶段映射
+
+读取方式：
+
+```text
+阶段 0 只抽取页标题、关键章节名和“详情参考视频”名。
+后续每个项目阶段再精读对应页，不在阶段 0 吃完整文章。
+```
+
+| BattleFire 页 | 页标题 / 章节信号 | 对应本地阶段 | 本地目录 / 主题 | 阶段 0 结论 |
+|---|---|---|---|---|
+| 1/9 | `简介`、`Nanite Build`、`Culling`、`Rasterization`、`Streaming`、`Shading`、`VisBuffer64` | 阶段 0 总览 | 知识地图，不对应单一目录 | 文章先把 Nanite 拆成 build、culling、rasterization、streaming、shading 和 VisBuffer64，适合做全局路线图。 |
+| 2/9 | `Nanite的核心目标`、`参考源码`、`Karis的视频`、`正式进入Nanite` | 阶段 0 + 阶段 1 | 目标认知；`006-008` 的 BVH / Hierarchy 入口 | 这一页把“无极 LOD”和核心数据结构作为入口，并点出 BVH 组织、四叉树和主干逻辑。 |
+| 3/9 | `代码实践`、`BVH数据`、`虚幻NaniteBuild` | 阶段 1 | `006`、`007单线程遍历BVH的所有节点`、`008通过数据画出NaniteMesh的BVH树` | 这一页正式进入 BVH 数据：NaniteMesh 对应 BVH，BVH node 有 4 个 child，child 可能是叶子或继续指向节点。 |
+| 4/9 | `在GPU上把玩数据` | 阶段 1 + 阶段 2 | `007-008` BVH 遍历 / 画树；`009-010` 叶子节点、Cluster 信息、分页加载后 BVH | 这一页从“看结构”推进到“打印叶子和分页后的叶子”，对应阶段 1、2 的证据入口。 |
+| 5/9 | `构建最小系统` | 阶段 3 + 阶段 4 + 阶段 5 + 阶段 6 前半 | `011-015` 最小系统；`016-017` 按层遍历 / MipLevel；`018` 第一个三角形；`019-020` NaniteMesh / MipLevel=10 | 这一页把框架、VisBuffer64、SwapChain、硬件光栅、按层遍历和第一批 ClusterPageData 串起来。 |
+| 6/9 | `逻辑串联` | 阶段 6 + 阶段 7 + 阶段 8 + 阶段 9 + 阶段 10 前半 | `021-022` 读 Cluster 渲染；`023-025` VisBuffer64 / 多 Cluster；`026-030` LOD、深度、UE 矩阵；`031-034` VisitNode / 分层剔除；`035` 新硬件光栅内存 | 这一页覆盖最长的工程串联：从能画 Cluster，到 VisBuffer64、多 Cluster、矩阵对齐、VisitNode 和多 pass BVH 剔除。 |
+| 7/9 | `自动化LOD` | 阶段 10 | `036插入ClusterCull的渲染节点`、`037新的ClusterPageData数据结构`、`038实现虚幻的LOD自动切换逻辑` | 这一页收束到自动 LOD：先从 BVH 里输出候选 Cluster，再用 ClusterCull 删除不合适的 Cluster，最终观察距离变化下的 LOD 切换。 |
+| 8/9 | `虚幻里的HWRasterize`、`Primitive Shader的开关`、`Mesh Shader的开关`、`开启VS+PS流程`、`虚幻里的RasterBinInit` | 阶段 5 / 阶段 10 的虚幻源码补充 | 本项目硬件光栅相关阶段；更多是 UE 原版 HWRasterize 背景 | 本地教学工程主要走简化硬件光栅路径；这一页后续用于对比 UE 原版 Primitive Shader / Mesh Shader / VS+PS 选择。 |
+| 9/9 | `简介`、`ToDo` | 后续扩展 | 当前 006-038 主线外 | 这一页是 Nanite Everything 和后续方向，不作为当前 006-038 面试主线的重点。 |
+
+一句话路线：
+
+```text
+BattleFire 1-2 页建立目标和总图；3-4 页对应 BVH / Hierarchy / 叶子分页；5-6 页对应最小系统、VisBuffer64、Cluster 渲染、LOD 参数和 VisitNode；7 页对应 ClusterCull 与自动 LOD；8-9 页作为 UE 原版光栅化和后续扩展背景。
+```
+
+阶段推进规则：
+
+```text
+阶段 1 精读 BattleFire 2-4 页中的 BVH / Hierarchy 片段。
+阶段 2 精读 BattleFire 4 页中的叶子节点、Cluster 和分页片段。
+阶段 3-6 精读 BattleFire 5 页。
+阶段 7-10 精读 BattleFire 6-7 页。
+阶段 8 页只在讲 HWRasterize 与 UE 原版路径差异时补读。
+```
 
 ## GPU-driven Geometry Pipeline 是什么
 
@@ -300,6 +337,5 @@ Nanite 不只是选出要画的 Cluster，还要把几何可见性结果写到 V
 ## 待补充
 
 - GAMES104 第 22 节实际观看后的 5-8 句话总结。
-- BattleFire 文章 1-9 页目录和本地阶段编号映射。
 - PDF 快速阅读后的具体页码或图示定位。
 - RenderDoc 中 pass 链截图或事件名记录。

@@ -7,19 +7,19 @@
 ## 当前状态
 
 ```text
-当前阶段：阶段 0 - GPU-driven 几何管线与 Nanite 知识体系地图
-当前任务：建立 BattleFire 1-9 页标题 -> 本地阶段编号映射
-下一阶段：阶段 1 - 006-008 | BVH / Hierarchy 基础
+当前阶段：阶段 1 - 006-008 | BVH / Hierarchy 基础
+当前任务：精读 BattleFire 2-4 页中的 BVH / Hierarchy 片段，并对照 006-008 本地工程
+下一阶段：阶段 2 - 009-010 | 叶子节点与分页数据加载
 ```
 
 ## 下一步
 
 ```text
-1. 读取 BattleFire 文章 1-9 页标题和关键章节名。
-2. 建立文章页码 -> 本地阶段编号 / 主题的映射。
-3. 写入 learning_notes/stage_00_gpu_driven_nanite_map.md。
-4. 本地提交。
-5. 进入阶段 1：006-008 | BVH / Hierarchy 基础。
+1. 读取 learning_notes/stage_01_bvh_hierarchy_basics.md。
+2. 读取 Nanite_Interview_Learning_Plan.md 中阶段 1 小段。
+3. 精读 BattleFire 2-4 页里和 BVH / Hierarchy 相关的片段。
+4. 只读取 006-008 中 1-3 个关键代码 / 数据文件作为证据。
+5. 按“位置、为什么、输入、输出、项目实现、证据、面试表达、小测”推进阶段 1。
 ```
 
 ## 使用说明
