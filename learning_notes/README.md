@@ -4,80 +4,96 @@
 
 学习主计划来自仓库根目录的 `Nanite_Interview_Learning_Plan.md`。这里的文件不是替代主计划，而是把每次实际讲解后的内容沉淀下来，方便复习、提交和追踪进度。
 
-## AI 协作入口
+## 文档架构
 
-日常学习默认先读短卡：
+这个目录分成四类文件，各自职责不同，不能混用：
 
-[AI_CONTEXT_CARD.md](AI_CONTEXT_CARD.md)
-
-当前进度和下一步单独记录在：
-
-[LEARNING_STATE.md](LEARNING_STATE.md)
-
-只有需要调整学习规则、重构流程或解释完整协作方式时，才读完整协议：
-
-[AI_LEARNING_PROTOCOL.md](AI_LEARNING_PROTOCOL.md)
-
-核心原则：
-
-```text
-先读归档
-只读当前阶段必要材料
-讲解标注证据等级
-小测驱动补洞
-讲完写入 stage_xx.md
-每阶段本地提交一次
-```
-
-## 归档规则
-
-每个阶段固定产出一份 Markdown：
-
-```text
-模块在总管线的位置
--> 为什么需要它
--> 输入是什么
--> 输出是什么
--> 项目实现在哪里
--> RenderDoc 如何验证
--> 面试如何表达
--> 常见追问和项目应对
-```
-
-每次学习后更新对应阶段文件。阶段完成时，至少补齐这 4 个交付物：
-
-```text
-1. 一张小架构图
-2. 一段 1 分钟面试表达
-3. 一次 RenderDoc 证据
-4. 一个追问清单
-```
-
-## 阶段文件
-
-| 阶段 | 文件 | 状态 |
+| 文件 | 职责 | 读取频率 |
 |---|---|---|
-| 阶段 0 | [stage_00_gpu_driven_nanite_map.md](stage_00_gpu_driven_nanite_map.md) | 已建立首版 |
-| 阶段 1 | [stage_01_bvh_hierarchy_basics.md](stage_01_bvh_hierarchy_basics.md) | 待讲解 |
-| 阶段 2 | [stage_02_leaf_nodes_and_paged_data.md](stage_02_leaf_nodes_and_paged_data.md) | 待讲解 |
-| 阶段 3 | [stage_03_minimal_dx12_runtime.md](stage_03_minimal_dx12_runtime.md) | 待讲解 |
-| 阶段 4 | [stage_04_layer_traversal_and_miplevel.md](stage_04_layer_traversal_and_miplevel.md) | 待讲解 |
-| 阶段 5 | [stage_05_first_hardware_raster_triangle.md](stage_05_first_hardware_raster_triangle.md) | 待讲解 |
-| 阶段 6 | [stage_06_cluster_page_data_rendering.md](stage_06_cluster_page_data_rendering.md) | 待讲解 |
-| 阶段 7 | [stage_07_visbuffer64_and_multi_cluster.md](stage_07_visbuffer64_and_multi_cluster.md) | 待讲解 |
-| 阶段 8 | [stage_08_lod_depth_and_ue_matrices.md](stage_08_lod_depth_and_ue_matrices.md) | 待讲解 |
-| 阶段 9 | [stage_09_visitnode_layered_bvh_culling.md](stage_09_visitnode_layered_bvh_culling.md) | 待讲解 |
-| 阶段 10 | [stage_10_clustercull_hwraster_auto_lod.md](stage_10_clustercull_hwraster_auto_lod.md) | 待讲解 |
+| [AI_CONTEXT_CARD.md](AI_CONTEXT_CARD.md) | AI 日常协作短规则，保持稳定 | 每次学习前读 |
+| [LEARNING_STATE.md](LEARNING_STATE.md) | 当前阶段、当前任务、下一步 | 每次学习前读 |
+| [AI_LEARNING_PROTOCOL.md](AI_LEARNING_PROTOCOL.md) | 完整协作协议和设计说明 | 只有改规则时读 |
+| `stage_xx_*.md` | 每个阶段的讲解、证据、面试表达、追问 | 学到对应阶段时读写 |
 
-## 当前学习入口
+根目录文件职责：
 
-当前从阶段 0 开始：
+| 文件 | 职责 |
+|---|---|
+| `Nanite_Interview_Learning_Plan.md` | 总学习路线、阶段划分、阶段目标 |
+| `006-038` 工程目录 | 本地 DX12 教学工程实现 |
+| PDF / BattleFire / GAMES104 | 理论、文章主线和外部资料 |
+
+当前进度不要写在 README。当前走到哪一步，只看 [LEARNING_STATE.md](LEARNING_STATE.md)。
+
+## 日常入口
+
+每次恢复学习时，默认只读：
 
 ```text
-GAMES104 第 22 节
--> PDF 框架认知
--> Nanite 知识体系地图
--> 项目资源和 pass 映射
+1. learning_notes/AI_CONTEXT_CARD.md
+2. learning_notes/LEARNING_STATE.md
+3. 当前阶段 stage_xx_*.md
 ```
 
-阶段 0 完成后进入阶段 1：`006-008 | BVH / Hierarchy 基础`。
+只有当学习规则本身需要调整时，才读：
+
+```text
+learning_notes/AI_LEARNING_PROTOCOL.md
+```
+
+## 学习路线
+
+整体推进顺序来自主计划，不在 README 中记录“当前进度”：
+
+| 阶段 | 主题 | 归档文件 |
+|---|---|---|
+| 阶段 0 | GPU-driven 几何管线与 Nanite 知识体系地图 | [stage_00_gpu_driven_nanite_map.md](stage_00_gpu_driven_nanite_map.md) |
+| 阶段 1 | `006-008` BVH / Hierarchy 基础 | [stage_01_bvh_hierarchy_basics.md](stage_01_bvh_hierarchy_basics.md) |
+| 阶段 2 | `009-010` 叶子节点与分页数据加载 | [stage_02_leaf_nodes_and_paged_data.md](stage_02_leaf_nodes_and_paged_data.md) |
+| 阶段 3 | `011-015` Nanite 最小 DX12 渲染框架 | [stage_03_minimal_dx12_runtime.md](stage_03_minimal_dx12_runtime.md) |
+| 阶段 4 | `016-017` 按层遍历与 MipLevel | [stage_04_layer_traversal_and_miplevel.md](stage_04_layer_traversal_and_miplevel.md) |
+| 阶段 5 | `018` 硬件光栅化第一个三角形 | [stage_05_first_hardware_raster_triangle.md](stage_05_first_hardware_raster_triangle.md) |
+| 阶段 6 | `019-022` ClusterPageData 与 Cluster 读取渲染 | [stage_06_cluster_page_data_rendering.md](stage_06_cluster_page_data_rendering.md) |
+| 阶段 7 | `023-025` VisBuffer64 与多 Cluster | [stage_07_visbuffer64_and_multi_cluster.md](stage_07_visbuffer64_and_multi_cluster.md) |
+| 阶段 8 | `026-030` LOD、深度与 UE 矩阵对齐 | [stage_08_lod_depth_and_ue_matrices.md](stage_08_lod_depth_and_ue_matrices.md) |
+| 阶段 9 | `031-034` VisitNode 与分层 BVH 剔除 | [stage_09_visitnode_layered_bvh_culling.md](stage_09_visitnode_layered_bvh_culling.md) |
+| 阶段 10 | `035-038` ClusterCull、硬件光栅内存与自动 LOD | [stage_10_clustercull_hwraster_auto_lod.md](stage_10_clustercull_hwraster_auto_lod.md) |
+
+## 每阶段推进闭环
+
+每个阶段按同一套结构学习和归档：
+
+```text
+1. 阶段定位：它在 Nanite 总管线中的位置
+2. 问题动机：为什么需要这个模块
+3. 数据流：输入是什么，输出是什么，谁消费输出
+4. 项目映射：对应本地哪些目录、C++ 文件、HLSL 文件
+5. 证据验证：代码证据、文章证据、PDF 证据、RenderDoc 证据
+6. 面试表达：10 秒版、1 分钟版、3 分钟版
+7. 追问清单：3-5 个常见追问和回答方向
+8. 归档提交：更新 stage_xx.md 并本地 git commit
+```
+
+## 资料使用架构
+
+资料按优先级使用，避免到处抓一把：
+
+```text
+L0 学习归档
+   -> stage_xx.md / 主计划
+
+L1 项目主线
+   -> BattleFire 图形学宝典 / 本地 006-038 工程
+
+L2 工程证据
+   -> C++ / HLSL / RenderDoc / 程序输出
+
+L3 理论背景
+   -> GAMES104 / Karis / Journey / QEM / 其他 PDF
+```
+
+原则：
+
+```text
+先读归档，再读文章和代码；只有概念边界不清楚时才查 PDF。
+```

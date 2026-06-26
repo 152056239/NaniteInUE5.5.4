@@ -22,15 +22,6 @@
 5. 进入阶段 1：006-008 | BVH / Hierarchy 基础。
 ```
 
-## 最近提交
-
-```text
-844c47d Add concise AI context card
-e728154 Add AI learning protocol
-c48d4c4 Add BattleFire Nanite article to learning plan
-84c74d5 Add Nanite learning notes
-```
-
 ## 使用说明
 
 日常恢复上下文时读取：
@@ -39,4 +30,10 @@ c48d4c4 Add BattleFire Nanite article to learning plan
 1. learning_notes/AI_CONTEXT_CARD.md
 2. learning_notes/LEARNING_STATE.md
 3. 当前阶段 stage_xx.md
+```
+
+提交历史用 git 查询，不手写在状态文件中：
+
+```text
+git log --oneline -5
 ```
