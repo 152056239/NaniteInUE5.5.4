@@ -4,6 +4,23 @@
 
 学习主计划来自仓库根目录的 `Nanite_Interview_Learning_Plan.md`。这里的文件不是替代主计划，而是把每次实际讲解后的内容沉淀下来，方便复习、提交和追踪进度。
 
+## 协作协议
+
+后续 AI 辅助学习默认遵循：
+
+[AI_LEARNING_PROTOCOL.md](AI_LEARNING_PROTOCOL.md)
+
+核心原则：
+
+```text
+先读归档
+只读当前阶段必要材料
+讲解标注证据等级
+小测驱动补洞
+讲完写入 stage_xx.md
+每阶段本地提交一次
+```
+
 ## 归档规则
 
 每个阶段固定产出一份 Markdown：
