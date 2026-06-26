@@ -1,0 +1,42 @@
+# Visual Studio workspace state
+.vs/
+**/.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.VC.db
+*.VC.opendb
+
+# Visual Studio and compiler outputs
+**/x64/
+**/x86/
+**/arm64/
+**/Debug/
+**/Release/
+**/bin/
+**/obj/
+*.obj
+*.pdb
+*.ilk
+*.exe
+*.exp
+*.lib
+*.idb
+*.ipch
+*.pch
+*.tlog
+*.lastbuildstate
+*.recipe
+*.log
+
+# NuGet package caches restored by Visual Studio
+**/packages/
+
+# RenderDoc captures can be very large. Keep notes and screenshots in Markdown instead.
+*.rdc
+
+# Local probes and scratch files
+__pdf_probe.py
+tmp/
+output/

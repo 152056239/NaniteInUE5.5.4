@@ -1,0 +1,261 @@
+# 阶段 0 - GPU-driven 几何管线与 Nanite 知识体系地图
+
+状态：已建立首版，待结合 GAMES104 视频和 PDF 继续补充证据。
+
+## 本阶段目标
+
+阶段 0 不深读源码，也不推论文公式。目标是先建立 Nanite 的整体坐标系：
+
+- Nanite 为什么属于 GPU-driven geometry pipeline。
+- Nanite 为什么不能只理解成自动 LOD。
+- 离线构建和运行时渲染的边界在哪里。
+- `Cluster / Hierarchy / Page / Culling / Rasterization / VisBuffer` 分别站在管线的什么位置。
+- PDF 概念如何映射到本 DX12 教学项目。
+
+## 资料顺序
+
+```text
+0. GAMES104 第 22 节：GPU驱动的几何管线 - Nanite
+1. nanite-for-educators-and-students-2-b01ced77f058.pdf
+2. Journey_to_Nanite.pdf
+3. Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf
+4. Quadric Error Metrics.pdf
+5. Nanite - Multiresolution structures for interactive visualization of very large 3D datasets.pdf
+6. Nanite+GPU+Driven+Materials.pdf
+```
+
+## GPU-driven Geometry Pipeline 是什么
+
+用 5-8 句话讲：
+
+1. 传统渲染管线里，CPU 通常负责遍历场景、判断可见性、选择 LOD，并提交大量 draw call。
+2. 当场景物体和几何细节变得非常多时，CPU 侧 draw call 提交、状态切换和逐对象调度会成为瓶颈。
+3. GPU-driven geometry pipeline 的核心思想是让 CPU 提供大块数据和少量调度，让 GPU 自己完成更多选择、剔除和绘制准备。
+4. 这些 GPU 侧工作通常包括 culling、LOD selection、work generation、indirect draw 或自定义光栅化。
+5. 这样做的好处是减少 CPU 提交压力，并利用 GPU 的并行能力处理大量几何单元。
+6. Nanite 可以看成 GPU-driven geometry pipeline 的代表实现之一，因为它把高模几何预处理成 Cluster 和 Hierarchy，再在运行时让 GPU 参与层级选择、Cluster 筛选和光栅化。
+7. Nanite 的输出不是传统意义上直接着色后的颜色，而是先生成 Visibility Buffer，记录每个像素最终看到的几何身份和深度。
+
+## Nanite 在 GPU-driven Pipeline 中的位置
+
+```mermaid
+flowchart TD
+    A["传统高模资产"] --> B["离线构建 Cluster / Hierarchy / Page"]
+    B --> C["运行时加载 HierarchyBuffer / ClusterPageData"]
+    C --> D["GPU 层级遍历: NodeAndClusterCull"]
+    D --> E["GPU Cluster 筛选: ClusterCull"]
+    E --> F["GPU 光栅化: HWRasterize / SWRasterize"]
+    F --> G["Visibility Buffer: VisBuffer64"]
+    G --> H["Material Resolve / Visualization"]
+    H --> I["SwapChain / 屏幕"]
+```
+
+关键理解：
+
+```text
+Nanite 不是只替你切 LOD。
+Nanite 是把高精度几何变成可被 GPU 高效筛选、调度和光栅化的数据结构与运行时管线。
+```
+
+## Nanite 总管线
+
+```text
+高模资产
+   ->
+离线切分为 Cluster
+   ->
+构建 Cluster Group / Hierarchy / BVH
+   ->
+打包 ClusterPageData / Page
+   ->
+运行时加载 HierarchyBuffer 和 ClusterPageData
+   ->
+每帧根据相机遍历 Hierarchy
+   ->
+根据屏幕误差决定展开节点还是输出候选 Cluster
+   ->
+ClusterCull 筛出可见 Cluster
+   ->
+VisibleClustersSWHW
+   ->
+Hardware Rasterize
+   ->
+VisBuffer64
+   ->
+Visualization / Material Resolve
+   ->
+SwapChain / 屏幕
+```
+
+## 离线构建 vs 运行时渲染
+
+```mermaid
+flowchart LR
+    subgraph Offline["离线构建"]
+        A["高模 Mesh"] --> B["切分 Cluster"]
+        B --> C["构建 Cluster Group"]
+        C --> D["构建 Hierarchy / BVH"]
+        D --> E["计算误差信息"]
+        E --> F["打包 Page / ClusterPageData"]
+    end
+
+    subgraph Runtime["运行时渲染"]
+        G["加载 HierarchyBuffer / ClusterPageData"] --> H["NodeAndClusterCull"]
+        H --> I["ClusterCull"]
+        I --> J["HWRasterize"]
+        J --> K["VisBuffer64"]
+        K --> L["Visualization / Material Resolve"]
+    end
+
+    F --> G
+```
+
+边界一句话：
+
+```text
+离线阶段负责把高模变成运行时可快速选择的数据结构；运行时阶段负责根据当前相机、屏幕误差和可见性，从这些数据里选出当前该画的 Cluster 并生成可见性结果。
+```
+
+## 核心概念表
+
+| 概念 | 当前阶段要会说的话 | 本项目对应 |
+|---|---|---|
+| `Cluster` | Nanite 的基本可绘制几何单元，比完整 Mesh 更细 | `packedCluster` / `ClusterPageData` |
+| `Cluster Group` | 多个 Cluster 的上层组织，用来构建多分辨率层级 | PDF 重点，本项目更多体现为层级构建结果 |
+| `Hierarchy / BVH` | 运行时从粗到细选择 Cluster 的目录结构 | `mitsuba.bvh` / `HierarchyBuffer` |
+| `Page / ClusterPageData` | 真正存放 Cluster 几何数据的分页数据 | `ClusterPageData` |
+| `GPU Culling` | GPU 侧完成节点、Cluster 或实例的筛选 | `NodeAndClusterCull.hlsl` / `ClusterCull.hlsl` |
+| `Rasterization` | 把可见 Cluster 转成像素级可见性结果 | `HWRasterize.hlsl` |
+| `Visibility Buffer` | 每个像素记录看见的几何身份和深度，不是最终颜色 | `VisBuffer64` |
+
+## 视频高频词
+
+### Cluster
+
+高模被切成许多小的几何块。运行时不是以完整模型为基本选择单位，而是以 Cluster 为更细粒度的选择和绘制单位。
+
+### Hierarchy
+
+Cluster 不能每帧全遍历，所以需要层级结构。运行时先判断粗层级是否需要展开，再决定是否进入更细节点。
+
+### GPU Culling
+
+GPU-driven 的关键是把大量筛选工作放到 GPU 上。本项目里 `NodeAndClusterCull` 和 `ClusterCull` 就是两个不同层次的 GPU 筛选阶段。
+
+### Rasterization
+
+筛选出 Cluster 后还需要光栅化。本项目后期通过 `HWRasterize` 读取可见 Cluster 对应的几何数据。
+
+### Visibility Buffer
+
+Nanite 先解决“每个像素看见谁”，再进入后续材质或可视化。`VisBuffer64` 是几何阶段和后续 shading/visualization 之间的关键中间结果。
+
+## 和本项目的映射
+
+```text
+PDF / 视频中的 Cluster
+   -> ClusterPageData / packedCluster
+
+PDF / 视频中的 Hierarchy
+   -> mitsuba.bvh / HierarchyBuffer
+
+PDF / 视频中的 runtime traversal
+   -> NodeAndClusterCull.hlsl
+
+PDF / 视频中的 GPU cluster culling
+   -> ClusterCull.hlsl
+
+PDF / 视频中的 hardware rasterization
+   -> HWRasterize.hlsl
+
+PDF / 视频中的 Visibility Buffer
+   -> VisBuffer64
+```
+
+阶段 0 只建立映射，不深入逐行源码。后续对照的最终工程文件：
+
+```text
+038实现虚幻的LOD自动切换逻辑/App.cpp
+038实现虚幻的LOD自动切换逻辑/Nanite.cpp
+038实现虚幻的LOD自动切换逻辑/Res/Shader/NodeAndClusterCull.hlsl
+038实现虚幻的LOD自动切换逻辑/Res/Shader/ClusterCull.hlsl
+038实现虚幻的LOD自动切换逻辑/Res/Shader/HWRasterize.hlsl
+038实现虚幻的LOD自动切换逻辑/Res/Shader/Visualization.hlsl
+```
+
+## RenderDoc 验证目标
+
+阶段 0 不要求正式分析每个 buffer，只确认最终工程一帧内存在主 pass 链：
+
+```text
+RasterClear
+-> NodeAndClusterCull
+-> ClusterCull
+-> HWRasterize
+-> Visualization
+-> SwapChain
+```
+
+已有抓帧文件：
+
+```text
+038实现虚幻的LOD自动切换逻辑/_renderdoc_test/Nanite38_keyevent_frame643.rdc
+```
+
+已有缩略图：
+
+```text
+038实现虚幻的LOD自动切换逻辑/_renderdoc_test/Nanite38_thumb.png
+```
+
+## 3 分钟面试总述
+
+```text
+Nanite 主要解决的是超高精度几何资产在实时渲染中的细节管理问题。传统方案通常需要美术手工制作多级 LOD，并在运行时按距离切换，这会增加资产制作成本，也很难精细地适配每个像素真正需要的几何细节。
+
+Nanite 的做法是先在离线阶段把高模切成很多小的 Cluster，再把这些 Cluster 组织成多分辨率的 Hierarchy，并把真正的几何数据打包成 Page 或 ClusterPageData。这样运行时就不需要直接处理完整高模，而是可以从层级结构中快速选择当前视角下需要的 Cluster。
+
+运行时每帧会根据相机、投影矩阵和屏幕空间误差遍历 Hierarchy。如果某个节点当前已经足够精细，就输出对应的候选 Cluster；如果不够精细，就继续展开到更细层级。之后 ClusterCull 会进一步筛选可见 Cluster，HWRasterize 会读取 ClusterPageData 中的顶点和索引数据，把结果写入 Visibility Buffer。Visibility Buffer 记录每个像素最终看到的 Cluster 和深度，后续再进入材质解析或可视化阶段。
+
+我的这个 DX12 教学工程就是沿着这条链路逐步实现的：从 BVH / Hierarchy，到 ClusterPageData，再到 VisBuffer64、NodeAndClusterCull、ClusterCull、HWRasterize，最后完成一个简化版的自动 LOD 选择流程。
+```
+
+## 坑点与应对
+
+### 坑点 1：把 Nanite 简化成自动 LOD
+
+应对：
+
+```text
+自动 LOD 只是表层结果。Nanite 的核心是离线构建多分辨率 Cluster 数据，运行时根据视角、屏幕误差和可见性选择 Cluster，再通过 GPU 驱动的光栅化和 Visibility Buffer 完成绘制。
+```
+
+### 坑点 2：直接看代码导致每个 buffer 都像凭空出现
+
+应对：
+
+```text
+先用视频和 PDF 建立概念地图，再把 Cluster、Hierarchy、Page、VisBuffer 映射到项目资源和 pass。
+```
+
+### 坑点 3：只讲几何选择，不讲 Visibility Buffer
+
+应对：
+
+```text
+Nanite 不只是选出要画的 Cluster，还要把几何可见性结果写到 Visibility Buffer，后续材质或可视化阶段再读取它。
+```
+
+## 阶段 0 小测
+
+1. 为什么 Nanite 不能简单理解成自动 LOD？
+2. `HierarchyBuffer` 和 `ClusterPageData` 的职责区别是什么？
+3. 运行时为什么不直接遍历所有 Cluster？
+4. `VisBuffer64` 为什么不是最终颜色 Buffer？
+5. 用一句话说清离线构建阶段和运行时渲染阶段的边界。
+
+## 待补充
+
+- GAMES104 第 22 节实际观看后的 5-8 句话总结。
+- PDF 快速阅读后的具体页码或图示定位。
+- RenderDoc 中 pass 链截图或事件名记录。
