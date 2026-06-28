@@ -18,6 +18,14 @@
 
 不要每次读完整协议，不要整篇读 PDF，不要扫完整工程目录。
 
+代码讲解主线：
+
+```text
+阶段按 006-038 的学习编号推进；
+整体代码解释优先基于 038实现虚幻的LOD自动切换逻辑；
+早期 006-037 只作为功能演化和差异对照。
+```
+
 当前阶段和下一步记录在：
 
 ```text
@@ -28,7 +36,7 @@ learning_notes/LEARNING_STATE.md
 
 ```text
 L0 学习归档：stage_xx.md / 主计划
-L1 项目主线：BattleFire 文章 / 本地 006-038 工程
+L1 项目主线：BattleFire 文章 / 038 最终工程 / 006-037 演化对照
 L2 工程证据：源码 / Shader / RenderDoc / 程序输出
 L3 理论背景：GAMES104 / Karis / Journey / QEM / 其他 PDF
 ```

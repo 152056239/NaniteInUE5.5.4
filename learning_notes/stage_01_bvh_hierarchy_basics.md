@@ -24,9 +24,18 @@
 可被运行时遍历的层级结构理解
 ```
 
-本阶段更偏 CPU 侧观察和可视化，不是最终 GPU pass。
+本阶段从学习编号上对应 `006-008`，但代码讲解主线以 `038` 最终工程为准。`006-008` 用来说明 BVH / Hierarchy 是如何从 CPU 侧观察、遍历和可视化逐步演化出来的。
 
 ## 项目实现
+
+最终代码主线：
+
+```text
+038实现虚幻的LOD自动切换逻辑/Nanite.cpp
+038实现虚幻的LOD自动切换逻辑/Res/Shader/NodeAndClusterCull.hlsl
+```
+
+演化对照：
 
 ```text
 006
@@ -34,10 +43,11 @@
 008通过数据画出NaniteMesh的BVH树/Nanite.cpp
 ```
 
-后续对照：
+讲解顺序：
 
 ```text
-038实现虚幻的LOD自动切换逻辑/Res/Shader/NodeAndClusterCull.hlsl
+先解释 038 中 HierarchyBuffer / NodeAndClusterCull 在最终链路里的位置；
+再回看 006-008，说明为什么最初要先打印、遍历和可视化 BVH。
 ```
 
 ## 小架构图
@@ -60,14 +70,14 @@ Hierarchy / BVH
 待补充：
 
 ```text
-本阶段如果可运行，抓帧看是否存在层级数据读取相关 buffer。
-重点不是最终画面，而是确认项目开始把 BVH 当成可遍历数据结构。
+优先用 038 抓帧确认 NodeAndClusterCull 相关事件和层级数据读取。
+006-008 的证据用于说明 BVH 从 CPU 侧解析、遍历、可视化逐步演化。
 ```
 
 ## 1 分钟面试表达
 
 ```text
-Nanite 需要层级结构，因为高模被拆成大量 Cluster 后，运行时不能直接遍历所有最细粒度数据。Hierarchy 允许系统先判断大范围是否值得继续展开，只有必要时才进入更细节点。本项目的 006-008 阶段主要是把 BVH 数据读出来、遍历出来，并尝试可视化层级结构，为后续 GPU 上的 NodeAndClusterCull 做概念铺垫。
+Nanite 需要层级结构，因为高模被拆成大量 Cluster 后，运行时不能直接遍历所有最细粒度数据。Hierarchy 允许系统先判断大范围是否值得继续展开，只有必要时才进入更细节点。讲代码时我会以 038 最终工程里的 HierarchyBuffer 和 NodeAndClusterCull 为主线，再用 006-008 说明这个 BVH 结构最初是如何被读出来、遍历出来并可视化验证的。
 ```
 
 ## 常见追问
@@ -77,3 +87,4 @@ Nanite 需要层级结构，因为高模被拆成大量 Cluster 后，运行时�
 3. `HierarchyBuffer` 为什么更像目录而不是几何正文？
 4. 008 阶段的 BVH 可视化证明了什么？
 5. 这一阶段和后面的 `NodeAndClusterCull` 有什么关系？
+6. 为什么阶段 1 仍看 006-008，但代码讲解要优先回到 038？

@@ -20,7 +20,8 @@
 | 文件 | 职责 |
 |---|---|
 | `Nanite_Interview_Learning_Plan.md` | 总学习路线、阶段划分、阶段目标 |
-| `006-038` 工程目录 | 本地 DX12 教学工程实现 |
+| `038实现虚幻的LOD自动切换逻辑` | 代码讲解、调试和 RenderDoc 验证的最终工程基准 |
+| `006-037` 工程目录 | 功能演化过程和阶段对照 |
 | PDF / BattleFire / GAMES104 | 理论、文章主线和外部资料 |
 
 当前进度不要写在 README。当前走到哪一步，只看 [LEARNING_STATE.md](LEARNING_STATE.md)。
@@ -59,6 +60,14 @@ learning_notes/AI_LEARNING_PROTOCOL.md
 | 阶段 9 | `031-034` VisitNode 与分层 BVH 剔除 | [stage_09_visitnode_layered_bvh_culling.md](stage_09_visitnode_layered_bvh_culling.md) |
 | 阶段 10 | `035-038` ClusterCull、硬件光栅内存与自动 LOD | [stage_10_clustercull_hwraster_auto_lod.md](stage_10_clustercull_hwraster_auto_lod.md) |
 
+代码讲解主线：
+
+```text
+阶段编号按 006-038 的学习路线推进。
+实际代码解释优先基于 038 最终工程。
+006-037 只作为“功能如何演化到 038”的对照材料。
+```
+
 ## 每阶段推进闭环
 
 每个阶段按同一套结构学习和归档：
@@ -67,8 +76,8 @@ learning_notes/AI_LEARNING_PROTOCOL.md
 1. 阶段定位：它在 Nanite 总管线中的位置
 2. 问题动机：为什么需要这个模块
 3. 数据流：输入是什么，输出是什么，谁消费输出
-4. 项目映射：对应本地哪些目录、C++ 文件、HLSL 文件
-5. 证据验证：代码证据、文章证据、PDF 证据、RenderDoc 证据
+4. 项目映射：038 最终实现在哪里，006-037 演化位置在哪里
+5. 证据验证：优先用 038 代码 / RenderDoc，再用文章、PDF 和早期目录补背景
 6. 面试表达：10 秒版、1 分钟版、3 分钟版
 7. 追问清单：3-5 个常见追问和回答方向
 8. 归档提交：更新 stage_xx.md 并本地 git commit
@@ -83,7 +92,7 @@ L0 学习归档
    -> stage_xx.md / 主计划
 
 L1 项目主线
-   -> BattleFire 图形学宝典 / 本地 006-038 工程
+   -> BattleFire 图形学宝典 / 038 最终工程 / 006-037 演化对照
 
 L2 工程证据
    -> C++ / HLSL / RenderDoc / 程序输出
@@ -95,5 +104,5 @@ L3 理论背景
 原则：
 
 ```text
-先读归档，再读文章和代码；只有概念边界不清楚时才查 PDF。
+先读归档，再读 BattleFire 和 038 代码；只有要解释演化时才读 006-037，只有概念边界不清楚时才查 PDF。
 ```

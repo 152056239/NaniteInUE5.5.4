@@ -48,13 +48,16 @@ GAMES104
    -> 帮助建立 GPU-driven geometry pipeline 的宏观位置
 
 BattleFire 图形学宝典
-   -> 对齐本地 006-038 阶段工程实现
+   -> 对齐本地 006-038 阶段演化
 
 Karis / Journey / QEM PDF
    -> 补理论来源、设计动机和权威表达
 
-本地代码 + RenderDoc
-   -> 验证每个 pass 的输入、输出和资源流
+038 最终工程 + RenderDoc
+   -> 作为代码讲解、调试和资源流验证的主线
+
+006-037 阶段目录
+   -> 作为功能演化和差异对照
 ```
 
 当前已读到的关键点：
@@ -65,7 +68,7 @@ Karis / Journey / QEM PDF
 - child 可能是叶子节点，也可能指向另一个 BVH 节点。
 - 叶子节点指向若干 Cluster，并能解码出 Cluster 所在分页和范围。
 
-阶段 0 只用它建立“文章 -> 本地工程”的路线感。后续进入阶段 1 时，再把 `BVH数据` 这部分和 `006-008` 目录一起精读。
+阶段 0 只用它建立“文章 -> 本地工程”的路线感。后续进入阶段 1 时，代码讲解以 `038实现虚幻的LOD自动切换逻辑` 为主线，`006-008` 只用来解释 BVH / Hierarchy 的演化入口。
 
 ## BattleFire 1-9 页 -> 本地阶段映射
 
@@ -97,10 +100,11 @@ BattleFire 1-2 页建立目标和总图；3-4 页对应 BVH / Hierarchy / 叶子
 阶段推进规则：
 
 ```text
-阶段 1 精读 BattleFire 2-4 页中的 BVH / Hierarchy 片段。
-阶段 2 精读 BattleFire 4 页中的叶子节点、Cluster 和分页片段。
-阶段 3-6 精读 BattleFire 5 页。
-阶段 7-10 精读 BattleFire 6-7 页。
+所有阶段的代码讲解优先基于 038 最终工程。
+阶段 1 精读 BattleFire 2-4 页中的 BVH / Hierarchy 片段，006-008 作演化对照。
+阶段 2 精读 BattleFire 4 页中的叶子节点、Cluster 和分页片段，009-010 作演化对照。
+阶段 3-6 精读 BattleFire 5 页，011-022 作演化对照。
+阶段 7-10 精读 BattleFire 6-7 页，023-037 作演化对照。
 阶段 8 页只在讲 HWRasterize 与 UE 原版路径差异时补读。
 ```
 
@@ -252,7 +256,7 @@ PDF / 视频 / 文章中的 Visibility Buffer
    -> VisBuffer64
 ```
 
-阶段 0 只建立映射，不深入逐行源码。后续对照的最终工程文件：
+阶段 0 只建立映射，不深入逐行源码。后续代码讲解和调试优先基于这些 038 最终工程文件：
 
 ```text
 038实现虚幻的LOD自动切换逻辑/App.cpp
@@ -328,11 +332,31 @@ Nanite 不只是选出要画的 Cluster，还要把几何可见性结果写到 V
 
 ## 阶段 0 小测
 
+当前参考答案，后续仍要用 `038` 代码和 RenderDoc 继续校准：
+
 1. 为什么 Nanite 不能简单理解成自动 LOD？
+
+   因为传统 LOD 通常是预先制作的离散层级，运行时多按距离或规则切换有限几级；Nanite 的核心是离线构建 Cluster / Hierarchy / Page 等多分辨率数据，运行时根据视角、可见性和屏幕误差选择当前需要的 Cluster。自动 LOD 是结果之一，不是完整定义。
+
 2. `HierarchyBuffer` 和 `ClusterPageData` 的职责区别是什么？
+
+   `HierarchyBuffer` 存的是层级选择需要的节点信息，例如 child 关系、包围信息、误差信息或指向 Cluster 范围的引用。它更像运行时遍历的目录或导航结构。
+
+   `ClusterPageData` 存的是可被绘制的 Cluster 几何数据和相关元数据，例如顶点、索引、压缩格式、边界信息等。它是真正给光栅化阶段取几何数据的地方。
+
+   更准确地说：`NodeAndClusterCull` 读取 `HierarchyBuffer` 做层级选择，输出候选 Cluster；后续 culling / rasterization 再根据 Cluster 引用读取 `ClusterPageData`。
+
 3. 运行时为什么不直接遍历所有 Cluster？
+
+   因为高模切分后 Cluster 数量可能非常大，逐个处理会让 culling、LOD selection 和绘制准备成本失控。Hierarchy 允许运行时先判断粗粒度节点，再根据视锥、屏幕误差等条件决定继续展开还是停止并输出候选 Cluster，从而避免遍历所有最细粒度 Cluster。
+
 4. `VisBuffer64` 为什么不是最终颜色 Buffer？
+
+   它是 Visibility Buffer，中间结果记录的是“这个像素最终看见了哪个几何单元以及对应深度”等可见性信息，而不是直接存最终颜色。本教学工程里后续 `Visualization` 会把它转成调试颜色；完整渲染管线中还会进入材质解析或 shading 阶段。
+
 5. 用一句话说清离线构建阶段和运行时渲染阶段的边界。
+
+   离线构建负责把高模处理成可运行时快速选择和访问的 Cluster / Hierarchy / Page 数据；运行时负责基于当前相机、可见性和屏幕误差选择并光栅化这些数据，不再做高成本网格重建或简化。
 
 ## 待补充
 
