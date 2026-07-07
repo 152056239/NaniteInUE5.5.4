@@ -63,7 +63,7 @@ VisitNode
 ## 1 分钟面试表达
 
 ```text
-NodeAndClusterCull 的本质是层级选择。每一轮读取当前要处理的节点，VisitNode 判断是否继续展开。如果需要展开，就写入下一轮节点列表；如果停止，就通过 StoreCluster 输出候选 Cluster。本项目 031-034 阶段把原来偏 CPU 或调试式的遍历，推进成更接近 Nanite 运行时的 GPU 分层筛选流程。
+NodeAndClusterCull 的本质是层级选择。每一轮读取当前要处理的节点，VisitNode 判断是否继续展开。如果需要展开，就写入下一轮节点列表；如果停止，就通过 StoreCluster 输出候选 Cluster。这个模块把偏 CPU 或调试式的遍历推进成更接近 Nanite 运行时的 GPU 分层筛选流程。
 ```
 
 ## 常见追问

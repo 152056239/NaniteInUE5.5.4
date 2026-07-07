@@ -9,9 +9,9 @@
 - 能画出 Nanite 从高模资产到屏幕输出的完整管线。
 - 能解释离线构建和运行时渲染分别解决什么问题。
 - 能讲清 `Cluster`、`Hierarchy/BVH`、`ClusterPageData`、`VisBuffer64`、`ClusterCull`、`HWRasterize` 的作用。
-- 能结合本项目 `006-038` 的阶段实现说明每个模块如何落地。
+- 能结合自己的代码实践说明每个模块如何落地，但面试表达中不暴露学习目录和阶段编号。
 - 能用 RenderDoc 证明每个关键 pass 的输入、输出和资源流动。
-- 能区分论文/UE5 完整 Nanite 与本教学 DX12 工程的实现差异。
+- 能区分论文/UE5 完整 Nanite 与简化 DX12 实现的差异。
 - 面试被追问时，能顺着架构推理，而不是只背概念。
 
 ## 1. 总体学习原则
@@ -33,7 +33,7 @@
 
 - 不逐文件夹流水账式汇报。
 - 不重度啃 PDF，不做论文复述。
-- 不把教学项目说成完整 UE5 Nanite。
+- 不把简化实践工程说成完整 UE5 Nanite。
 
 资料、代码、RenderDoc 的定位：
 
@@ -41,7 +41,7 @@
 PDF       -> 理论来源和设计动机
 GAMES104  -> 中文框架课，用来快速建立 Nanite 总体认知
 BattleFire -> 项目主线文章，用来对齐本地 006-038 阶段实现
-代码      -> 本项目的工程实现
+代码      -> 本地实践工程的实现
 RenderDoc -> 一帧内真实资源流动的证据
 面试表达  -> 把理解压缩成可讲清楚的话
 ```
@@ -59,6 +59,19 @@ RenderDoc -> 一帧内真实资源流动的证据
 - `038` 是最终串起来的工程，资源、pass、shader 和 RenderDoc 抓帧最完整，方便统一调试。
 - `006-037` 的价值是解释“为什么后来要这样写”，适合作为历史对照。
 - 面试表达应该围绕最终运行时主链路讲，不能陷入多个阶段目录的流水账。
+
+面试口径隔离：
+
+```text
+内部讲解可以出现：
+038、006-037、阶段编号、BattleFire、教学工程目录、具体文件名。
+
+面试表达不要出现：
+038、006-037、阶段编号、BattleFire、教学工程、学习计划、目录名。
+
+面试表达应该出现：
+Nanite 架构、数据结构、输入输出、运行时链路、工程取舍、可验证的实现理解。
+```
 
 ## 2. Nanite 总架构图
 
@@ -143,7 +156,7 @@ Nanite 的核心不是简单替代传统 LOD，而是把超高精度网格预处
 
 - 不逐字整理视频笔记。
 - 不把视频里的所有引擎背景内容都展开。
-- 不把视频讲法当成唯一标准，关键概念仍要回到 Karis SIGGRAPH 和本项目代码验证。
+- 不把视频讲法当成唯一标准，关键概念仍要回到 Karis SIGGRAPH 和本地代码验证。
 
 阶段 0 看视频的产出：
 
@@ -152,14 +165,14 @@ Nanite 的核心不是简单替代传统 LOD，而是把超高精度网格预处
 2. 画出 Nanite 在 GPU-driven pipeline 中的位置。
 3. 提炼 5 个面试高频词：
    Cluster / Hierarchy / GPU Culling / Rasterization / Visibility Buffer
-4. 把视频中的概念映射到本项目：
+4. 把视频中的概念映射到本地实践工程：
    NodeAndClusterCull / ClusterCull / HWRasterize / VisBuffer64
 ```
 
 面试表达：
 
 ```text
-我理解 Nanite 不能只当成自动 LOD，它更像 GPU-driven geometry pipeline 的一个代表实现。离线阶段把高模组织成 Cluster 和 Hierarchy，运行时尽量让 GPU 完成层级遍历、Cluster 筛选和光栅化，最后写入 Visibility Buffer。我的 DX12 项目虽然是教学实现，但也按这个方向实现了 NodeAndClusterCull、ClusterCull、HWRasterize 和 VisBuffer64。
+我理解 Nanite 不能只当成自动 LOD，它更像 GPU-driven geometry pipeline 的一个代表实现。离线阶段把高模组织成 Cluster 和 Hierarchy，运行时尽量让 GPU 完成层级遍历、Cluster 筛选和光栅化，最后写入 Visibility Buffer。它的重点不是把几个传统 LOD 自动切换，而是把几何细节选择、可见性判断和绘制调度放进更细粒度、更 GPU-friendly 的运行时流程里。
 ```
 
 ## 3.2 配套文章使用方式
@@ -170,7 +183,7 @@ Nanite 的核心不是简单替代传统 LOD，而是把超高精度网格预处
 
 - 链接：`https://edu.battlefire.cn/#/readtext?bid=129&name=%E6%89%8B%E6%90%93%E8%99%9A%E5%B9%BB5.5.4%E4%B8%AD%E7%9A%84Nanite`
 - 标题：`使用D3D手搓Nanite - 图形学宝典`
-- 用途：作为本项目 `006-038` 阶段学习的主线文章，把理论概念和本地 DX12 工程实现接起来。
+- 用途：作为本地 `006-038` 阶段学习的主线文章，把理论概念和本地 DX12 实践工程接起来。
 
 学习定位：
 
@@ -183,10 +196,10 @@ Karis / Journey / QEM 等 PDF 用来补理论来源、设计动机和面试权�
 
 重点关注：
 
-- 文章如何把 UE5.5.4 Nanite 的概念拆到可运行的 DX12 教学工程里。
+- 文章如何把 UE5.5.4 Nanite 的概念拆到可运行的 DX12 实践工程里。
 - 每一页提到的工程阶段，分别对应本地哪个编号目录。
-- 文章里的 BVH、Page、Cluster、VisBuffer、ClusterCull、HWRasterize 描述如何映射到本项目源码。
-- 文章提到的 UE NaniteBuild / 数据导出 / runtime pass 链路，哪些是教学工程保留的，哪些是完整 UE5 才有的。
+- 文章里的 BVH、Page、Cluster、VisBuffer、ClusterCull、HWRasterize 描述如何映射到本地源码。
+- 文章提到的 UE NaniteBuild / 数据导出 / runtime pass 链路，哪些是简化实现保留的，哪些是完整 UE5 才有的。
 
 不重度关注：
 
@@ -205,10 +218,10 @@ Karis / Journey / QEM 等 PDF 用来补理论来源、设计动机和面试权�
 5. 最后压缩成 1 分钟面试表达。
 ```
 
-面试表达：
+学习方法口径，不用于面试：
 
 ```text
-我学习这个教学工程时，会把 BattleFire 的手搓 Nanite 文章当作项目主线，因为它直接对应本地 006-038 的阶段实现。但我不会把它当成完整 UE5 Nanite 本身，而是用 Karis SIGGRAPH、Journey to Nanite 等资料补理论边界，再用本地代码和 RenderDoc 证明每个 pass 的输入输出。
+内部学习时，可以把 BattleFire 的手搓 Nanite 文章当作项目主线，因为它直接对应本地 006-038 的阶段实现。但它不是面试表达原文；真正面试时只讲 Nanite 架构、数据流和可泛化实现理解。
 ```
 
 ### Journey_to_Nanite.pdf
@@ -286,7 +299,7 @@ Karis / Journey / QEM 等 PDF 用来补理论来源、设计动机和面试权�
    读法/看法：只抓主线，不逐字记笔记。
 
 1. BattleFire 图形学宝典：使用D3D手搓Nanite
-   目标：建立本地 DX12 教学工程和 Nanite 概念之间的阶段映射。
+   目标：建立本地 DX12 实践工程和 Nanite 概念之间的阶段映射。
    读法/看法：阶段 0 只浏览总目录和当前可访问页，后续每个项目阶段再精读对应页。
 
 2. nanite-for-educators-and-students-2-b01ced77f058.pdf
@@ -358,7 +371,7 @@ Material / Visualization
 最终屏幕输出
 ```
 
-阶段 0 和本项目的连接：
+阶段 0 和本地实践工程的连接：
 
 ```text
 PDF 中的 Cluster
@@ -408,7 +421,7 @@ RasterClear
 面试表达：
 
 ```text
-我会先把 Nanite 分成离线构建和运行时渲染两部分理解。离线阶段把高模切成 Cluster，构建 Hierarchy，并打包成 Page 数据；运行时根据相机和屏幕误差遍历 Hierarchy，选择当前需要的可见 Cluster，再通过硬件或软件光栅写入 Visibility Buffer，最后进入材质或可视化阶段。我的 DX12 项目就是按这个主链路逐步实现了 BVH、ClusterPageData、VisBuffer64、ClusterCull、HWRasterize 和自动 LOD。
+我会先把 Nanite 分成离线构建和运行时渲染两部分理解。离线阶段把高模切成 Cluster，构建 Hierarchy，并打包成 Page 数据；运行时根据相机和屏幕误差遍历 Hierarchy，选择当前需要的可见 Cluster，再通过硬件或软件光栅写入 Visibility Buffer，最后进入材质解析或可视化阶段。这条链路的核心是用层级结构和屏幕误差控制几何细节，而不是简单做距离 LOD 切换。
 ```
 
 坑点与项目应对：
@@ -493,7 +506,7 @@ Nanite 需要层级结构，因为高模被拆成大量 Cluster 后，运行时�
 坑点与项目应对：
 
 - 坑点：把 BVH 只理解成传统碰撞/射线加速结构。
-- 应对：本项目中 BVH 更重要的用途是 Nanite runtime selection，用于逐层筛选候选 Cluster。
+- 应对：在 Nanite 语境里，BVH / Hierarchy 更重要的用途是 runtime selection，用于逐层筛选候选 Cluster。
 
 ### 阶段 2 | 009-010 | 叶子节点与分页数据加载
 
@@ -534,7 +547,7 @@ Hierarchy 负责决定访问路径，ClusterPageData 负责存放真正的 Clust
 坑点与项目应对：
 
 - 坑点：以为 BVH 节点里直接塞了所有顶点和索引。
-- 应对：本项目中节点更多保存引用、误差、包围信息，真正几何数据在 ClusterPageData 中。
+- 应对：节点更多保存引用、误差、包围信息，真正几何数据在 ClusterPageData 中。
 
 ### 阶段 3 | 011-015 | Nanite 最小 DX12 渲染框架
 
@@ -621,7 +634,7 @@ RenderDoc 验证：
 坑点与项目应对：
 
 - 坑点：把 MipLevel 当成传统贴图 mip。
-- 应对：在本项目语境里，它更多是用于理解几何层级粗细和调试 LOD 选择。
+- 应对：在几何层级语境里，它更多是用于理解几何粗细和调试 LOD 选择。
 
 ### 阶段 5 | 018 | 硬件光栅化第一个三角形
 
@@ -746,7 +759,7 @@ VisBuffer64 是 64 位 Visibility Buffer，高 32 位存 depth，低 32 位存 C
 坑点与项目应对：
 
 - 坑点：以为 VisBuffer64 是最终颜色 buffer。
-- 应对：本项目中 VisualizationPass 读取 VisBuffer64 的 Cluster ID 生成调试颜色，说明 VisBuffer64 是中间可见性结果。
+- 应对：调试 Visualization pass 读取 VisBuffer64 的 Cluster ID 生成调试颜色，说明 VisBuffer64 是中间可见性结果。
 
 ### 阶段 8 | 026-030 | LOD、深度与 UE 矩阵对齐
 
@@ -760,7 +773,7 @@ VisBuffer64 是 64 位 Visibility Buffer，高 32 位存 depth，低 32 位存 C
 
 - LOD 判断依赖相机、投影矩阵、屏幕空间误差。
 - 深度测试/深度排序影响像素最终可见结果。
-- 对齐 UE 的 View/Projection 是为了让教学工程更接近真实 Nanite 语境。
+- 对齐 UE 风格的 View/Projection 是为了让简化实现更接近真实 Nanite 语境。
 
 项目实现做到了什么：
 
@@ -786,7 +799,7 @@ RenderDoc 验证：
 面试表达：
 
 ```text
-Nanite 的 LOD 选择不是简单距离开关，而是和相机投影、屏幕空间误差相关。本项目先用手动 MipLevel 调试，再逐步切到更接近 UE 的 View/Projection 流程。
+Nanite 的 LOD 选择不是简单距离开关，而是和相机投影、屏幕空间误差相关。工程实现上可以先用手动层级切换调试几何粗细，再逐步切到更接近 UE 风格的 View/Projection 流程。
 ```
 
 坑点与项目应对：
@@ -877,13 +890,13 @@ RenderDoc 验证：
 面试表达：
 
 ```text
-038 阶段把前面的模块串成一条完整运行时链路：先清空帧资源，再分层遍历 Hierarchy 生成候选 Cluster，然后 ClusterCull 得到可见 Cluster，最后 HWRasterize 写入 VisBuffer64，并通过 Visualization 显示调试结果。
+完整运行时链路通常会先清空帧级可见性资源，再分层遍历 Hierarchy 生成候选 Cluster，然后通过 ClusterCull 得到当前真正需要绘制的 Cluster，最后由光栅化阶段写入 Visibility Buffer。这个过程把“选择哪些几何”和“每个像素最终看到谁”拆成了清晰的 GPU-driven 数据流。
 ```
 
 坑点与项目应对：
 
 - 坑点：把候选 Cluster 和可见 Cluster 混为一谈。
-- 应对：本项目中 `NodeAndClusterCull` 和 `ClusterCull` 是两个 pass，前者负责层级选择，后者负责可见 Cluster 输出。
+- 应对：`NodeAndClusterCull` 和 `ClusterCull` 是两个不同阶段，前者负责层级选择，后者负责可见 Cluster 输出。
 
 ## 5. 每阶段交付物
 
@@ -910,7 +923,7 @@ RenderDoc 验证：
 - Nanite 解决了传统 LOD 的什么问题？
 - Nanite 为什么被称为 virtualized geometry？
 - Nanite 的离线构建和运行时渲染分别做什么？
-- 本教学工程和 UE5 完整 Nanite 有哪些差异？
+- 简化实现和 UE5 完整 Nanite 有哪些差异？
 
 ### 数据结构
 
@@ -942,7 +955,7 @@ RenderDoc 验证：
 - VisBuffer64 存了什么？
 - 为什么不是直接输出颜色？
 - 为什么要用 `InterlockedMin`？
-- VisualizationPass 在本项目中做什么？
+- VisualizationPass 在调试链路中做什么？
 
 ### RenderDoc 讲解
 
@@ -953,7 +966,7 @@ RenderDoc 验证：
 
 ### 工程取舍
 
-- 本项目哪些地方是教学简化？
+- 简化实现通常会省略哪些完整 Nanite 模块？
 - 和真实 UE5 Nanite 相比缺少哪些部分？
 - Nanite 适合哪些资产？
 - Nanite 不适合或需要注意哪些场景？

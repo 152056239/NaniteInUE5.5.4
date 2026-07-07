@@ -63,7 +63,7 @@ vertex / index / bounds / error data
 ## 1 分钟面试表达
 
 ```text
-Hierarchy 负责决定访问路径，ClusterPageData 负责存放真正的 Cluster 几何数据。运行时先查层级，再根据节点里记录的 pageIndex、clusterIndex 或相关引用找到实际要画的 Cluster。本项目 009-010 阶段的价值就是把“层级树”与“分页几何数据”接起来，避免误以为 BVH 节点里直接存了所有顶点和索引。
+Hierarchy 负责决定访问路径，ClusterPageData 负责存放真正的 Cluster 几何数据。运行时先查层级，再根据节点里记录的 pageIndex、clusterIndex 或相关引用找到实际要画的 Cluster。这个模块的关键是把“层级树”与“分页几何数据”接起来，避免误以为 BVH 节点里直接存了所有顶点和索引。
 ```
 
 ## 常见追问

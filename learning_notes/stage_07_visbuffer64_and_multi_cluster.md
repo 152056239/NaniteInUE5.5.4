@@ -63,7 +63,7 @@ Visualization / Material Resolve
 ## 1 分钟面试表达
 
 ```text
-VisBuffer64 是 64 位 Visibility Buffer，高 32 位可以存 depth，低 32 位可以存 Cluster 标识。它让 Nanite 先解决每个像素最终看见谁，而不是直接输出颜色。本项目中 VisualizationPass 会读取 VisBuffer64 的 Cluster ID 生成调试颜色，这正好说明 VisBuffer64 是几何可见性阶段和后续显示或材质阶段之间的中间结果。
+VisBuffer64 是 64 位 Visibility Buffer，可以把深度和可见几何标识打包在一起。它让 Nanite 先解决“每个像素最终看见谁”，而不是直接输出颜色。后续可视化或材质解析阶段再读取这个可见性结果，因此 VisBuffer64 是几何可见性阶段和后续显示或 shading 阶段之间的中间结果。
 ```
 
 ## 常见追问

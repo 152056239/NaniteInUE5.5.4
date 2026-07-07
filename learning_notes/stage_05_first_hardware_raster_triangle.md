@@ -55,13 +55,13 @@ Render target / output buffer
 ## 1 分钟面试表达
 
 ```text
-这一阶段证明项目已经具备从 GPU 数据读取几何并进入硬件光栅管线的能力。它还不是 Nanite 完整运行时，只是一个最小绘制闭环。后面的多 Cluster 渲染、ClusterPageData 读取和 ExecuteIndirect 都建立在这个硬件光栅化基础上。
+这个模块证明运行时已经具备从 GPU 数据读取几何并进入硬件光栅管线的能力。它还不是 Nanite 完整运行时，只是一个最小绘制闭环。后面的多 Cluster 渲染、ClusterPageData 读取和间接绘制都建立在这个硬件光栅化基础上。
 ```
 
 ## 常见追问
 
 1. 为什么画一个三角形还不算 Nanite 完成？
-2. 这个阶段验证了 DX12 管线中的哪些部分？
+2. 最小硬件光栅闭环验证了图形管线中的哪些部分？
 3. HWRasterize 的输入输出是什么？
 4. 后续 Cluster 渲染和这个最小三角形有什么关系？
 5. RenderDoc 中 Mesh Viewer 可以证明什么？

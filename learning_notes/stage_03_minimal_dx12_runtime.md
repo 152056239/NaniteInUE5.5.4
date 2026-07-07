@@ -69,6 +69,6 @@ App / D3D12Context
 
 1. 为什么说 011-015 不是核心算法？
 2. `VisualizeBuffer` 和 `VisBuffer64` 有什么区别？
-3. SwapChainPass 在教学工程里负责什么？
+3. SwapChainPass 在运行时框架里负责什么？
 4. HardwareRasterizationPass 初始化阶段准备了哪些东西？
 5. 为什么 Nanite 运行时需要多个 pass？

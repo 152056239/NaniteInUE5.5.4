@@ -10,7 +10,7 @@
 - Nanite 为什么不能只理解成自动 LOD。
 - 离线构建和运行时渲染的边界在哪里。
 - `Cluster / Hierarchy / Page / Culling / Rasterization / VisBuffer` 分别站在管线的什么位置。
-- BattleFire 文章和 PDF 概念如何映射到本 DX12 教学项目。
+- BattleFire 文章和 PDF 概念如何映射到本地 DX12 实践工程。
 
 ## 资料顺序
 
@@ -88,7 +88,7 @@ Karis / Journey / QEM PDF
 | 5/9 | `构建最小系统` | 阶段 3 + 阶段 4 + 阶段 5 + 阶段 6 前半 | `011-015` 最小系统；`016-017` 按层遍历 / MipLevel；`018` 第一个三角形；`019-020` NaniteMesh / MipLevel=10 | 这一页把框架、VisBuffer64、SwapChain、硬件光栅、按层遍历和第一批 ClusterPageData 串起来。 |
 | 6/9 | `逻辑串联` | 阶段 6 + 阶段 7 + 阶段 8 + 阶段 9 + 阶段 10 前半 | `021-022` 读 Cluster 渲染；`023-025` VisBuffer64 / 多 Cluster；`026-030` LOD、深度、UE 矩阵；`031-034` VisitNode / 分层剔除；`035` 新硬件光栅内存 | 这一页覆盖最长的工程串联：从能画 Cluster，到 VisBuffer64、多 Cluster、矩阵对齐、VisitNode 和多 pass BVH 剔除。 |
 | 7/9 | `自动化LOD` | 阶段 10 | `036插入ClusterCull的渲染节点`、`037新的ClusterPageData数据结构`、`038实现虚幻的LOD自动切换逻辑` | 这一页收束到自动 LOD：先从 BVH 里输出候选 Cluster，再用 ClusterCull 删除不合适的 Cluster，最终观察距离变化下的 LOD 切换。 |
-| 8/9 | `虚幻里的HWRasterize`、`Primitive Shader的开关`、`Mesh Shader的开关`、`开启VS+PS流程`、`虚幻里的RasterBinInit` | 阶段 5 / 阶段 10 的虚幻源码补充 | 本项目硬件光栅相关阶段；更多是 UE 原版 HWRasterize 背景 | 本地教学工程主要走简化硬件光栅路径；这一页后续用于对比 UE 原版 Primitive Shader / Mesh Shader / VS+PS 选择。 |
+| 8/9 | `虚幻里的HWRasterize`、`Primitive Shader的开关`、`Mesh Shader的开关`、`开启VS+PS流程`、`虚幻里的RasterBinInit` | 阶段 5 / 阶段 10 的虚幻源码补充 | 硬件光栅相关阶段；更多是 UE 原版 HWRasterize 背景 | 本地实践工程主要走简化硬件光栅路径；这一页后续用于对比 UE 原版 Primitive Shader / Mesh Shader / VS+PS 选择。 |
 | 9/9 | `简介`、`ToDo` | 后续扩展 | 当前 006-038 主线外 | 这一页是 Nanite Everything 和后续方向，不作为当前 006-038 面试主线的重点。 |
 
 一句话路线：
@@ -202,10 +202,10 @@ flowchart LR
 
 ## 核心概念表
 
-| 概念 | 当前阶段要会说的话 | 本项目对应 |
+| 概念 | 当前阶段要会说的话 | 本地实践工程对应 |
 |---|---|---|
 | `Cluster` | Nanite 的基本可绘制几何单元，比完整 Mesh 更细 | `packedCluster` / `ClusterPageData` |
-| `Cluster Group` | 多个 Cluster 的上层组织，用来构建多分辨率层级 | PDF 重点，本项目更多体现为层级构建结果 |
+| `Cluster Group` | 多个 Cluster 的上层组织，用来构建多分辨率层级 | PDF 重点，本地实践工程更多体现为层级构建结果 |
 | `Hierarchy / BVH` | 运行时从粗到细选择 Cluster 的目录结构 | `mitsuba.bvh` / `HierarchyBuffer` |
 | `Page / ClusterPageData` | 真正存放 Cluster 几何数据的分页数据 | `ClusterPageData` |
 | `GPU Culling` | GPU 侧完成节点、Cluster 或实例的筛选 | `NodeAndClusterCull.hlsl` / `ClusterCull.hlsl` |
@@ -224,17 +224,17 @@ Cluster 不能每帧全遍历，所以需要层级结构。运行时先判断粗
 
 ### GPU Culling
 
-GPU-driven 的关键是把大量筛选工作放到 GPU 上。本项目里 `NodeAndClusterCull` 和 `ClusterCull` 就是两个不同层次的 GPU 筛选阶段。
+GPU-driven 的关键是把大量筛选工作放到 GPU 上。`NodeAndClusterCull` 和 `ClusterCull` 可以理解为两个不同层次的 GPU 筛选阶段。
 
 ### Rasterization
 
-筛选出 Cluster 后还需要光栅化。本项目后期通过 `HWRasterize` 读取可见 Cluster 对应的几何数据。
+筛选出 Cluster 后还需要光栅化。`HWRasterize` 负责读取可见 Cluster 对应的几何数据并进入光栅化流程。
 
 ### Visibility Buffer
 
 Nanite 先解决“每个像素看见谁”，再进入后续材质或可视化。`VisBuffer64` 是几何阶段和后续 shading/visualization 之间的关键中间结果。
 
-## 和本项目的映射
+## 和本地实践工程的映射
 
 ```text
 PDF / 视频 / 文章中的 Cluster
@@ -301,7 +301,7 @@ Nanite 的做法是先在离线阶段把高模切成很多小的 Cluster，再�
 
 运行时每帧会根据相机、投影矩阵和屏幕空间误差遍历 Hierarchy。如果某个节点当前已经足够精细，就输出对应的候选 Cluster；如果不够精细，就继续展开到更细层级。之后 ClusterCull 会进一步筛选可见 Cluster，HWRasterize 会读取 ClusterPageData 中的顶点和索引数据，把结果写入 Visibility Buffer。Visibility Buffer 记录每个像素最终看到的 Cluster 和深度，后续再进入材质解析或可视化阶段。
 
-我的这个 DX12 教学工程就是沿着这条链路逐步实现的：从 BVH / Hierarchy，到 ClusterPageData，再到 VisBuffer64、NodeAndClusterCull、ClusterCull、HWRasterize，最后完成一个简化版的自动 LOD 选择流程。
+从工程实现角度看，可以把这条链路拆成几个关键模块：Hierarchy 负责层级选择，ClusterPageData 提供实际几何数据，ClusterCull 进一步筛选可见 Cluster，Rasterization 写入 Visibility Buffer，后续再进入材质解析或调试可视化。面试表达里重点讲这些模块之间的输入输出关系，不需要暴露学习目录或阶段编号。
 ```
 
 ## 坑点与应对
@@ -352,7 +352,7 @@ Nanite 不只是选出要画的 Cluster，还要把几何可见性结果写到 V
 
 4. `VisBuffer64` 为什么不是最终颜色 Buffer？
 
-   它是 Visibility Buffer，中间结果记录的是“这个像素最终看见了哪个几何单元以及对应深度”等可见性信息，而不是直接存最终颜色。本教学工程里后续 `Visualization` 会把它转成调试颜色；完整渲染管线中还会进入材质解析或 shading 阶段。
+   它是 Visibility Buffer，中间结果记录的是“这个像素最终看见了哪个几何单元以及对应深度”等可见性信息，而不是直接存最终颜色。调试实现里后续 `Visualization` 会把它转成调试颜色；完整渲染管线中还会进入材质解析或 shading 阶段。
 
 5. 用一句话说清离线构建阶段和运行时渲染阶段的边界。
 

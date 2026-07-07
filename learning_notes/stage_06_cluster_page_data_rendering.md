@@ -73,13 +73,13 @@ HWRasterize
 ## 1 分钟面试表达
 
 ```text
-ClusterPageData 是运行时真正的几何正文。Hierarchy 负责选择路径，HWRasterize 则通过 pageIndex 和 clusterIndex 从 ClusterPageData 中找到顶点和索引数据完成绘制。本项目 019-022 阶段的关键是把离线导出的 NaniteMesh 内存格式和实际 GPU 绘制连接起来。
+ClusterPageData 是运行时真正的几何正文。Hierarchy 负责选择路径，Rasterization 阶段则通过 pageIndex 和 clusterIndex 从 ClusterPageData 中找到顶点和索引数据完成绘制。这个模块的关键是把离线打包的 NaniteMesh 内存格式和实际 GPU 绘制连接起来。
 ```
 
 ## 常见追问
 
 1. Cluster 和普通 mesh draw call 有什么区别？
 2. `pageIndex + clusterIndex` 为什么重要？
-3. `NaniteEncode.cpp` 在这个阶段提供了什么价值？
+3. 离线 encode / build 流程在这个模块里提供了什么价值？
 4. HWRasterize 如何根据可见 Cluster 找到具体三角形？
 5. ClusterPageData 中除了顶点索引还可能包含什么？

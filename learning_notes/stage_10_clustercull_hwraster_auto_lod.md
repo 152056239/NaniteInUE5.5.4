@@ -85,7 +85,7 @@ RasterClear -> NodeAndClusterCull_0..3 -> ClusterCull -> HWRasterize -> Visualiz
 ## 1 分钟面试表达
 
 ```text
-038 阶段把前面的模块串成一条完整运行时链路：先清空帧资源，再分层遍历 Hierarchy 生成候选 Cluster，然后 ClusterCull 得到可见 Cluster，最后 HWRasterize 读取 VisibleClustersSWHW 和 ClusterPageData，把几何可见性结果写入 VisBuffer64，并通过 Visualization 显示调试结果。自动 LOD 依赖相机、投影、误差阈值和层级结构，而不是简单距离切换。
+完整运行时链路会先清空帧级可见性资源，再分层遍历 Hierarchy 生成候选 Cluster，然后通过 ClusterCull 得到真正需要绘制的 Cluster，最后由 Rasterization 读取可见 Cluster 列表和 ClusterPageData，把几何可见性结果写入 Visibility Buffer。自动 LOD 依赖相机、投影、误差阈值和层级结构，而不是简单距离切换。
 ```
 
 ## 常见追问
@@ -95,4 +95,4 @@ RasterClear -> NodeAndClusterCull_0..3 -> ClusterCull -> HWRasterize -> Visualiz
 3. HWRasterize 从哪里读取要画的 Cluster？
 4. `VisibleClustersSWHW` 在主链路中的位置是什么？
 5. 自动 LOD 的判断依赖哪些输入？
-6. 本教学工程和完整 UE5 Nanite 相比少了哪些部分？
+6. 简化实现和完整 UE5 Nanite 相比通常会少哪些部分？

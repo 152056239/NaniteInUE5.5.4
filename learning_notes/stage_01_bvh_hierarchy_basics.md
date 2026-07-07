@@ -20,9 +20,9 @@ Res/Data/mitsuba.bvh
 阶段 1 要真正建立的不是“BVH 是树”这么一句话，而是下面这条链：
 
 ```text
-UE Nanite Build 后的数据
-   -> Nanite::FResources::HierarchyNodes
-   -> FPackedHierarchyNode 顺序写出
+038 NaniteEncode Build / Export 后的数据
+   -> BuildHierarchies 生成 Resources.HierarchyNodes
+   -> clonedBVHData 中的 FPackedHierarchyNode 顺序写出
    -> 038/Res/Data/mitsuba.bvh
    -> InitHierarchyBuffer 上传 GPU
    -> NodeAndClusterCull 分层遍历
@@ -138,58 +138,253 @@ OutMainAndPostNodeAndClusterBatches
 
 ## mitsuba.bvh 是怎么来的
 
-`mitsuba.bvh` 不是 038 工程自己从 mesh 重新 Build 出来的。它来自 UE5.5.4 已经 Build 好的 Nanite 数据。
+`mitsuba.bvh` 不是由 `AssetDefinition_StaticMesh.cpp` 里的 `Report Info` 菜单直接写出的那个 `HierarchyBuffer.data`。这两个文件长度相同、结构同类，但在 038 目录中哈希不同，不能把它们说成同一个文件。
 
-导出入口在：
+038 当前运行时加载的 `mitsuba.bvh`，代码来源应以 `NaniteEncode.cpp` 为准：
 
 ```text
-038实现虚幻的LOD自动切换逻辑/Res/Data/AssetDefinition_StaticMesh.cpp
+038实现虚幻的LOD自动切换逻辑/Res/Data/NaniteEncode.cpp
 ```
 
-链路是：
+更准确的主链路是：
 
 ```text
-UE 编辑器中选中 StaticMesh
+NaniteEncode / Build 流程
    ->
-执行菜单项 Report Info
+AssignClustersToPages(...)
+   ->
+BuildHierarchies(Resources, Pages, Groups, GroupParts, NumMeshes)
+   ->
+Resources.HierarchyNodes
+   ->
+TArray<FPackedHierarchyNode> clonedBVHData(Resources.HierarchyNodes)
+   ->
+naniteMeshBVHPath = outputPath + "/mitsuba.bvh"
+   ->
+逐个 fwrite clonedBVHData[i]
+```
+
+关键代码：
+
+```cpp
+BuildHierarchies(Resources, Pages, Groups, GroupParts, NumMeshes);
+
+TArray<FPackedHierarchyNode> clonedBVHData(Resources.HierarchyNodes);
+std::string naniteMeshBVHPath = outputPath + "/mitsuba.bvh";
+
+FILE* pFile = fopen(naniteMeshBVHPath.c_str(), "wb");
+for(uint32 i = 0; i < hierarchyNodesNum; i++)
+{
+    const Nanite::FPackedHierarchyNode& packedHierarchyNode = clonedBVHData[i];
+    fwrite(&packedHierarchyNode, 1, sizeof(packedHierarchyNode), pFile);
+}
+fclose(pFile);
+```
+
+旁路证据：
+
+```text
+AssetDefinition_StaticMesh.cpp 里确实有一条 Report Info -> ExecuteReportMeshInfo -> StaticMesh->GetRenderData()
+-> RenderData->NaniteResourcesPtr -> DumpNaniteMesh(...) -> fwrite HierarchyNodes 的链路。
+
+但这条链路写出的目标文件名是 HierarchyBuffer.data，不是 038 运行时加载的 mitsuba.bvh。
+它可以作为“HierarchyNodes 可以被直接 dump 成 packed hierarchy buffer”的证据，
+不能作为“mitsuba.bvh 就是 Report Info 直接写出的文件”的证据。
+```
+
+### Report Info / DumpNaniteMesh 旁路导出原理
+
+这段代码的本质不是“构建 BVH”，而是：
+
+```text
+UE 已经完成 Nanite Build
+   ->
+StaticMesh 的 RenderData 中已经有 NaniteResourcesPtr
+   ->
+NaniteResourcesPtr 里已经有 packed 好的 HierarchyNodes
+   ->
+DumpNaniteMesh 逐个把 FPackedHierarchyNode 原样写出
+   ->
+得到一个可被 ByteAddressBuffer 按相同 layout 读取的 HierarchyBuffer.data
+```
+
+也就是说，它是“旁路导出 / dump 已构建数据”，不是重新执行 Nanite builder。
+
+调用链：
+
+```text
+UE 编辑器选中 StaticMesh
+   ->
+右键菜单 / 工具菜单 Report Info
    ->
 ExecuteReportMeshInfo
+   ->
+UContentBrowserAssetContextMenuContext::LoadSingleSelectedAsset<UStaticMesh>
+   ->
+StaticMesh->IsNaniteEnabled()
+StaticMesh->HasValidNaniteData()
    ->
 StaticMesh->GetRenderData()
    ->
 RenderData->NaniteResourcesPtr
    ->
 DumpNaniteMesh(RenderData->NaniteResourcesPtr.Get())
-   ->
-遍历 Nanite::FResources::HierarchyNodes
-   ->
-逐个 fwrite FPackedHierarchyNode
 ```
 
-关键代码：
+`DumpNaniteMesh` 里真正写文件的是：
 
 ```cpp
-static void DumpNaniteMesh(Nanite::FResources* inNaniteMesh)
-{
-    uint32 hierarchyNodesNum = inNaniteMesh->HierarchyNodes.Num();
-    FILE* pFile = fopen(".../Res/Data/HierarchyBuffer.data", "wb");
+uint32 hierarchyNodesNum = inNaniteMesh->HierarchyNodes.Num();
+FILE* pFile = fopen(".../Res/Data/HierarchyBuffer.data", "wb");
 
-    for(uint32 i = 0; i < hierarchyNodesNum; i++)
-    {
-        const Nanite::FPackedHierarchyNode& packedHierarchyNode =
-            inNaniteMesh->HierarchyNodes[i];
-        fwrite(&packedHierarchyNode, 1, sizeof(packedHierarchyNode), pFile);
-    }
+for(uint32 i = 0; i < hierarchyNodesNum; i++)
+{
+    const Nanite::FPackedHierarchyNode& packedHierarchyNode =
+        inNaniteMesh->HierarchyNodes[i];
+
+    fwrite(&packedHierarchyNode, 1, sizeof(packedHierarchyNode), pFile);
 }
+
+fclose(pFile);
+```
+
+这里能直接 `fwrite` 的原因是：
+
+```text
+Nanite::FPackedHierarchyNode 本身就是 UE 为运行时 / GPU 侧准备的 packed hierarchy node。
+它不是普通编辑器对象，也不包含 UObject 指针语义。
+shader 侧可以按同样的 packed layout 从 ByteAddressBuffer 中解包。
+```
+
+因此这个导出是“零转换”：
+
+```text
+不重新计算 BVH
+不重排 child
+不重新编码 LODBounds
+不重新编码 ChildStartReference
+只把内存里的 FPackedHierarchyNode 顺序落盘
+```
+
+这要求 C++ 端和 shader 端 layout 完全一致：
+
+```text
+sizeof(FPackedHierarchyNode) == HIERARCHY_NODE_SLICE_SIZE
+FPackedHierarchyNode 内部 4 个 child 的排列方式 == GetHierarchyNodeSlice 的偏移计算
+Misc2 位域 == shader 中 BitFieldExtractU32 的解码方式
+ChildStartReference 的语义 == NodeAndClusterCull / ClusterCull 的使用方式
+```
+
+如果这些不一致，文件虽然能写出来，但 shader 会按错误偏移读取，结果就是 node / child / cluster 全部错位。
+
+`BitFieldExtractU32` 的作用是把 `Misc2` 里的压缩字段拆出来：
+
+```cpp
+unsigned int NumChildren    = BitFieldExtractU32(Misc2, 9, 0);
+unsigned int NumPages       = BitFieldExtractU32(Misc2, 5, 9);
+unsigned int StartPageIndex = BitFieldExtractU32(Misc2, 16, 9 + 5);
+```
+
+对应位域：
+
+```text
+bits 0  - 8   : NumChildren
+bits 9  - 13  : NumPages
+bits 14 - 29  : StartPageIndex
+```
+
+日志中的：
+
+```cpp
+bool isLeaf   = Misc2 != 0xFFFFFFFFu;
+bool isLoaded = packedHierarchyNode.Misc1[j].ChildStartReference != 0xFFFFFFFFu;
+```
+
+用于观察每个 node 的 4 个 child：
+
+```text
+isLeaf == false
+   -> Misc2 是 0xffffffff
+   -> 这个 child 更像 internal child
+   -> ChildStartReference 应理解为下一个 hierarchy node index
+
+isLeaf == true
+   -> Misc2 中有 NumChildren / NumPages / StartPageIndex
+   -> 这个 child 更像 leaf cluster group
+   -> ChildStartReference 应结合 page / local cluster offset 解读
+```
+
+`PageStreamingStates` 这段不写入 `HierarchyBuffer.data`：
+
+```cpp
+for(uint32 i = 0; i < pageStreamingStatesNum; i++)
+{
+    const Nanite::FPageStreamingState& pageStreamingState =
+        inNaniteMesh->PageStreamingStates[i];
+
+    maxBVHDepth = max(maxBVHDepth, pageStreamingState.MaxHierarchyDepth);
+}
+```
+
+它只是做日志观察：
+
+```text
+这个 Nanite mesh 的 streaming page 状态里记录了多深的 hierarchy。
+```
+
+所以 `DumpNaniteMesh` 这个旁路导出文件只包含：
+
+```text
+HierarchyNodes / FPackedHierarchyNode[]
+```
+
+它不包含：
+
+```text
+ClusterPageData
+Cluster 顶点 / 索引
+PageStreamingStates
+RootPages
+PageDependencies
+Material / Raster bin / Skinning / Assembly / Voxel 相关数据
+```
+
+因此只靠 `HierarchyBuffer.data` 不能完成渲染。它只能让简化实践工程先验证：
+
+```text
+能不能按 UE 的 packed hierarchy layout 读取 BVH node？
+能不能区分 internal child / leaf child？
+能不能从 child 里拿到 ChildStartReference / NumChildren / NumPages？
+```
+
+这段代码还有几个工程风险：
+
+```text
+1. 输出路径是硬编码绝对路径。
+2. 没有检查 fopen 是否成功。
+3. fwrite 写法是 size=1,count=sizeof(node)，可以工作，但不如 fwrite(&node, sizeof(node), 1, pFile) 清楚。
+4. 直接 fwrite 内部结构体，强依赖当前 UE 版本的 FPackedHierarchyNode layout。
+5. UE5.4 / UE5.7.4 不能假设 layout 不变，必须重新校验 sizeof 和 shader decode。
+```
+
+一句话归档：
+
+```text
+Report Info / DumpNaniteMesh 是从 UE 已构建好的 NaniteResourcesPtr 中旁路导出 HierarchyNodes。
+它直接把 FPackedHierarchyNode 原样写成 HierarchyBuffer.data，用来验证/复用 UE 的 packed hierarchy layout。
+它不构建 BVH，也不导出 Cluster 几何正文。
 ```
 
 归档理解：
 
 ```text
-UE 导出时的语义名：HierarchyBuffer.data
-038 工程中的文件名：mitsuba.bvh
+038 运行时使用的 mitsuba.bvh
+   = NaniteEncode.cpp 中 BuildHierarchies 后的 Resources.HierarchyNodes / clonedBVHData
+   = 按 FPackedHierarchyNode 顺序 fwrite 的二进制结果
 
-mitsuba.bvh = Nanite::FResources::HierarchyNodes 的二进制导出结果。
+HierarchyBuffer.data
+   = AssetDefinition_StaticMesh.cpp 的 Report Info / DumpNaniteMesh 旁路导出文件
+   = 结构同类，但不是当前 038 代码加载的文件名
 ```
 
 ## mitsuba.bvh 文件结构
@@ -710,7 +905,8 @@ lodScale 来自视角 / 调试参数；
 
 | 证据 | 位置 | 说明 |
 |---|---|---|
-| [代码证据] UE 导出 `HierarchyNodes` | `038.../Res/Data/AssetDefinition_StaticMesh.cpp` | `DumpNaniteMesh` 遍历 `Nanite::FResources::HierarchyNodes` 并 `fwrite` `FPackedHierarchyNode` |
+| [代码证据] `mitsuba.bvh` 生成 | `038.../Res/Data/NaniteEncode.cpp` | `BuildHierarchies` 生成 `Resources.HierarchyNodes`，随后 clone 为 `clonedBVHData` 并写入 `mitsuba.bvh` |
+| [代码证据] `HierarchyBuffer.data` 旁路导出 | `038.../Res/Data/AssetDefinition_StaticMesh.cpp` | `Report Info` 可从 `RenderData->NaniteResourcesPtr` dump `HierarchyNodes` 到 `HierarchyBuffer.data`；它和 `mitsuba.bvh` 结构同类，但不是 038 加载文件 |
 | [代码证据] 038 加载 BVH | `038.../Nanite.cpp` | `InitHierarchyBuffer` 加载 `Res/Data/mitsuba.bvh` 并命名为 `Nanite.HierarchyBuffer` |
 | [代码证据] BVH 绑定给 NodeAndClusterCull | `038.../App.cpp` / `NodeAndClusterCull.cpp` | `InitNodeAndClusterCullPass` 接收 `sHierarchyBuffer`，shader 侧为 `HierarchyBuffer:t0` |
 | [代码证据] node fanout 为 4 | `038.../Res/Shader/NodeAndClusterCull.hlsl` | `NANITE_MAX_BVH_NODE_FANOUT_BITS = 2`，所以 fanout 为 4 |
@@ -806,13 +1002,13 @@ VisBuffer64
 ### 10 秒
 
 ```text
-038 工程里的 mitsuba.bvh 是 UE Nanite Build 后导出的 HierarchyNodes。它被加载成 HierarchyBuffer，NodeAndClusterCull 按 node index 和 child index 解包 child slice，从粗到细决定继续访问 node 还是输出 Cluster。
+Nanite 的 Hierarchy 是运行时选择 Cluster 的目录结构。遍历时会从粗层级开始，根据节点的 child 信息和误差判断决定继续展开，还是输出当前层级对应的候选 Cluster。
 ```
 
 ### 1 分钟
 
 ```text
-Nanite 的 BVH / Hierarchy 是运行时选择 Cluster 的目录结构。038 工程中，mitsuba.bvh 来自 UE5.5.4 中 Nanite::FResources::HierarchyNodes 的二进制导出；本地文件大小是 4368 字节，每个 packed hierarchy node 是 208 字节，所以共有 21 个 node。每个 node 有 4 个 child slice，shader 通过 GetHierarchyNodeSlice(HierarchyBuffer, nodeIndex, childIndex) 从 ByteAddressBuffer 解包出 FHierarchyNodeSlice。这个 slice 里有 LODBounds、误差、ChildStartReference、NumChildren、NumPages 和 bLeaf。internal child 时 ChildStartReference 是下一个 node index；leaf child 时它编码 pageIndex 和 local cluster offset，NumChildren 表示输出多少个 Cluster。这样运行时就不需要遍历所有 Cluster，而是通过 NodeAndClusterCull 从粗到细选择当前需要的候选 Cluster。
+Nanite 的 BVH / Hierarchy 是运行时选择 Cluster 的目录结构，而不是最终顶点和索引数据。每个 hierarchy node 会包含多个 child，每个 child 记录包围信息、误差信息以及下一步访问引用。运行时遍历时，如果 child 代表更细层级，就继续访问下一级 node；如果 child 已经可以作为当前精度使用，就输出它关联的一段 Cluster。这样运行时不需要遍历所有最细粒度 Cluster，而是通过从粗到细的层级选择，快速得到当前视角真正需要的候选 Cluster。
 ```
 
 ### 3 分钟
@@ -820,19 +1016,21 @@ Nanite 的 BVH / Hierarchy 是运行时选择 Cluster 的目录结构。038 工�
 ```text
 我会把 Nanite 的 Hierarchy 理解成带有空间包围和误差信息的 Cluster 层级目录。它不是最终顶点和索引数据，而是运行时选择几何细节的导航结构。
 
-在 038 教学工程中，这个结构对应 Res/Data/mitsuba.bvh。它不是项目自己从模型重新构建的，而是从 UE5.5.4 已经 Build 好的 Nanite 数据里导出来的。导出代码在 AssetDefinition_StaticMesh.cpp 中，通过选中 StaticMesh 后执行 Report Info，拿到 RenderData->NaniteResourcesPtr，然后遍历 Nanite::FResources::HierarchyNodes，把每个 FPackedHierarchyNode 直接 fwrite 出来。038 运行时通过 InitHierarchyBuffer 把 mitsuba.bvh 上传成 Nanite.HierarchyBuffer。
+离线构建阶段会把高模切成 Cluster，并根据多分辨率组织关系生成层级节点。运行时加载这些层级节点后，并不会直接拿它们画三角形，而是把它们作为选择路径。也就是说，Hierarchy 的职责是告诉运行时“接下来应该继续深入，还是当前精度已经足够，可以输出一段 Cluster”。
 
-文件结构上，mitsuba.bvh 是 21 个 packed hierarchy node 顺序排列。每个 node 是 208 字节，每个 node 有 4 个 child slice。shader 中 GetHierarchyNodeSlice 根据 node index 和 child index 计算偏移，从 ByteAddressBuffer 读取 RawData0、RawData1、RawData2 和 RawData3，再解包成 FHierarchyNodeSlice。RawData0 对应 LODBounds，RawData1 包含 BoxBoundsCenter 和误差，RawData2 包含 BoxBoundsExtent 和 ChildStartReference，RawData3 也就是 Misc2 里打包了 NumChildren、NumPages 和 StartPageIndex。
+Hierarchy node 的 child 通常会包含包围信息、LOD 误差信息、是否叶子的标记，以及指向下一级 node 或 Cluster 范围的引用。internal child 表示还可以继续展开；leaf child 表示这里已经关联到可输出的 Cluster 范围。运行时 shader 会解包这些 child 信息，结合相机和屏幕误差判断是否继续访问。
 
-运行时最关键的是 ChildStartReference 的双重含义。如果当前 child 是 internal child，ChildStartReference 就是下一个 hierarchy node index，会被写入下一层待访问 node 队列；如果当前 child 是 leaf child，ChildStartReference 会被拆成 pageIndex 和 localClusterOffset，再结合 NumChildren 输出一段候选 Cluster。NodeAndClusterCull 每帧分多次 pass 消费当前 node 队列、访问每个 node 的 4 个 child，并根据 ShouldVisitChild 的误差判断决定继续展开还是输出 Cluster。后面的 ClusterCull 和 HWRasterize 再消费这些候选 Cluster。
+这个机制的价值是把原本可能非常大的 Cluster 集合，变成按需展开的层级选择过程。每帧只处理当前视角下有意义的节点，输出候选 Cluster 后，再交给后续 ClusterCull 和 Rasterization 继续处理。面试里我会强调它是 Nanite 运行时 LOD selection 和 GPU-driven culling 的基础，而不是把它说成普通碰撞 BVH 或单纯空间加速结构。
 ```
 
-## 常见追问
+## 代码 / 调试追问
 
-1. `mitsuba.bvh` 是项目自己 Build 出来的吗？
+这些问题用于学习和调试，不作为通用面试表达原文。
+
+1. `mitsuba.bvh` 是怎么生成的？
 
 ```text
-不是。它来自 UE5.5.4 已经 Build 好的 Nanite::FResources::HierarchyNodes。038 工程只是把导出的 packed hierarchy 数据加载到 GPU 使用。
+不是运行时临时构建，而是在离线 build / encode 流程中生成 hierarchy nodes，再写出成运行时加载的数据文件。另有旁路 dump 文件可辅助分析，但调试时要分清当前运行时真正加载的是哪一个文件。
 ```
 
 2. 为什么 `mitsuba.bvh` 是 21 个 node？
@@ -856,7 +1054,7 @@ shader 中 NANITE_MAX_BVH_NODE_FANOUT_BITS = 2，所以 fanout = 1 << 2 = 4。�
 5. 怎么判断 internal child 和 leaf child？
 
 ```text
-本地数据中 Misc2 == 0xffffffff 表示 internal child；Misc2 == 0 表示 empty child；其它值表示 leaf cluster group。shader 中 bLeaf = Misc2 != 0xffffffff。
+当前调试数据中，`Misc2 == 0xffffffff` 表示 internal child，`Misc2 == 0` 表示 empty child，其它值表示 leaf cluster group。shader 中可通过 `bLeaf = Misc2 != 0xffffffff` 这类逻辑区分。
 ```
 
 6. leaf child 为什么可能输出多个 Cluster？
@@ -871,15 +1069,15 @@ shader 中 NANITE_MAX_BVH_NODE_FANOUT_BITS = 2，所以 fanout = 1 << 2 = 4。�
 HierarchyBuffer 是目录，回答从哪里继续访问或输出哪个 cluster range；ClusterPageData 是几何正文，保存真正的 Cluster 顶点/索引/编码数据。
 ```
 
-8. 为什么 038 要执行 4 次 `ExecuteNodeAndClusterCullPass`？
+8. 为什么运行时可能需要多次执行层级遍历 pass？
 
 ```text
-038 采用多 pass 分层遍历。每一轮消费当前 node 队列，产生下一层 node 队列和候选 Cluster。执行多次才能从 root 向下展开多层。
+多 pass 分层遍历可以让每一轮消费当前 node 队列，产生下一层 node 队列和候选 Cluster。执行多轮才能从 root 向下展开多层。
 ```
 
 ## 小测
 
-1. `mitsuba.bvh` 是从 UE 的哪个对象/字段导出的？
+1. `mitsuba.bvh` 在 038 中是由 `NaniteEncode.cpp` 的哪条 Build / Export 链路生成的？
 2. 为什么可以从 `4368 bytes` 推出本地 BVH 有 21 个 node？
 3. 一个 hierarchy node 内部为什么是 4 个 child slice？
 4. `RawData0 / RawData1 / RawData2 / RawData3` 分别主要对应哪些语义？
