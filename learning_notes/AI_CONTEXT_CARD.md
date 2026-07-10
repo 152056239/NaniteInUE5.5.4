@@ -18,6 +18,14 @@
 
 不要每次读完整协议，不要整篇读 PDF，不要扫完整工程目录。
 
+如果当前讲解涉及 DX12 resource、descriptor、root signature、PSO、barrier、fence、command list、RenderDoc pass 或 GPU 硬件执行，按需读取：
+
+```text
+learning_notes/DX12_NANITE_FRAMEWORK.md
+```
+
+这份文档是 DX12 / GPU 执行词典，不是阶段进度文件；只读当前问题相关小节。
+
 代码讲解主线：
 
 ```text

@@ -13,6 +13,7 @@
 | [AI_CONTEXT_CARD.md](AI_CONTEXT_CARD.md) | AI 日常协作短规则，保持稳定 | 每次学习前读 |
 | [LEARNING_STATE.md](LEARNING_STATE.md) | 当前阶段、当前任务、下一步 | 每次学习前读 |
 | [AI_LEARNING_PROTOCOL.md](AI_LEARNING_PROTOCOL.md) | 完整协作协议和设计说明 | 只有改规则时读 |
+| [DX12_NANITE_FRAMEWORK.md](DX12_NANITE_FRAMEWORK.md) | DX12 框架、Nanite pass 和 GPU 硬件流程的支撑解释 | 讲到 DX12 / GPU 执行细节时按需读 |
 | `stage_xx_*.md` | 每个阶段的讲解、证据、面试表达、追问 | 学到对应阶段时读写 |
 
 根目录文件职责：
@@ -34,6 +35,12 @@
 1. learning_notes/AI_CONTEXT_CARD.md
 2. learning_notes/LEARNING_STATE.md
 3. 当前阶段 stage_xx_*.md
+```
+
+如果当前问题涉及 DX12 resource、descriptor、barrier、command list、GPU 硬件执行或 RenderDoc pass 解释，再按需读取：
+
+```text
+learning_notes/DX12_NANITE_FRAMEWORK.md
 ```
 
 只有当学习规则本身需要调整时，才读：
