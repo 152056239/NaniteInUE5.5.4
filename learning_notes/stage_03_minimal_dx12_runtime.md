@@ -38,16 +38,46 @@ SwapChain
 015搭建完毕虚幻流Nanite最小系系统/App.cpp
 ```
 
+## 全局理解入口
+
+本阶段先建立最小运行容器，但代码讲解仍以最终工程的 `App::Init` 为主线。完整的函数调用树、辅助函数内部实现、资源格式、Pass Root Signature / PSO 契约，以及它们和 `RenderOneFrame` 的交接关系，统一归档在：
+
+[DX12_NANITE_FRAMEWORK.md - `App::Init` 全局调用理解流程](DX12_NANITE_FRAMEWORK.md#appinit-全局调用理解流程)
+
+本阶段阅读该流程时，重点不是一次记住所有后期 Cull 逻辑，而是先看懂下面四层：
+
+```text
+App::Init
+   -> DX12 Device / SwapChain / Command / Fence
+   -> GlobalConstants 和 Nanite Resource
+   -> Root Signature / Descriptor / PSO
+   -> Submit 初始化上传命令
+```
+
 ## 小架构图
 
 ```text
-App / D3D12Context
+App::Init
    |
-   +-> ClusterPageData
-   +-> VisBuffer64
-   +-> VisualizeBuffer
-   +-> HardwareRasterizationPass
-   +-> SwapChainPass
+   +-> D3D12Context
+   |   +-> Device / Queue
+   |   +-> Allocator / CommandList
+   |   +-> Fence / DescriptorHeap
+   |   +-> Global Constant Buffer
+   |
+   +-> Nanite Resources
+   |   +-> ClusterPageData
+   |   +-> VisBuffer64
+   |   +-> VisualizeBuffer
+   |
+   +-> Pass Contracts
+       +-> HardwareRasterization Root Signature / PSO
+       +-> Visualization Root Signature / PSO
+       +-> SwapChain Root Signature / PSO / Fullscreen Triangle
+
+App::Init 最终 Submit
+   -> 上传资源可供 GPU 读取
+   -> RenderOneFrame 只需绑定并执行
 ```
 
 ## RenderDoc 验证

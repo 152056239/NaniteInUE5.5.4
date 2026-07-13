@@ -103,6 +103,333 @@ Command List 是把这些对象串起来的命令记录。
 它是在给运行时 pass 准备 GPU 可访问的数据、访问视图和执行状态。
 ```
 
+### `App::Init` 全局调用理解流程
+
+代码讲解以最终工程的 `App.cpp::App::Init` 为入口。不要只记住“创建 Device、创建资源、初始化 Pass”三个结论；要沿每个调用继续追到内部实现，并确认它最终为哪一个运行时 Pass 服务。
+
+统一按下面五个问题阅读每次调用：
+
+```text
+1. 调用发生在 CPU 还是 GPU？
+2. 创建或修改了哪个 DX12 对象？
+3. Resource、Descriptor、Root Signature、PSO 分别在哪里建立？
+4. 初始化阶段有没有向 Command List 录制 Barrier / Copy？
+5. 这个结果在 RenderOneFrame 的哪个 Pass 中被消费？
+```
+
+完整调用树：
+
+```text
+App::Init(width, height)
+|
++-- A. 建立 DX12 基础环境
+|   +-- D3D12GetDebugInterface -> EnableDebugLayer
+|   +-- CreateDXGIFactory2
+|   +-- EnumAdapters1 -> GetDesc1 -> D3D12CreateDevice(能力探测)
+|   +-- D3D12CreateDevice(创建正式 Device)
+|   +-- QueryInterface(ID3D12Device2)
+|   +-- CreateCommandQueue
+|   +-- CheckFeatureSupport(D3D12_OPTIONS19)
+|
++-- B. 建立窗口输出资源
+|   +-- CreateSwapChain
+|   +-- CreateCommittedResource x3 -> Depth Buffer
+|   +-- CreateDescriptorHeap -> RTV Heap / DSV Heap
+|   +-- GetBuffer x3 -> CreateRenderTargetView
+|   +-- CreateDepthStencilView x3
+|
++-- C. 建立命令提交和同步系统
+|   +-- CreateCommandAllocator
+|   +-- CreateCommandList
+|   +-- CreateFence
+|   +-- CreateEvent
+|
++-- D. 建立全局 Shader 资源入口
+|   +-- CreateDescriptorHeap(CBV_SRV_UAV, shader visible)
+|   +-- CreateCPUGPUBufferObject -> Global Constant Buffer
+|   +-- SetProjectionMatrix / SetViewMatrix / SetModelMatrix
+|   +-- SetMisc0 / SetCameraPositionWS / SetCameraViewDirectionWS
+|   +-- UpdateCPUGPUBuffer -> Map / memcpy / Unmap
+|
++-- E. 建立 Nanite 运行时 Resource
+|   +-- InitHierarchyBuffer
+|   +-- InitNaniteMeshBuffer
+|   +-- InitVisualizeBuffer
+|   +-- InitVisBuffer64
+|   +-- InitRasterBinMeta / InitRasterBinData
+|   +-- InitQueueState
+|   +-- InitMainAndPostNodeAndClusterBatches
+|   +-- InitVisbleClusters
+|   +-- InitBufferResource x2 -> WorkArgs ping-pong buffer
+|
++-- F. 建立每个 Pass 的执行契约
+|   +-- InitRasterClearPass
+|   +-- InitNodeAndClusterCullPass
+|   +-- InitClusterCullPass
+|   +-- InitHWRasterizePass
+|   +-- InitVisualizationPass
+|   +-- InitSwapChainPass
+|
++-- G. 提交初始化命令
+    +-- SubmitCommandList
+        +-- EndCommandList
+        |   +-- Close
+        |   +-- ExecuteCommandLists
+        |   +-- Signal Fence
+        +-- WaitForCommandListCompletion
+        +-- Reset CommandAllocator / CommandList
+```
+
+#### A. DX12 基础对象调用链
+
+| `App::Init` 调用 | 内部具体行为 | 得到的对象 | 为什么后面需要 |
+|---|---|---|---|
+| `D3D12GetDebugInterface` | 获取 Debug Controller 并启用 Debug Layer | DX12 验证层 | 检查资源状态、描述符和命令错误 |
+| `CreateDXGIFactory2` | 创建 DXGI 对象工厂 | `IDXGIFactory4` | 枚举 GPU、创建 SwapChain |
+| `EnumAdapters1` | 遍历 Adapter，跳过 Software Adapter | `IDXGIAdapter1` | 选择真实硬件 GPU |
+| 第一次 `D3D12CreateDevice` | `ppDevice=nullptr`，只探测 Feature Level 12.1 | 能力判断结果 | 筛掉不支持的 Adapter |
+| 第二次 `D3D12CreateDevice` | 真正创建 D3D12 Device | `ID3D12Device` | 后续所有 DX12 对象的工厂 |
+| `CreateCommandQueue` | 零初始化描述等价于创建 DIRECT Queue | `ID3D12CommandQueue` | 同时承载 Compute、Graphics、Copy 命令 |
+| `CheckFeatureSupport` | 查询 Options19 并保存结果 | 能力结构体 | 当前代码保存但尚未继续使用 |
+
+这里仍然只有 CPU 在创建和查询对象，没有任何 Shader 开始执行。
+
+#### B. SwapChain、RTV 和 DSV 调用链
+
+```text
+CreateSwapChain
+   -> 3 个 R8G8B8A8_UNORM Back Buffer
+   -> Flip Discard
+   -> 最终由 Present 交给窗口系统
+
+CreateCommittedResource x3
+   -> D24_UNORM_S8_UINT Depth Texture
+   -> 初始状态 DEPTH_READ
+
+CreateDescriptorHeap(RTV / DSV)
+   -> GetBuffer + CreateRenderTargetView
+   -> CreateDepthStencilView
+```
+
+Resource 是 Back Buffer / Depth Texture 的真实显存；RTV 和 DSV 是输出合并阶段访问这些资源的 CPU Descriptor。SwapChain 的三个 Back Buffer 由 DXGI 创建，应用只取得引用并为它们建立 RTV。
+
+每帧由 `D3D12SwapChain::BeginRenderToSwapChain` 完成：
+
+```text
+Back Buffer: PRESENT -> RENDER_TARGET
+Depth Buffer: DEPTH_READ -> DEPTH_WRITE
+OMSetRenderTargets
+设置 Viewport / Scissor
+清理 Color / Depth
+```
+
+`EndRenderToSwapChain` 再把状态转回 `PRESENT` 和 `DEPTH_READ`。
+
+#### C. Command List 和 Fence 调用链
+
+`CreateCommandList` 返回时 Command List 已经处于打开状态。因此 `App::Init` 后半段的数据上传和全屏三角形拷贝会先记录进这条命令流，而不是立刻执行。
+
+```text
+CommandAllocator = 命令记录的底层内存
+CommandList      = CPU 录制 Barrier / Copy / Dispatch / Draw 的工作单
+CommandQueue     = GPU 消费已关闭 Command List 的执行队列
+Fence            = CPU 判断 GPU 是否完成某次提交的时间点
+```
+
+`SubmitCommandList` 的内部顺序必须整体理解：
+
+```text
+mFenceValue++
+-> CommandList.Close
+-> CommandQueue.ExecuteCommandLists
+-> CommandQueue.Signal(Fence, FenceValue)
+-> CPU WaitForCommandListCompletion
+-> 释放已经用完的临时 Upload Buffer
+-> CommandAllocator.Reset
+-> CommandList.Reset
+-> SetDescriptorHeaps(GlobalResourceHeap)
+```
+
+这套实现每次提交都会等待 GPU，适合教学和逐 Pass 调试；生产引擎一般会批量录制和异步推进，减少 CPU/GPU 串行等待。
+
+#### D. GlobalConstants 内部调用链
+
+```text
+CreateCPUGPUBufferObject(_4MB)
+   -> CreateCommittedResource
+   -> HeapType = UPLOAD
+   -> InitialState = GENERIC_READ
+   -> CPU 可 Map，GPU 可作为 Root CBV 读取
+```
+
+各 Setter 不是独立 GPU 操作，只是在 CPU 端填写 `GlobalConstants`：
+
+| Setter | 写入内容 | 后续消费者 |
+|---|---|---|
+| `SetProjectionMatrix` | 水平 FOV、宽高比、Near/Far 对应的透视矩阵 | Cull Shader 和 HWRasterize VS |
+| `SetViewMatrix` | 去掉平移后的观察旋转矩阵 | HWRasterize VS |
+| `SetModelMatrix` | 模型空间到世界空间变换 | Cull Shader 和 HWRasterize VS |
+| `SetMisc0` | 手动 LOD 调试参数 | 手动 LOD 路径；自动模式下不作为核心决策 |
+| `SetCameraPositionWS` | `xyz=ViewOrigin`，`w=lodScale` | Hierarchy / Cluster LOD 判断 |
+| `SetCameraViewDirectionWS` | `xyz=ViewForward`，`w=lodScaleHW` | 投影尺度和 HW/SW 路径判断 |
+
+`UpdateCPUGPUBuffer` 最终只是 `Map -> memcpy -> Unmap`。因为资源位于 UPLOAD Heap，这一步不需要 Copy Command，也不需要单独提交 Command List。
+
+#### E. Nanite Resource 函数内部链路
+
+`InitBufferResource` 是多数 Nanite Buffer 的底层创建函数：
+
+```text
+InitBufferResource(size)
+   -> CreateCommittedResource
+   -> HeapType = DEFAULT
+   -> Dimension = BUFFER
+   -> Layout = ROW_MAJOR
+   -> Flags = ALLOW_UNORDERED_ACCESS
+   -> 返回 D3DResource(Resource + 当前 State)
+```
+
+DEFAULT Heap 适合 GPU 访问，但 CPU 不能直接写。带文件数据的资源继续调用：
+
+```text
+LoadFileContent
+-> UploadDataToGPUBuffer
+   -> 创建临时 UPLOAD Buffer
+   -> Map / memcpy / Unmap
+   -> 目标 Buffer: COMMON -> COPY_DEST
+   -> CopyBufferRegion
+   -> 目标 Buffer: COPY_DEST -> COMMON
+   -> AddUploadBuffer，等 Fence 完成后释放
+```
+
+每个资源函数的具体结果：
+
+| 初始化函数 | 资源具体形式 | 初始数据 | RenderOneFrame 消费者 |
+|---|---|---|---|
+| `InitHierarchyBuffer` | 4 MB DEFAULT Buffer | `mitsuba.bvh` | `NodeAndClusterCull` 的 `t0` |
+| `InitNaniteMeshBuffer` | 4 MB DEFAULT Buffer | `mitsuba.nanitemesh` | `ClusterCull t1`、`HWRasterize t0` |
+| `InitVisualizeBuffer` | `1399x479 R32G32B32A32_FLOAT` UAV Texture | 无 | `Visualization u0` 写，`SwapChain t0` 读 |
+| `InitVisBuffer64` | `1400x480 R32G32_UINT` UAV Texture | 每帧清理 | `RasterClear u0`、`HWRasterize u0`、`Visualization t0` |
+| `InitQueueState` | 8 Byte DEFAULT Buffer | 每帧清零 | Cull Pass 的计数和写偏移 |
+| `InitMainAndPostNodeAndClusterBatches` | 4 MB DEFAULT Buffer | 运行时生成 | 节点队列、候选 Cluster 列表 |
+| `InitVisbleClusters` | 4 MB DEFAULT Buffer | 运行时生成 | `ClusterCull u2` 写，`HWRasterize t1` 读 |
+| `InitRasterBinMeta/Data` | 两个 4 MB DEFAULT Buffer | 无 | 当前最终流程没有消费者 |
+| `InitBufferResource` x2 | 两个 4 MB DEFAULT Buffer | RasterClear 初始化 | 四轮 Hierarchy 遍历的输入输出乒乓 Buffer |
+
+`WorkArgs` 不只是普通临时 Buffer。它同时跨越三个阶段：
+
+```text
+RasterClear:
+   初始化 WorkArgs[0] / WorkArgs[1] 的遍历入口和空 Draw Args
+
+NodeAndClusterCull:
+   从 offset 20 读取当前层节点 offset/count
+   向另一块 WorkArgs 写下一层 offset/count
+   在 offset 0 写 D3D12_DRAW_ARGUMENTS
+
+ClusterCull:
+   把 offset 4 的 InstanceCount 改成最终可见 Cluster 数
+
+HWRasterize:
+   ExecuteIndirect 从 offset 0 读取 D3D12_DRAW_ARGUMENTS
+```
+
+因此它体现了 GPU-driven 的关键闭环：前面的 Compute Shader 生成后续 Graphics Pass 的绘制参数，CPU 不需要读回可见 Cluster 数量。
+
+#### F. Pass 初始化函数内部链路
+
+所有 `InitXxxPass` 都遵循同一个模板：
+
+```text
+CreateShaderFromFileSM6
+   -> 初始化 DXC Utils / Compiler / IncludeHandler
+   -> 加载 HLSL
+   -> 指定 Entry 和 Shader Model
+   -> 编译为 Shader Bytecode
+
+构造 D3D12_ROOT_SIGNATURE_DESC
+   -> Root CBV
+   -> Descriptor Ranges
+   -> Descriptor Table
+   -> 必要时 Static Sampler
+   -> CreateRootSignature
+
+构造 Compute / Graphics PSO Desc
+   -> 绑定 Root Signature 和 Shader Bytecode
+   -> Graphics Pass 再补 Raster / Depth / Blend / RT Format
+   -> CreateComputePipelineState 或 CreateGraphicsPipelineState
+
+AllocResourceBlock
+   -> 从全局 Shader-visible Heap 分配 32 个 Descriptor 的区域
+   -> 创建 SRV / UAV
+```
+
+各 Pass 的具体初始化契约：
+
+| 初始化函数 | Shader / PSO | Root 资源契约 | 初始化结果如何被执行 |
+|---|---|---|---|
+| `InitRasterClearPass` | `RasterClear.hlsl MainCS cs_6_0`，Compute PSO | `b0`；`u0=VisBuffer64`、`u1=QueueState`、`u2/u3=WorkArgs` | `ExecuteRasterClearPass -> Dispatch(175,60,1)` |
+| `InitNodeAndClusterCullPass` | `NodeAndClusterCull.hlsl MainCS cs_6_0`，Compute PSO | `b0`；`t0=Hierarchy`、`t1=CurrentArgs`、`u0=NextArgs`、`u1=QueueState`、`u2=Batches` | 每层执行前动态改写 Current/Next WorkArgs Descriptor |
+| `InitClusterCullPass` | `ClusterCull.hlsl MainCS cs_6_0`，Compute PSO | `b0`；`t0=Batches`、`t1=ClusterPageData`、`u0=WorkArgs`、`u1=QueueState`、`u2=VisibleClusters` | `ExecuteClusterCullPass -> Dispatch(1,1,1)` |
+| `InitHWRasterizePass` | `MainVS/MainPS vs_6_6/ps_6_6`，Graphics PSO | `b0`；声明 `t0-t6`，当前只使用 `t0=ClusterPageData`、`t1=VisibleClusters`；`u0=VisBuffer64` | 创建 DRAW Command Signature；运行时 `ExecuteIndirect` |
+| `InitVisualizationPass` | `Visualization.hlsl MainCS cs_6_0`，Compute PSO | Root Signature 声明 `b0`、`t0-t2`、`u0`；Shader 当前只使用 `t0=VisBuffer64`、`u0=VisualizeBuffer` | `Dispatch(175,60,1)` 生成调试颜色 |
+| `InitSwapChainPass` | `SwapChainPresent.hlsl MainVS/MainPS`，Graphics PSO | `t0=VisualizeBuffer`、`s0=LinearClamp` | `DrawInstanced(3,1,0,0)` 输出到 Back Buffer |
+
+`InitHWRasterizePass` 的第四个形参名仍叫 `inMainAndPostNodeAndClusterBatches`，但 `App::Init` 实际传入的是 `sVisibleClustersSWHW`，HLSL 的 `t1` 也声明为 `VisibleClustersSWHW`。这里应按真实数据流理解，形参名只是历史重构后没有同步更新。
+
+`InitHWRasterizePass` 额外创建 `D3D12CommandSignature`：
+
+```text
+ArgumentType = DRAW
+ByteStride   = 16 Byte
+对应结构     = D3D12_DRAW_ARGUMENTS
+```
+
+`InitSwapChainPass` 额外调用内部 `CreateBufferObject`：
+
+```text
+创建 DEFAULT Heap 全屏三角形 Vertex Buffer
+-> 创建临时 UPLOAD Buffer
+-> Map / memcpy
+-> CopyBufferRegion 录入当前 Command List
+-> 转换到 VERTEX_AND_CONSTANT_BUFFER
+-> 建立 D3D12_VERTEX_BUFFER_VIEW
+```
+
+三个顶点组成覆盖屏幕的超大全屏三角形，Pixel Shader 采样 `VisualizeBuffer`，把结果写入 SwapChain RTV。
+
+#### G. 初始化与运行时的交接
+
+`App::Init` 最后一次 `SubmitCommandList` 真正需要 GPU 执行的主要是资源上传和顶点拷贝。Root Signature、PSO、Descriptor、Command Signature 是 CPU/驱动侧已经创建好的对象。
+
+初始化完成后的交接关系：
+
+| Init 阶段准备 | RenderOneFrame 使用 |
+|---|---|
+| Device / Queue / CommandList / Fence | 所有 Pass 的命令录制、提交和等待 |
+| GlobalConstants Root CBV | Cull 和 HWRasterize 读取相机、矩阵、LOD 参数 |
+| HierarchyBuffer | NodeAndClusterCull 层级遍历 |
+| ClusterPageData | ClusterCull 判断和 HWRasterize 顶点拉取 |
+| QueueState / WorkArgs / Batches | GPU 端节点队列、候选列表和间接参数传递 |
+| VisibleClustersSWHW | ClusterCull 输出到 HWRasterize 输入 |
+| VisBuffer64 | RasterClear 清理、HWRasterize 写、Visualization 读 |
+| VisualizeBuffer | Visualization 写、SwapChain 读 |
+| 各 Pass Root Signature / PSO / Descriptor | Execute 函数直接绑定，不再重复创建 |
+| Command Signature | HWRasterize 用 GPU 生成的参数触发间接绘制 |
+
+最终要形成一条连续因果链：
+
+```text
+App::Init 创建数据和执行契约
+-> RenderOneFrame 绑定这些对象并录制命令
+-> Command Queue 让 GPU 执行
+-> 前一个 Pass 的 Resource 输出成为下一个 Pass 的输入
+-> ExecuteIndirect 让 GPU 筛选结果直接驱动绘制
+-> VisBuffer64 转为可视化纹理并 Present
+```
+
+代码阅读时还要区分“设计契约”和“当前实现细节”：Shader 中声明为 `ByteAddressBuffer` / `Texture2D` 的只读输入，Root Signature 对应 SRV Range；当前部分初始化代码却调用了 UAV 创建函数。严谨实现应保证 HLSL 寄存器、Root Signature Range 和实际 Descriptor 类型三者一致。固定 `1400x480`、未初始化的 descriptor block offset、未使用的 RasterBin 资源等，也属于实践工程需要单独识别的实现问题，不能当成 DX12 或 Nanite 的通用规则。
+
 ### 每帧执行期
 
 当前实践工程的主链路可以理解为：
