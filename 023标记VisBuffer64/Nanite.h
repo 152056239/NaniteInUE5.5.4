@@ -1,0 +1,26 @@
+#pragma once
+#include "D3D12Context.h"
+
+namespace Alice {
+	//resource
+	D3DResource* InitHierarchyBuffer(D3D12Context& inContext);
+	D3DResource* InitNaniteMeshBuffer(D3D12Context& inContext);
+	D3DResource* InitVisualizeBuffer(D3D12Context& inContext);
+	D3DResource* InitVisBuffer64(D3D12Context& inContext);
+	D3DResource* InitRasterBinMeta(D3D12Context& inContext);
+	D3DResource* InitRasterBinData(D3D12Context& inContext);
+
+	//init cluster selection
+	void InitClusterSelectionPass(D3D12Context& inContext,D3DResource* inHierarchyBuffer
+		, D3DResource* inOutResult, D3DResource* inOutRasterBinMeta
+		, D3DResource* inOutRasterBinData);
+	void InitHWRasterizePass(D3D12Context& inContext,D3DResource* inCluterPageData,D3DResource* inVisBuffer64);
+	void InitVisualizationPass(D3D12Context& inContext,D3DResource* inVisBuffer64, D3DResource* inVisualizationBuffer);
+	void InitSwapChainPass(D3D12Context& inContext, D3DResource* inVisualizeBuffer);
+
+	//cluster selection pass
+	void ExecuteClusterSelectionPass(D3D12Context& inContext);
+	void ExecuteHWRasterizePass(D3D12Context& inContext,int inCanvasWidth,int inCanvasHeight, D3DResource* inDrawArgs, D3DResource* inVisBuffer64);
+	void ExecuteVisualizationPass(D3D12Context& inContext, D3DResource* inVisBuffer64, D3DResource* inVisualizationBuffer);
+	void ExecuteSwapChainPass(D3D12Context& inContext);
+}

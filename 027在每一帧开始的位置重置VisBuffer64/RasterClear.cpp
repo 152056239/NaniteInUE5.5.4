@@ -1,0 +1,66 @@
+#include "Nanite.h"
+namespace Alice {
+    static ID3D12RootSignature* sRootSignature = nullptr;
+    static ID3D12PipelineState* sPSO = nullptr;
+    static int sResourceBlockIndex = 0;
+    void InitRasterClearPass(D3D12Context& inContext, D3DResource* inVisBuffer64) {
+        {
+            sResourceBlockIndex = inContext.AllocResourceBlock();
+            D3D12_CPU_DESCRIPTOR_HANDLE descriptorHeapHandle = inContext.GetResourceBlockBaseCPUDescriptorHandle(sResourceBlockIndex);
+            inContext.CreateTexture2DUAV(descriptorHeapHandle, inVisBuffer64->mResource, DXGI_FORMAT_R32G32_UINT, 0);
+        }
+        {
+            D3D12_SHADER_BYTECODE csShader;
+            CreateShaderFromFileSM6(L"Res/Shader/RasterClear.hlsl", "MainCS", "cs_6_0", &csShader);
+
+            D3D12_ROOT_PARAMETER rootParameters[2];
+            rootParameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+            rootParameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+            rootParameters[0].Descriptor.RegisterSpace = 0;
+            rootParameters[0].Descriptor.ShaderRegister = 0;//cbv
+
+            D3D12_DESCRIPTOR_RANGE descriptorRange[1];
+            descriptorRange[0].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
+            descriptorRange[0].RegisterSpace = 0;
+            descriptorRange[0].BaseShaderRegister = 0;//u0
+            descriptorRange[0].NumDescriptors = 1;
+            descriptorRange[0].OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+
+            rootParameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;//2 DWORD
+            rootParameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+            rootParameters[1].DescriptorTable.pDescriptorRanges = descriptorRange;
+            rootParameters[1].DescriptorTable.NumDescriptorRanges = _countof(descriptorRange);//uav
+
+            D3D12_ROOT_SIGNATURE_DESC rootSignatureDesc = {};
+            rootSignatureDesc.NumParameters = _countof(rootParameters);
+            rootSignatureDesc.pParameters = rootParameters;
+            rootSignatureDesc.NumStaticSamplers = 0;
+            rootSignatureDesc.pStaticSamplers = nullptr;
+            rootSignatureDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
+
+            sRootSignature = inContext.CreateRootSignature(rootSignatureDesc);
+            D3D12_COMPUTE_PIPELINE_STATE_DESC csPSODesc = {};
+            csPSODesc.pRootSignature = sRootSignature;
+            csPSODesc.CS = csShader;
+            inContext.mDevice->CreateComputePipelineState(&csPSODesc, IID_PPV_ARGS(&sPSO));
+        }
+    }
+    void ExecuteRasterClearPass(D3D12Context& inContext, D3DResource* inVisBuffer64) {
+        SCOPED_EVENT(inContext, L"RasterClear");
+        inContext.mCommandList->SetDescriptorHeaps(1, &inContext.mGlobalResourceHeap);
+        D3D12_RESOURCE_BARRIER barrier = InitResourceBarrier(inVisBuffer64->mResource, D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        inContext.mCommandList->ResourceBarrier(1, &barrier);
+
+        inContext.mCommandList->SetPipelineState(sPSO);
+        inContext.mCommandList->SetComputeRootSignature(sRootSignature);
+        inContext.mCommandList->SetComputeRootConstantBufferView(0, inContext.mGlobalConstantBuffer->mResource->GetGPUVirtualAddress());
+        inContext.mCommandList->SetComputeRootDescriptorTable(1, inContext.GetResourceBlockBaseGPUDescriptorHandle(sResourceBlockIndex));
+        
+        inContext.mCommandList->DiscardResource(inVisBuffer64->mResource, nullptr);
+        inContext.mCommandList->Dispatch(1, 1, 1);
+
+        barrier = InitResourceBarrier(inVisBuffer64->mResource, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_GENERIC_READ);
+        inContext.mCommandList->ResourceBarrier(1, &barrier);
+        inContext.SubmitCommandList();
+    }
+}

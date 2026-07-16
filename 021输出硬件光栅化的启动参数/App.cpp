@@ -1,0 +1,253 @@
+#include "App.h"
+#include <d3d12.h>
+#include <dxgi1_6.h>
+#include <iostream>
+#include <d3d12sdklayers.h>
+#include <d3d12shader.h>
+#include <windows.h>
+#include "Nanite.h"
+#pragma comment(lib, "winmm.lib")
+#pragma comment(lib, "d3d12.lib")
+#pragma comment(lib, "dxgi.lib")
+#pragma comment(lib, "d3dcompiler.lib")
+#pragma comment(lib, "dxcompiler.lib")
+
+extern "C" { __declspec(dllexport) extern const UINT D3D12SDKVersion = 618; }
+extern "C" { __declspec(dllexport) extern const char* D3D12SDKPath = u8".\\D3D12\\"; }
+//Engine/Plugins/Editor/EngineAssetDefinitions/Source/Private/AssetDefinition_StaticMesh.cpp
+namespace Alice {
+    static D3DResource* sHierarchyBuffer,*sClusterSelectionArgs1,
+        * sClusterPageData, * sVisualizeBuffer, * sVisBuffer64
+        //offset,count
+        , * sRasterBinMeta, * sRasterBinData;//R32G32_UINT
+    void App::Init(int inCanvasWidth, int inCanvasHeight) {
+        HRESULT hResult;
+        UINT dxgiFactoryFlags = 0;
+#ifdef _DEBUG
+        {
+            ID3D12Debug* debugController = nullptr;
+            if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&debugController)))) {
+                debugController->EnableDebugLayer();
+                dxgiFactoryFlags |= DXGI_CREATE_FACTORY_DEBUG;
+            }
+        }
+#endif
+        IDXGIFactory4* dxgiFactory;
+        hResult = CreateDXGIFactory2(dxgiFactoryFlags, IID_PPV_ARGS(&dxgiFactory));
+        if (FAILED(hResult)) {
+            return;
+        }
+
+        IDXGIAdapter1* adapter;
+        int adapterIndex = 0;
+        bool adapterFound = false;
+        while (dxgiFactory->EnumAdapters1(adapterIndex, &adapter) != DXGI_ERROR_NOT_FOUND) {
+            DXGI_ADAPTER_DESC1 desc;
+            adapter->GetDesc1(&desc);
+            if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) {
+                adapterIndex++;
+                continue;
+            }
+            hResult = D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_12_1, __uuidof(ID3D12Device), nullptr);
+            if (SUCCEEDED(hResult)) {
+                adapterFound = true;
+                break;
+            }
+            adapterIndex++;
+        }
+        if (false == adapterFound) {
+            return;
+        }
+        D3D12CreateDevice(
+            adapter,
+            D3D_FEATURE_LEVEL_12_1,
+            IID_PPV_ARGS(&mD3D12Context.mDevice)
+        );
+        hResult = mD3D12Context.mDevice->QueryInterface(IID_PPV_ARGS(&mD3D12Context.mDevice2));
+        D3D12_COMMAND_QUEUE_DESC d3d12CommandQueueDesc = {};
+        hResult = mD3D12Context.mDevice->CreateCommandQueue(&d3d12CommandQueueDesc, IID_PPV_ARGS(&mD3D12Context.mCommandQueue));
+        if (FAILED(hResult)) {
+            return;
+        }
+        mD3D12Context.mDevice->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS19, &mD3D12Context.mD3D12_FEATURE_DATA_D3D12_OPTIONS19, sizeof(mD3D12Context.mD3D12_FEATURE_DATA_D3D12_OPTIONS19));
+        DXGI_SWAP_CHAIN_DESC swapChainDesc = {};
+        swapChainDesc.BufferCount = 3;
+        swapChainDesc.BufferDesc = {};
+        swapChainDesc.BufferDesc.Width = inCanvasWidth;
+        swapChainDesc.BufferDesc.Height = inCanvasHeight;
+        swapChainDesc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        swapChainDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        swapChainDesc.OutputWindow = hWnd;
+        swapChainDesc.SampleDesc.Count = 1;
+        swapChainDesc.Windowed = true;
+        swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+
+        IDXGISwapChain* swapChain = nullptr;
+        dxgiFactory->CreateSwapChain(mD3D12Context.mCommandQueue, &swapChainDesc, &swapChain);
+        mD3D12SwapChain.mSwapChain = static_cast<IDXGISwapChain3*>(swapChain);
+
+        D3D12_HEAP_PROPERTIES d3dHeapProperties = {};
+        d3dHeapProperties.Type = D3D12_HEAP_TYPE_DEFAULT;
+
+        D3D12_RESOURCE_DESC d3d12ResourceDesc = {};
+        d3d12ResourceDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+        d3d12ResourceDesc.Alignment = 0;
+        d3d12ResourceDesc.Width = inCanvasWidth;
+        d3d12ResourceDesc.Height = inCanvasHeight;
+        d3d12ResourceDesc.DepthOrArraySize = 1;
+        d3d12ResourceDesc.MipLevels = 1;
+        d3d12ResourceDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+        d3d12ResourceDesc.SampleDesc.Count = 1;
+        d3d12ResourceDesc.SampleDesc.Quality = 0;
+        d3d12ResourceDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+        d3d12ResourceDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+
+        D3D12_CLEAR_VALUE dsClearValue = {};
+        dsClearValue.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+        dsClearValue.DepthStencil.Depth = 1.0f;
+        dsClearValue.DepthStencil.Stencil = 0;
+        for (int i = 0; i < 3; i++) {
+            mD3D12Context.mDevice->CreateCommittedResource(&d3dHeapProperties,
+                D3D12_HEAP_FLAG_NONE,
+                &d3d12ResourceDesc,
+                D3D12_RESOURCE_STATE_DEPTH_READ,
+                &dsClearValue,
+                IID_PPV_ARGS(&mD3D12SwapChain.mDSBuffer[i])
+            );
+        }
+        //RTV,DSV,alloc
+        D3D12_DESCRIPTOR_HEAP_DESC d3dDescriptorHeapDescRTV = {};
+        d3dDescriptorHeapDescRTV.NumDescriptors = 3;
+        d3dDescriptorHeapDescRTV.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+        mD3D12Context.mDevice->CreateDescriptorHeap(&d3dDescriptorHeapDescRTV, IID_PPV_ARGS(&mD3D12SwapChain.mRTVDescriptorHeap));
+        mD3D12SwapChain.mRTVDescriptorSize = mD3D12Context.mDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+
+        D3D12_DESCRIPTOR_HEAP_DESC d3dDescriptorHeapDescDSV = {};
+        d3dDescriptorHeapDescDSV.NumDescriptors = 3;
+        d3dDescriptorHeapDescDSV.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
+        mD3D12Context.mDevice->CreateDescriptorHeap(&d3dDescriptorHeapDescDSV, IID_PPV_ARGS(&mD3D12SwapChain.mDSVDescriptorHeap));
+        mD3D12SwapChain.mDSVDescriptorSize = mD3D12Context.mDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+
+        D3D12_CPU_DESCRIPTOR_HANDLE rtvHeapStart = mD3D12SwapChain.mRTVDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+        for (int i = 0; i < 3; i++) {
+            mD3D12SwapChain.mSwapChain->GetBuffer(i, IID_PPV_ARGS(&mD3D12SwapChain.mColorRTV[i]));
+            D3D12_CPU_DESCRIPTOR_HANDLE rtvPointer;
+            rtvPointer.ptr = rtvHeapStart.ptr + i * mD3D12SwapChain.mRTVDescriptorSize;
+            mD3D12Context.mDevice->CreateRenderTargetView(mD3D12SwapChain.mColorRTV[i], nullptr, rtvPointer);
+        }
+        D3D12_DEPTH_STENCIL_VIEW_DESC d3dDSViewDesc = {};
+        d3dDSViewDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+        d3dDSViewDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+
+        D3D12_CPU_DESCRIPTOR_HANDLE dsvHeapStart = mD3D12SwapChain.mDSVDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+        for (int i = 0; i < 3; i++) {
+            D3D12_CPU_DESCRIPTOR_HANDLE dsvPointer;
+            dsvPointer.ptr = dsvHeapStart.ptr + i * mD3D12SwapChain.mDSVDescriptorSize;
+            mD3D12Context.mDevice->CreateDepthStencilView(mD3D12SwapChain.mDSBuffer[i], &d3dDSViewDesc, dsvPointer);
+        }
+        mD3D12SwapChain.mWidth = inCanvasWidth;
+        mD3D12SwapChain.mHeight = inCanvasHeight;
+        mD3D12SwapChain.mCurrentBufferIndex = 0;
+
+        mD3D12Context.mDevice->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&mD3D12Context.mCommandAllocator));
+        mD3D12Context.mDevice->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, mD3D12Context.mCommandAllocator, nullptr, IID_PPV_ARGS(&mD3D12Context.mCommandList));
+
+        mD3D12Context.mDevice->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&mD3D12Context.mFence));
+        mD3D12Context.mFenceEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
+        mD3D12Context.mFenceValue = 0;
+        {
+            D3D12_DESCRIPTOR_HEAP_DESC d3dDescriptorHeapDesc = {};
+            d3dDescriptorHeapDesc.NumDescriptors = 10000;
+            d3dDescriptorHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+            d3dDescriptorHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+            mD3D12Context.mDevice->CreateDescriptorHeap(&d3dDescriptorHeapDesc, IID_PPV_ARGS(&mD3D12Context.mGlobalResourceHeap));
+            
+            ID3D12Resource* globalConstantBuffer = mD3D12Context.CreateCPUGPUBufferObject(_4MB);
+            globalConstantBuffer->SetName(L"Global Constant Buffer");
+            mD3D12Context.mGlobalConstantBuffer = new D3DResource();
+            mD3D12Context.mGlobalConstantBuffer->mResource = globalConstantBuffer;
+            DirectX::XMMATRIX gProjectionMatrix = DirectX::XMMatrixTranspose(DirectX::XMMatrixPerspectiveFovLH(
+                (90.0f * 3.141592f) / 180.0f, float(inCanvasWidth) / float(inCanvasHeight), 0.1f, 1000.0f));
+
+            DirectX::XMVECTOR mPosition = DirectX::XMVectorSet(0.0f, 0.0f, -2.0f, 1.0f);
+            DirectX::XMVECTOR mFocusPoint = DirectX::XMVectorSet(0.0f, 0.0f, 0.0f, 1.0f);
+            DirectX::XMMATRIX mViewMatrix = DirectX::XMMatrixTranspose(DirectX::XMMatrixLookAtLH(mPosition, mFocusPoint, DirectX::XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f)));
+            
+            float modelMatrix[] = {
+                1.0f,0.0f,0.0f,0.0f,
+                0.0f,1.0f,0.0f,0.0f,
+                0.0f,0.0f,1.0f,0.0f,
+                0.0f,0.0f,0.0f,1.0f
+            };
+
+            DirectX::XMFLOAT4X4 tempMatrix;
+            DirectX::XMStoreFloat4x4(&tempMatrix, gProjectionMatrix);
+            float tempBuffer[1024] = { 0 };
+            memcpy(tempBuffer, &tempMatrix, sizeof(float) * 16);
+            DirectX::XMStoreFloat4x4(&tempMatrix, mViewMatrix);
+            memcpy(tempBuffer+16, &tempMatrix, sizeof(float) * 16);
+            memcpy(tempBuffer + 32, modelMatrix, sizeof(float) * 16);
+            unsigned int misc0[] = {10u,0u,0u,0u};
+            memcpy(tempBuffer + 48, misc0, sizeof(misc0));
+
+            mD3D12Context.UpdateCPUGPUBuffer(mD3D12Context.mGlobalConstantBuffer->mResource, tempBuffer, sizeof(tempBuffer));
+
+        }
+        {
+            sHierarchyBuffer = InitHierarchyBuffer(mD3D12Context);
+            sClusterPageData = InitNaniteMeshBuffer(mD3D12Context);
+            sVisualizeBuffer = InitVisualizeBuffer(mD3D12Context);
+            sVisBuffer64 = InitVisBuffer64(mD3D12Context);
+            sRasterBinMeta = InitRasterBinMeta(mD3D12Context);
+            sRasterBinData = InitRasterBinData(mD3D12Context);
+            sClusterSelectionArgs1 = mD3D12Context.InitBufferResource(_4MB);
+        }
+        {
+            InitClusterSelectionPass(mD3D12Context, sHierarchyBuffer,sClusterSelectionArgs1,sRasterBinMeta,sRasterBinData);
+            InitHWRasterizePass(mD3D12Context, sClusterPageData, sVisBuffer64);
+            InitVisualizationPass(mD3D12Context, sVisBuffer64, sVisualizeBuffer);
+            InitSwapChainPass(mD3D12Context, sVisualizeBuffer);
+        }
+        mD3D12Context.SubmitCommandList();
+    }
+    void App::RenderOneFrame(float inFrameTimeInSecond, float inTimeSinceAppStartInSecond) {
+        //select lod => clusters
+        ExecuteClusterSelectionPass(mD3D12Context);
+        //lod => hw + sw => args
+        ExecuteHWRasterizePass(mD3D12Context,1400,480,sVisBuffer64);
+        // => visBuffer64 (R32G32_UINT)
+        ExecuteVisualizationPass(mD3D12Context, sVisBuffer64, sVisualizeBuffer);//visBuffer64 => visualize buffer(R32G32B32A32_FLOAT)
+        //=> visualize buffer
+        //swap chain
+        mD3D12SwapChain.BeginRenderToSwapChain(mD3D12Context.mCommandList);
+        ExecuteSwapChainPass(mD3D12Context);
+        mD3D12SwapChain.EndRenderToSwapChain(mD3D12Context.mCommandList);
+        mD3D12Context.SubmitCommandList();
+    }
+    void App::Run() {
+        MSG msg;
+        DWORD last_time = timeGetTime();
+        DWORD appStartTime = last_time;
+        while (true) {
+            ZeroMemory(&msg, sizeof(MSG));
+            if (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE)) {
+                if (msg.message == WM_QUIT) {
+                    break;
+                }
+                TranslateMessage(&msg);
+                DispatchMessage(&msg);
+            }
+            else {
+                //rendering
+                DWORD current_time = timeGetTime();//ms
+                DWORD frameTime = current_time - last_time;
+                DWORD timeSinceAppStartInMS = current_time - appStartTime;
+                last_time = current_time;
+                float frameTimeInSecond = float(frameTime) / 1000.0f;//second
+                float timeSinceAppStartInSecond = float(timeSinceAppStartInMS) / 1000.0f;
+                RenderOneFrame(frameTimeInSecond, timeSinceAppStartInSecond);
+                mD3D12SwapChain.mSwapChain->Present(0, 0);
+            }
+        }
+    }
+}

@@ -1,0 +1,13 @@
+#include "Nanite.h"
+
+namespace Alice {
+	D3DResource* InitHierarchyBuffer(D3D12Context& inContext) {
+		D3DResource* resourceWrapper = inContext.InitBufferResource(_4MB);
+		resourceWrapper->mResource->SetName(L"Nanite.HierarchyBuffer");
+		size_t fileSize = 0;
+		unsigned char* fileContent = LoadFileContent("Res/Data/HierarchyBuffer.data", fileSize);
+		//upload data to gpu
+		delete[] fileContent;
+		return resourceWrapper;
+	}
+}

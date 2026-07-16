@@ -1,0 +1,59 @@
+#include "Nanite.h"
+namespace Alice {
+	static int sResourceBlockIndex = 0;
+	ID3D12RootSignature* sRootSignature;
+	ID3D12PipelineState* sPSO;
+	void InitClusterSelectionPass(D3D12Context& inContext, D3DResource* inHierarchyBuffer) {
+		D3D12_SHADER_BYTECODE csShader;//1->group->wave lane
+		CreateShaderFromFileSM6(L"Res/Shader/ClusterSelection.hlsl","MainCS","cs_6_0",&csShader);
+
+		D3D12_ROOT_PARAMETER rootParameters[2];
+
+		rootParameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+		rootParameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+		rootParameters[0].Descriptor.RegisterSpace = 0;
+		rootParameters[0].Descriptor.ShaderRegister = 0;
+
+		D3D12_DESCRIPTOR_RANGE descriptorRanges[1];
+		descriptorRanges[0].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
+		descriptorRanges[0].RegisterSpace = 0;
+		descriptorRanges[0].BaseShaderRegister = 0;//u0
+		descriptorRanges[0].NumDescriptors = 1;
+		descriptorRanges[0].OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+
+		rootParameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+		rootParameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+		rootParameters[1].DescriptorTable.pDescriptorRanges = descriptorRanges;
+		rootParameters[1].DescriptorTable.NumDescriptorRanges = _countof(descriptorRanges);
+
+		D3D12_ROOT_SIGNATURE_DESC rootSignatureDesc = {};
+		rootSignatureDesc.NumParameters = _countof(rootParameters);
+		rootSignatureDesc.pParameters = rootParameters;
+		rootSignatureDesc.pStaticSamplers = nullptr;
+		rootSignatureDesc.NumStaticSamplers = 0;
+		rootSignatureDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
+
+		sRootSignature = inContext.CreateRootSignature(rootSignatureDesc);
+
+		D3D12_COMPUTE_PIPELINE_STATE_DESC computePipelineStateDesc = {};
+		computePipelineStateDesc.CS = csShader;
+		computePipelineStateDesc.pRootSignature = sRootSignature;
+
+		inContext.mDevice->CreateComputePipelineState(&computePipelineStateDesc, IID_PPV_ARGS(&sPSO));
+
+		sResourceBlockIndex = inContext.AllocResourceBlock();
+		D3D12_CPU_DESCRIPTOR_HANDLE descriptorHandle = inContext.GetResourceBlockBaseCPUDescriptorHandle(sResourceBlockIndex);
+	}
+	void ExecuteClusterSelectionPass(D3D12Context& inContext) {
+		SCOPED_EVENT(inContext, L"Cluster Selection");
+		inContext.mCommandList->SetPipelineState(sPSO);
+		inContext.mCommandList->SetComputeRootSignature(sRootSignature);
+
+		inContext.mCommandList->SetComputeRootConstantBufferView(0, inContext.mGlobalConstantBuffer->mResource->GetGPUVirtualAddress());
+		inContext.mCommandList->SetComputeRootDescriptorTable(1, inContext.GetResourceBlockBaseGPUDescriptorHandle(sResourceBlockIndex));
+
+		inContext.mCommandList->Dispatch(1, 1, 1);
+
+		inContext.SubmitCommandList();
+	}
+}
