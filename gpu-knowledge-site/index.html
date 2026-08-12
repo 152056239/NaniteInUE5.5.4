@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -1013,6 +1013,7 @@
       * { transition: none !important; }
     }
   </style>
+<link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
@@ -1032,6 +1033,7 @@
         <a href="#ai">AI</a>
         <a href="#memory">内存</a>
         <a href="#performance">性能</a>
+        <a href="./gcn-rdna.html">AMD 架构</a>
         <a href="#corrections">纠错</a>
         <a href="#sources">依据</a>
       </nav>
@@ -1055,6 +1057,7 @@
             <a class="command primary" href="#map">进入总地图</a>
             <a class="command" href="#corrections">先看原文纠错</a>
             <a class="command" href="./thread-architecture.html">线程架构手册</a>
+            <a class="command" href="./gcn-rdna.html">GCN / RDNA 2 架构</a>
           </div>
         </div>
 
@@ -1623,6 +1626,12 @@
           <strong>深入阅读</strong>
           <a href="./thread-architecture.html">GPU Compute 线程架构手册</a>
           <span>Thread Group / Warp / Lane / 寄存器分配 / Occupancy 计算 / 发散与溢出 —— 完整拆解</span>
+        </div>
+
+        <div class="deep-read" style="margin-top:16px;">
+          <strong>深入阅读</strong>
+          <a href="./gcn-rdna.html">AMD GCN / RDNA 2 架构详解</a>
+          <span>从 Wave64 到 Wave32 / CU → WGP / Infinity Cache / Ray Accelerator —— Wavefront 执行模型的根本改变</span>
         </div>
 
       </div>

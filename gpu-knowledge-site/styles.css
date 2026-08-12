@@ -1,0 +1,331 @@
+/* ═══════════════════════════════════════════════════════════════
+   GPU Knowledge Site — 共享图示与排版增强样式
+   覆盖所有内容页的 arch-diagram / gpu-diagram 渲染
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── ASCII 框线图：arch-diagram 全面增强 ── */
+.arch-diagram {
+  /* 核心排版改进 */
+  line-height: 1.35;           /* 从 1.9 收紧，框线字符不再散开 */
+  letter-spacing: 0.02em;      /* 微调字间距，Box-Drawing 字符更连贯 */
+  tab-size: 2;                 /* tab 对齐 */
+  font-size: 0.78em;           /* 略缩小，让宽图不易溢出 */
+
+  /* 视觉层次增强 */
+  background: linear-gradient(135deg, #fafcfc 0%, #f3f7f7 100%);
+  border-left: 4px solid var(--accent);
+  box-shadow: inset 0 1px 3px rgba(0,0,0,.03), 0 2px 8px rgba(23,36,43,.06);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  padding: 18px 24px;
+  margin: 16px 0;
+}
+
+/* ── 颜色语义标签增强 ── */
+.arch-diagram .kw {
+  color: #0d6b66;              /* 更饱和的 teal */
+  font-weight: 700;
+  background: linear-gradient(90deg, rgba(8,127,123,.08), transparent);
+  display: inline-block;
+  padding: 0 4px 0 2px;
+  border-radius: 2px;
+}
+.arch-diagram .cm {
+  color: #5c6b73;
+  font-style: italic;
+}
+.arch-diagram .hl {
+  color: #b96f00;
+  font-weight: 700;
+  background: linear-gradient(90deg, rgba(185,111,0,.1), transparent);
+  display: inline-block;
+  padding: 0 4px 0 2px;
+  border-radius: 2px;
+}
+.arch-diagram .fn {
+  color: #5e3d8a;              /* 更深的 purple */
+  font-weight: 600;
+}
+.arch-diagram .gn {
+  color: #3a6b30;              /* 更深的 green */
+  font-weight: 600;
+}
+
+/* 框线图内的标题行（不含框线字符的纯文本标题） */
+.arch-diagram .title-line {
+  display: block;
+  font-weight: 800;
+  color: #17242b;
+  border-bottom: 1px dashed rgba(23,36,43,.15);
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+}
+
+/* ── gpu-diagram：卡片容器增强 ── */
+.gpu-diagram {
+  box-shadow: 0 2px 12px rgba(23,36,43,.05);
+  border: 1px solid #c8d4d7;
+  transition: box-shadow .2s;
+}
+.gpu-diagram:hover {
+  box-shadow: 0 4px 20px rgba(23,36,43,.09);
+}
+.gpu-diagram-title {
+  font-size: 16px;
+  color: #1a2c35;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: 0.03em;
+}
+.gpu-diagram-note {
+  background: #f4f8f7;
+  border-left: 3px solid var(--accent);
+  color: #4a5d64;
+  line-height: 1.6;
+}
+.gpu-diagram-note-accent {
+  background: #fdf8f0;
+  border-left: 3px solid var(--yellow);
+  color: #5c4a2e;
+  line-height: 1.6;
+}
+
+/* ── 新增：结构化框线图 .diagram-struct ── */
+/* 用于替代复杂 ASCII 框线，用纯 CSS 构建层级框 */
+.diagram-struct {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin: 16px 0;
+  overflow: hidden;
+  font-size: 0.88em;
+  line-height: 1.6;
+}
+
+/* 外层容器边框 */
+.diagram-struct .ds-outer {
+  border: 2px solid #8cb8b3;
+  border-radius: 4px;
+  margin: 12px;
+  padding: 0;
+  background: #f8fbfa;
+}
+.diagram-struct .ds-outer-title {
+  display: block;
+  padding: 6px 12px;
+  background: linear-gradient(135deg, #e5f4f1, #f0f7f6);
+  border-bottom: 1px solid #8cb8b3;
+  font-weight: 800;
+  font-size: 0.82em;
+  color: var(--accent);
+  text-align: center;
+  letter-spacing: 0.03em;
+}
+
+/* 内层行：水平排列区块 */
+.diagram-struct .ds-row {
+  display: flex;
+  gap: 1px;
+  flex-wrap: wrap;
+  border-top: 1px solid #d8e8e5;
+}
+.diagram-struct .ds-row:first-of-type {
+  border-top: none;
+}
+
+/* 单个区块 */
+.diagram-struct .ds-block {
+  flex: 1 1 0;
+  min-width: 140px;
+  padding: 10px 14px;
+  border: 1px solid #d8e8e5;
+  background: #fff;
+  text-align: center;
+}
+.diagram-struct .ds-block-title {
+  display: block;
+  font-weight: 700;
+  font-size: 0.78em;
+  color: #1a2c35;
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px dotted #d8e0e3;
+}
+.diagram-struct .ds-block-detail {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.72em;
+  line-height: 1.5;
+}
+.diagram-struct .ds-block-accent {
+  border-left: 3px solid var(--accent);
+  background: rgba(8,127,123,.03);
+}
+.diagram-struct .ds-block-highlight {
+  border-left: 3px solid var(--yellow);
+  background: rgba(185,111,0,.04);
+}
+.diagram-struct .ds-block-func {
+  border-left: 3px solid var(--purple);
+  background: rgba(113,85,143,.03);
+}
+
+/* 标签徽章 */
+.diagram-struct .ds-badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 3px;
+  font-size: 0.7em;
+  font-weight: 700;
+}
+.diagram-struct .ds-badge.accent {
+  background: rgba(8,127,123,.1);
+  color: var(--accent);
+}
+.diagram-struct .ds-badge.yellow {
+  background: rgba(185,111,0,.1);
+  color: var(--yellow);
+}
+.diagram-struct .ds-badge.purple {
+  background: rgba(113,85,143,.1);
+  color: var(--purple);
+}
+
+/* ── 新增：流程/对比双栏图 .diagram-flow ── */
+.diagram-flow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 16px 0;
+}
+.diagram-flow .df-col {
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  box-shadow: 0 1px 4px rgba(23,36,43,.04);
+}
+.diagram-flow .df-col-left {
+  border-left: 4px solid var(--red);
+}
+.diagram-flow .df-col-right {
+  border-left: 4px solid var(--green);
+}
+.diagram-flow .df-col-title {
+  display: block;
+  font-weight: 800;
+  font-size: 0.92em;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.diagram-flow .df-col-left .df-col-title {
+  color: var(--red);
+}
+.diagram-flow .df-col-right .df-col-title {
+  color: var(--green);
+}
+
+/* ── 流程图节点 .diagram-pipeline ── */
+.diagram-pipeline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  flex-wrap: wrap;
+  margin: 16px 0;
+  padding: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.diagram-pipeline .dp-node {
+  padding: 10px 16px;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  background: #f8fbfa;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(0,0,0,.04);
+}
+.diagram-pipeline .dp-node.highlight {
+  border-color: var(--yellow);
+  color: var(--yellow);
+  background: #fef9f0;
+}
+.diagram-pipeline .dp-node.func {
+  border-color: var(--purple);
+  color: var(--purple);
+  background: #f7f3fb;
+}
+.diagram-pipeline .dp-arrow {
+  font-size: 1.4em;
+  color: #8ca0a6;
+  font-weight: 900;
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+.diagram-pipeline .dp-arrow-down {
+  transform: rotate(90deg);
+}
+
+/* ── 对比表增强 .compare-grid ── */
+.compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 16px 0;
+}
+.compare-grid .cg-item {
+  display: grid;
+  grid-template-columns: 3em 1fr;
+  gap: 8px 12px;
+  align-items: start;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+}
+.compare-grid .cg-icon {
+  grid-row: 1 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4em;
+}
+.compare-grid .cg-label {
+  font-weight: 700;
+  font-size: 0.82em;
+  color: var(--text);
+}
+.compare-grid .cg-value {
+  color: var(--text-muted);
+  font-size: 0.76em;
+}
+
+/* ── 响应式 ── */
+@media (max-width: 760px) {
+  .arch-diagram {
+    font-size: 0.68em;
+    padding: 12px 16px;
+  }
+  .diagram-struct .ds-row {
+    flex-direction: column;
+  }
+  .diagram-struct .ds-block {
+    min-width: 0;
+  }
+  .diagram-flow, .compare-grid {
+    grid-template-columns: 1fr;
+  }
+  .diagram-pipeline {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .diagram-pipeline .dp-arrow {
+    transform: rotate(90deg);
+  }
+}

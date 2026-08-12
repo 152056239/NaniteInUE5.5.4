@@ -100,18 +100,6 @@ tr:hover{background:rgba(8,127,123,.04)}
 .card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:18px 22px;margin:14px 0}
 .card-title{font-weight:700;color:#17242b;margin-bottom:8px;display:flex;align-items:center;gap:8px}
 
-/* ── Arch Diagram ── */
-.arch-diagram{
-  background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);
-  padding:20px 28px;margin:14px 0;font-family:'Cascadia Code','Fira Code',monospace;
-  font-size:.82em;line-height:1.9;white-space:pre;overflow-x:auto;color:var(--text);
-}
-.arch-diagram .kw{color:var(--accent)}
-.arch-diagram .cm{color:var(--text-muted)}
-.arch-diagram .hl{color:var(--accent2);font-weight:600}
-.arch-diagram .fn{color:var(--purple)}
-.arch-diagram .gn{color:var(--green)}
-
 /* ── Topology Diagram ── */
 .topo-diagram{
   background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);
@@ -184,6 +172,7 @@ tr:hover{background:rgba(8,127,123,.04)}
   .topo-link-line{width:2px;height:30px}
 }
 </style>
+<link rel="stylesheet" href="./styles.css">
 </head>
 <body>
 
@@ -271,22 +260,28 @@ tr:hover{background:rgba(8,127,123,.04)}
 </div>
 
 <h4>PCIe 拓扑：Root Complex 与 P2P</h4>
-<div class="arch-diagram">
-<span class="cm">                  CPU Socket</span>
-<span class="cm">               ┌──────────────┐</span>
-<span class="cm">               │  PCIe Root   │</span>
-<span class="cm">               │   Complex    │</span>
-<span class="cm">               └──┬──┬──┬──┬──┘</span>
-<span class="cm">         ┌────────┘  │  │  └────────┐</span>
-<span class="cm">    ┌────┴────┐ ┌────┴──┴──┐  ┌────┴────┐</span>
-<span class="cm">    │  GPU 0  │ │  GPU 1  │  │  NIC    │</span>
-<span class="cm">    └─────────┘ └─────────┘  └─────────┘</span>
-<span class="cm">       PCIe                PCIe</span>
-<span class="cm">    ┌────┴────┐          ┌────┴────┐</span>
-<span class="cm">    │ NVMe SSD │          │ NVMe SSD │</span>
-<span class="cm">    └─────────┘          └─────────┘</span>
-<span class="kw">同一 Root Complex 下的 GPU → GPU</span>：支持 PCIe P2P，绕过系统内存
-<span class="kw">跨 Socket / 跨 Root Complex</span>：必须经过 CPU 间互联（QPI/UPI），延迟大幅增加
+<div class="diagram-struct">
+  <div class="ds-outer" style="border-color:var(--accent)">
+    <span class="ds-outer-title">GPU 内部拓扑</span>
+    <div class="ds-row" style="flex-wrap:wrap;justify-content:center">
+      <div class="ds-block ds-block-func" style="flex:0 0 auto;text-align:center;min-width:70px">SM 0</div>
+      <div class="ds-block ds-block-func" style="flex:0 0 auto;text-align:center;min-width:70px">SM 1</div>
+      <div class="ds-block ds-block-func" style="flex:0 0 auto;text-align:center;min-width:70px">SM ...</div>
+    </div>
+    <div style="text-align:center;padding:4px;color:#8ca0a6">▼ 互连网络</div>
+    <div class="ds-row">
+      <div class="ds-block ds-block-accent" style="flex:1;text-align:center">
+        <span class="ds-block-title">L2 Cache</span>
+        <span class="ds-block-detail">全芯片统一 · 跨 SM 数据共享</span>
+      </div>
+    </div>
+    <div style="text-align:center;padding:4px;color:#8ca0a6">▼</div>
+    <div class="ds-row" style="flex-wrap:wrap;justify-content:center">
+      <div class="ds-block" style="flex:0 0 auto;text-align:center;min-width:90px;background:#f5f7f6">MemCtrl</div>
+      <div class="ds-block" style="flex:0 0 auto;text-align:center;min-width:90px;background:#f5f7f6">MemCtrl</div>
+    </div>
+    <div style="text-align:center;padding:6px;font-weight:700;color:var(--purple);font-size:.82em">GDDR / HBM VRAM</div>
+  </div>
 </div>
 
 <h3 id="s1-2">1.2 NVLink / NVSwitch — NVIDIA 专用高速互联</h3>
@@ -344,26 +339,37 @@ tr:hover{background:rgba(8,127,123,.04)}
 
 <blockquote class="important">NVLink-C2C (Chip-to-Chip) 是 NVIDIA 为 Grace-Hopper (GH200) 超级芯片设计的 CPU-GPU 互联方案。不同于传统 PCIe 的 "分离内存" 模型，NVLink-C2C 使 CPU 和 GPU 的物理内存可以统一编址（通过硬件页表），带宽高达 <strong>450 GB/s</strong>，是 PCIe 5.0 的 <strong>7 倍</strong>。</blockquote>
 
-<div class="arch-diagram">
-<span class="cm">  ┌────────────────── GH200 Superchip ──────────────────┐</span>
-<span class="cm">  │                                                       │</span>
-<span class="cm">  │   ┌──────────────┐          ┌──────────────┐         │</span>
-<span class="cm">  │   │ Grace CPU    │ NVLink   │ Hopper GPU   │         │</span>
-<span class="cm">  │   │ (72 Arm Neoverse│◄──────►│ (H100 class) │         │</span>
-<span class="cm">  │   │  V2 Cores)   │  C2C    │ HBM3 96 GB   │         │</span>
-<span class="cm">  │   │              │ 450 GB/s│              │         │</span>
-<span class="cm">  │   │ LPDDR5X      │          │              │         │</span>
-<span class="cm">  │   │ 480 GB       │          │              │         │</span>
-<span class="cm">  │   └──────┬───────┘          └──────┬───────┘         │</span>
-<span class="cm">  │          │ NVLink 4 (900 GB/s)     │                  │</span>
-<span class="cm">  │          └─────────────┬───────────┘                  │</span>
-<span class="cm">  │                        ▼                              │</span>
-<span class="cm">  │              其他 GPU / NVSwitch                       │</span>
-<span class="cm">  └───────────────────────────────────────────────────────┘</span>
-<span class="kw">关键差异 vs PCIe：</span>
-<span class="fn">• CPU 可以直接访问 GPU HBM，无需显式 cudaMemcpy</span>
-<span class="fn">• 硬件缓存一致性协议，两面看到同一物理地址</span>
-<span class="fn">• 对大模型推理极关键：CPU 的大容量 LPDDR5X 可作为 GPU HBM 的溢出区</span>
+<div class="diagram-struct">
+  <div class="ds-outer" style="border-color:var(--purple)">
+    <span class="ds-outer-title">GH200 Superchip — NVLink-C2C</span>
+    <div class="ds-row">
+      <div class="ds-block ds-block-func" style="text-align:center;flex:1">
+        <span class="ds-block-title">Grace CPU</span>
+        <span class="ds-block-detail">72 Arm Neoverse V2 Cores<br>LPDDR5X 480 GB</span>
+      </div>
+      <div class="ds-block ds-block-accent" style="text-align:center;flex:1">
+        <span class="ds-block-title">NVLink-C2C</span>
+        <span class="ds-block-detail"><strong>450 GB/s</strong> 双向<br>CPU ↔ GPU 直连</span>
+      </div>
+      <div class="ds-block ds-block-highlight" style="text-align:center;flex:1">
+        <span class="ds-block-title">Hopper GPU</span>
+        <span class="ds-block-detail">H100 class<br>HBM3 96 GB</span>
+      </div>
+    </div>
+    <div style="text-align:center;padding:4px;color:#8ca0a6">▼ NVLink 4 (900 GB/s) ▼</div>
+    <div class="ds-row">
+      <div class="ds-block" style="text-align:center;flex:1;background:#f5f7f6">
+        <span class="ds-block-title">其他 GPU / NVSwitch</span>
+        <span class="ds-block-detail">节点内全互联</span>
+      </div>
+    </div>
+  </div>
+  <div style="padding:12px 16px;font-size:.82em;color:var(--text-muted);line-height:1.6">
+    <strong style="color:var(--accent)">关键差异 vs PCIe：</strong><br>
+    <span style="color:var(--purple)">• CPU 可以直接访问 GPU HBM，无需显式 cudaMemcpy</span><br>
+    <span style="color:var(--purple)">• 硬件缓存一致性协议，两面看到同一物理地址</span><br>
+    <span style="color:var(--purple)">• 对大模型推理极关键：CPU 的大容量 LPDDR5X 可作为 GPU HBM 的溢出区</span>
+  </div>
 </div>
 
 <h3 id="s1-3">1.3 GPU Direct / RDMA — 绕过 CPU 的零拷贝通信</h3>
@@ -382,19 +388,36 @@ tr:hover{background:rgba(8,127,123,.04)}
 </tbody></table></div>
 
 <h4>GPU Direct RDMA 数据流</h4>
-<div class="arch-diagram">
-<span class="cm">  ┌─────────┐    NVLink     ┌─────────┐</span>
-<span class="cm">  │  GPU 0  │◄─────────────►│  GPU 1  │  ← 节点内：NVLink P2P</span>
-<span class="cm">  │ VRAM    │               │ VRAM    │</span>
-<span class="cm">  └────┬────┘               └────┬────┘</span>
-<span class="cm">       │ PCIe P2P                │ PCIe P2P</span>
-<span class="cm">       ▼                         ▼</span>
-<span class="cm">  ┌─────────┐               ┌─────────┐</span>
-<span class="cm">  │ NIC 0   │   ◄───────►   │ NIC 1   │  ← InfiniBand / RoCE</span>
-<span class="cm">  │ (HCA)   │   网络交换机    │ (HCA)   │</span>
-<span class="cm">  └─────────┘               └─────────┘</span>
-<span class="kw">完整路径：GPU 0 HBM → PCIe DMA → NIC 0 HCA → IB 网络 → NIC 1 HCA → GPU 1 HBM</span>
-<span class="hl">零 CPU 内存参与，零 CPU 拷贝。延迟仅由硬件 DMA + 网络决定。</span>
+<div class="diagram-struct">
+  <div class="ds-outer" style="border-color:var(--accent)">
+    <span class="ds-outer-title">GPU Direct RDMA 数据流</span>
+    <div class="ds-row">
+      <div class="ds-block ds-block-func" style="text-align:center;flex:1">
+        <span class="ds-block-title">GPU 0（节点内）</span>
+        <span class="ds-block-detail">VRAM / HBM<br>NVLink P2P ↔ GPU 1</span>
+      </div>
+      <div class="ds-block ds-block-accent" style="text-align:center;flex:1">
+        <span class="ds-block-title">NIC 0 (HCA)</span>
+        <span class="ds-block-detail">PCIe P2P ← GPU 0<br>InfiniBand / RoCE →</span>
+      </div>
+      <div class="ds-block" style="text-align:center;flex:1;background:#f5f7f6">
+        <span class="ds-block-title">网络交换机</span>
+        <span class="ds-block-detail">IB 网络 / Ethernet</span>
+      </div>
+      <div class="ds-block ds-block-accent" style="text-align:center;flex:1">
+        <span class="ds-block-title">NIC 1 (HCA)</span>
+        <span class="ds-block-detail">→ PCIe P2P GPU 1<br>InfiniBand / RoCE ←</span>
+      </div>
+      <div class="ds-block ds-block-func" style="text-align:center;flex:1">
+        <span class="ds-block-title">GPU 1（节点内）</span>
+        <span class="ds-block-detail">VRAM / HBM<br>GPU 0 ↔ NVLink P2P</span>
+      </div>
+    </div>
+  </div>
+  <div style="padding:10px 16px;text-align:center;font-size:.82em">
+    <strong style="color:var(--accent)">完整路径：</strong>GPU 0 HBM → PCIe DMA → NIC 0 HCA → IB 网络 → NIC 1 HCA → GPU 1 HBM<br>
+    <strong style="color:var(--yellow)">零 CPU 内存参与，零 CPU 拷贝。延迟仅由硬件 DMA + 网络决定。</strong>
+  </div>
 </div>
 
 <h4>InfiniBand 代际与带宽</h4>
@@ -562,16 +585,50 @@ commandListGPU1->CopyResource(localRes1, crossAdapterRes);</code></pre>
 <div class="card-title"><span class="badge badge-blue">Ring AllReduce</span> 2(N-1) 步，每步传输 data/N 的数据量</div>
 
 <p><strong>阶段 1 — Scatter-Reduce (N-1 步)：</strong></p>
-<div class="arch-diagram">
-<span class="cm">Step 0: GPU0→GPU1, GPU1→GPU2, GPU2→GPU3, GPU3→GPU0</span>
-<span class="cm">Step 1: GPU0→GPU1, GPU1→GPU2, GPU2→GPU3, GPU3→GPU0</span>
-<span class="cm">  ...    (每个 GPU 发送自己负责的 chunk，邻居累加后转发)</span>
-<span class="cm">Step N-2: 每个 GPU 持有完整归约结果的 1/N 部分</span>
-
-<span class="cm">阶段 2 — AllGather (N-1 步)：</span>
-<span class="cm">Step N-1: GPU0→GPU1, GPU1→GPU2, ...  (发送已归约的 chunk)</span>
-<span class="cm">  ...    (每步传输完整的归约后 chunk，不做额外归约)</span>
-<span class="cm">Step 2(N-1): 所有 GPU 持有完整的归约后数据</span>
+<div class="diagram-struct">
+  <div class="ds-outer" style="border-color:var(--blue)">
+    <span class="ds-outer-title">阶段 1 — Scatter-Reduce (N-1 步)</span>
+    <div class="ds-row">
+      <div class="ds-block" style="text-align:center;flex:1">
+        <span class="ds-block-detail">Step 0: GPU0→GPU1, GPU1→GPU2, GPU2→GPU3, GPU3→GPU0</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block" style="text-align:center;flex:1">
+        <span class="ds-block-detail">Step 1: GPU0→GPU1, GPU1→GPU2, GPU2→GPU3, GPU3→GPU0</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block" style="text-align:center;flex:1;background:#f5f7f6">
+        <span class="ds-block-detail">... 每个 GPU 发送自己负责的 chunk，邻居累加后转发</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block ds-block-accent" style="text-align:center;flex:1">
+        <span class="ds-block-title">Step N-2</span>
+        <span class="ds-block-detail">每个 GPU 持有完整归约结果的 1/N 部分</span>
+      </div>
+    </div>
+  </div>
+  <div class="ds-outer" style="border-color:var(--green);margin-top:12px">
+    <span class="ds-outer-title">阶段 2 — AllGather (N-1 步)</span>
+    <div class="ds-row">
+      <div class="ds-block" style="text-align:center;flex:1">
+        <span class="ds-block-detail">Step N-1: GPU0→GPU1, GPU1→GPU2, ...（发送已归约的 chunk）</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block" style="text-align:center;flex:1;background:#f5f7f6">
+        <span class="ds-block-detail">... 每步传输完整的归约后 chunk，不做额外归约</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block ds-block-highlight" style="text-align:center;flex:1">
+        <span class="ds-block-title">Step 2(N-1)</span>
+        <span class="ds-block-detail">所有 GPU 持有完整的归约后数据</span>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div class="formula-box">

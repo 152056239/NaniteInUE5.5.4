@@ -73,17 +73,6 @@ blockquote.warning{border-left-color:var(--red);background:rgba(183,67,61,.03)}
 blockquote.important{border-left-color:var(--purple);background:rgba(113,85,143,.03)}
 blockquote.note{border-left-color:var(--green);background:rgba(71,123,59,.03)}
 
-/* ── Architecture Diagram ── */
-.arch-diagram{
-  background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);
-  padding:20px 28px;margin:14px 0;font-family:'Cascadia Code','Fira Code',monospace;
-  font-size:.82em;line-height:1.9;white-space:pre;overflow-x:auto;color:var(--text);
-}
-.arch-diagram .kw{color:var(--accent)}
-.arch-diagram .cm{color:var(--text-muted)}
-.arch-diagram .hl{color:var(--yellow);font-weight:600}
-.arch-diagram .fn{color:var(--purple)}
-
 /* ── Tables ── */
 .table-wrap{overflow-x:auto;margin:12px 0}
 table{width:100%;border-collapse:collapse;font-size:.92em}
@@ -178,6 +167,7 @@ tr:hover{background:rgba(8,127,123,.04)}
   .two-col-demo{grid-template-columns:1fr}
 }
 </style>
+<link rel="stylesheet" href="./styles.css">
 </head>
 <body>
 
@@ -244,17 +234,29 @@ tr:hover{background:rgba(8,127,123,.04)}
 
 <div class="gpu-diagram">
   <div class="gpu-diagram-title">寄存器在 SM 微架构中的位置</div>
-  <div class="arch-diagram"><span class="cm">SM (Streaming Multiprocessor)</span>
-├─ <span class="kw">Warp 调度器 × 4</span> — 每周期选择就绪 Warp 发射指令
-├─ <span class="fn">CUDA Core / FP32 Core / INT32 Core / Special Function Unit</span>
-│  <span class="cm">└─ 所有 ALU 的操作数直接来自寄存器，结果直接写回寄存器</span>
-├─ <span class="hl">寄存器堆 (Register File) — 65536 × 32-bit = 256 KB</span>
-│  <span class="cm">├─ 每线程私有: 编译器确定 N 个 32-bit GPR</span>
-│  <span class="cm">├─ 访问延迟: ~1 cycle（片上 SRAM，与 ALU 直连）</span>
-│  <span class="cm">├─ 端口: 多 bank 结构，支持单周期多操作数读取</span>
-│  <span class="cm">└─ 切换: Warp 间切换零周期（寄存器上下文常驻，仅改指针）</span>
-├─ <span class="kw">L1 Cache / Shared Memory 统一池 (96 KB)</span>
-└─ <span class="cm">...</span></div>
+  <div class="diagram-struct">
+  <div class="ds-outer" style="border-color:var(--accent)">
+    <span class="ds-outer-title">SM (Streaming Multiprocessor) — 寄存器层级</span>
+    <div class="ds-row">
+      <div class="ds-block ds-block-func" style="text-align:center;flex:1">
+        <span class="ds-block-title">Register File (RF)</span>
+        <span class="ds-block-detail">每个 SM 有独立的寄存器文件<br>最大容量: 65536 × 32-bit (256KB)</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block ds-block-accent" style="text-align:center;flex:1">
+        <span class="ds-block-title">Warp 分配的寄存器</span>
+        <span class="ds-block-detail">每线程最大: 255 registers<br>每 Warp 最大 = 255 × 32 = 8160 registers<br>实际由 Occupancy 和 RF 容量共同决定</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block ds-block-highlight" style="text-align:center;flex:1">
+        <span class="ds-block-title">寄存器溢出 (Spill)</span>
+        <span class="ds-block-detail">超出 RF 容量时 → Fallback 到 L1 Cache 或 L2<br>大幅性能损失 (~3-10× 延迟增加)</span>
+      </div>
+    </div>
+  </div>
+</div>
   <div class="gpu-diagram-note gpu-diagram-note-accent">寄存器是唯一能以 ALU 全速吞吐的存储层级——这就是为什么寄存器压力直接决定 GPU 计算效率</div>
 </div>
 

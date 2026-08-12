@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Nanite 整体架构概述 · Nanite Learning Notes</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <style>
+    /* === 架构概述页专用样式 === */
+    .arch-hero {
+      background: linear-gradient(135deg, #0a1a1e 0%, #0f2a2e 40%, #064a45 100%);
+      color: #e6f4f1;
+      padding: 48px 24px 40px;
+      text-align: center;
+    }
+    .arch-hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(1.8rem, 4vw, 2.8rem);
+      line-height: 1.15;
+      color: #fff;
+    }
+    .arch-hero .subtitle {
+      max-width: 780px;
+      margin: 0 auto 20px;
+      font-size: 1.05rem;
+      line-height: 1.6;
+      color: #a8d8d2;
+    }
+    .arch-hero .tags {
+      display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+    }
+    .arch-hero .tag {
+      padding: 4px 12px; border: 1px solid rgba(8,127,123,0.6); border-radius: 5px;
+      background: rgba(8,127,123,0.2); color: #7fd4cd; font-size: .78rem; font-weight: 700;
+    }
+
+    .arch-body {
+      max-width: var(--content);
+      margin: 0 auto;
+      padding: 40px 24px 80px;
+    }
+
+    /* 模块卡片 */
+    .arch-module {
+      margin: 0 0 36px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--white);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .arch-module-header {
+      padding: 14px 20px;
+      background: #eef5f3;
+      border-bottom: 1px solid var(--line);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .arch-module-header .num {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 28px; height: 28px; border-radius: 50%;
+      font-size: .82rem; font-weight: 800; color: #fff;
+    }
+    .arch-module-header h2 { margin: 0; font-size: 1.2rem; }
+    .arch-module-body { padding: 18px 20px; }
+
+    /* === 可视化流程图 === */
+    .fc { display:flex; flex-direction:column; align-items:center; gap:0; }
+    .fc-phase {
+      width:100%; border-radius:var(--radius); overflow:hidden; border:1px solid var(--line);
+    }
+    .fc-phase-header {
+      padding:8px 16px; font-size:.78rem; font-weight:800; color:#fff; display:flex; align-items:center; gap:8px;
+    }
+    .fc-phase-body { padding:16px; display:flex; flex-direction:column; align-items:center; gap:0; background:var(--white); }
+
+    .fc-step {
+      width:100%; max-width:520px; padding:10px 16px; border-radius:6px; border:1px solid var(--line);
+      background:#fafcfc; display:flex; align-items:center; gap:12px; font-size:.82rem;
+    }
+    .fc-step .fc-icon {
+      flex:0 0 auto; width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+      font-size:.76rem; font-weight:800; color:#fff;
+    }
+    .fc-step .fc-text { flex:1; }
+    .fc-step .fc-text .fc-title { font-weight:700; color:var(--ink); font-size:.84rem; }
+    .fc-step .fc-text .fc-desc { color:var(--muted); font-size:.76rem; line-height:1.45; margin-top:2px; }
+    .fc-step .fc-tag {
+      flex:0 0 auto; padding:2px 8px; border-radius:4px; font-size:.68rem; font-weight:700;
+    }
+
+    .fc-arrow {
+      width:2px; height:20px; background:var(--line); position:relative;
+    }
+    .fc-arrow::after {
+      content:''; position:absolute; bottom:-1px; left:50%; transform:translateX(-50%);
+      width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent;
+      border-top:7px solid var(--line);
+    }
+
+    /* 并行路径 */
+    .fc-parallel { display:flex; gap:24px; width:100%; justify-content:center; }
+    .fc-parallel-col { flex:1; max-width:280px; display:flex; flex-direction:column; align-items:center; gap:0; }
+    .fc-split-line {
+      width:100%; height:20px; position:relative;
+    }
+    .fc-split-line::before {
+      content:''; position:absolute; top:0; left:25%; right:25%; height:2px; background:var(--line);
+    }
+    .fc-split-line .fc-arrow { position:absolute; top:0; }
+    .fc-split-line .fc-arrow.left { left:25%; }
+    .fc-split-line .fc-arrow.right { right:25%; }
+    .fc-split-line .fc-arrow.center { left:50%; }
+
+    .fc-merge-line {
+      width:100%; height:20px; position:relative;
+    }
+    .fc-merge-line::before {
+      content:''; position:absolute; bottom:0; left:25%; right:25%; height:2px; background:var(--line);
+    }
+    .fc-merge-line::after {
+      content:''; position:absolute; bottom:-1px; left:50%; transform:translateX(-50%);
+      width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent;
+      border-top:7px solid var(--line);
+    }
+
+    /* 多输出 */
+    .fc-outputs { display:flex; gap:12px; width:100%; justify-content:center; flex-wrap:wrap; }
+    .fc-output-card {
+      flex:1; min-width:140px; max-width:200px; padding:10px 14px; border-radius:6px; border:1px solid var(--line);
+      text-align:center; font-size:.78rem;
+    }
+    .fc-output-card .fc-out-name { font-weight:700; font-size:.82rem; }
+    .fc-output-card .fc-out-file { color:var(--muted); font-size:.72rem; font-family:Consolas,monospace; }
+    .fc-output-card .fc-out-type { color:var(--blue); font-size:.7rem; margin-top:2px; }
+
+    /* Cluster 树形结构 */
+    .tree-struct { padding:16px; border:1px solid var(--line); border-radius:var(--radius); background:#fafcfc; }
+    .tree-node {
+      padding:8px 14px; border-radius:6px; border:1px solid var(--line); background:var(--white);
+      font-size:.78rem; margin:4px 0; display:inline-block;
+    }
+    .tree-children { padding-left:24px; border-left:2px dashed var(--line); margin-left:12px; }
+    .tree-children .tree-node { display:block; }
+
+    /* 数据流流程图 (section 6) */
+    .df-flow { display:flex; flex-direction:column; align-items:center; gap:0; }
+    .df-node {
+      padding:10px 20px; border-radius:6px; border:2px solid; font-size:.8rem; font-weight:650;
+      text-align:center; min-width:200px; max-width:400px;
+    }
+    .df-node .df-sub { font-size:.7rem; font-weight:400; color:var(--muted); margin-top:2px; }
+    .df-side {
+      display:flex; gap:8px; align-items:center; font-size:.72rem; color:var(--muted);
+    }
+    .df-side .df-side-label {
+      padding:4px 10px; border-radius:4px; font-weight:600; white-space:nowrap;
+    }
+
+    .fc-label {
+      font-size:.7rem; color:var(--muted); padding:2px 8px; background:var(--paper); border-radius:4px;
+      position:absolute; left:50%; transform:translateX(-50%); top:-8px; white-space:nowrap;
+    }
+
+    @media (max-width:720px) {
+      .fc-parallel { flex-direction:column; gap:0; }
+      .fc-parallel-col { max-width:100%; }
+      .fc-split-line, .fc-merge-line { display:none; }
+      .fc-outputs { flex-direction:column; }
+      .fc-output-card { max-width:100%; }
+    }
+
+    /* 网格卡片 */
+    .module-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(260px,1fr)); gap: 14px;
+    }
+    .module-card {
+      padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius);
+      background: #fafcfc; transition: transform .15s ease, box-shadow .15s ease;
+      text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 6px;
+    }
+    .module-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(23,36,43,.10); }
+    .module-card .mc-title { font-weight: 700; font-size: .9rem; color: var(--ink); }
+    .module-card .mc-desc { font-size: .78rem; color: var(--muted); line-height: 1.5; flex: 1; }
+    .module-card .mc-link { font-size: .74rem; color: var(--teal); font-weight: 650; }
+
+    /* 数据流图 */
+    .dataflow-box {
+      display: grid; gap: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+    }
+    .dataflow-row {
+      display: grid; grid-template-columns: 200px 1fr 1fr 1fr; gap: 0;
+    }
+    .dataflow-row > div {
+      padding: 10px 14px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line);
+      font-size: .78rem;
+    }
+    .dataflow-row > div:last-child { border-right: 0; }
+    .dataflow-row:last-child > div { border-bottom: 0; }
+    .dataflow-row .df-stage {
+      font-weight: 800; font-size: .82rem; background: #eef5f3; color: var(--teal-dark);
+      display: flex; align-items: center;
+    }
+    .dataflow-row .df-data { color: var(--coral); font-weight: 650; }
+    .dataflow-row .df-format { color: var(--blue); }
+    .dataflow-row .df-gpu { color: var(--green); font-size: .74rem; }
+
+    /* 颜色标记 */
+    .clr-teal { color: var(--teal); }
+    .clr-coral { color: var(--coral); }
+    .clr-amber { color: var(--amber); }
+    .clr-blue { color: var(--blue); }
+    .clr-green { color: var(--green); }
+    .clr-violet { color: var(--violet); }
+
+    /* badge */
+    .arch-badge {
+      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 4px;
+      font-size: .72rem; font-weight: 700;
+    }
+    .arch-badge.teal { color: var(--teal); background: var(--teal-soft); }
+    .arch-badge.coral { color: var(--coral); background: var(--coral-soft); }
+    .arch-badge.amber { color: var(--amber); background: var(--amber-soft); }
+    .arch-badge.blue { color: var(--blue); background: var(--blue-soft); }
+    .arch-badge.green { color: var(--green); background: var(--green-soft); }
+    .arch-badge.violet { color: var(--violet); background: var(--violet-soft); }
+
+    /* 进度条 */
+    .progress-bar {
+      height: 8px; border-radius: 4px; background: var(--line); overflow: hidden;
+    }
+    .progress-bar .fill { height: 100%; border-radius: 4px; }
+
+    /* 内联信息表 */
+    .arch-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+    .arch-table th { padding: 8px 12px; background: #eef5f3; color: var(--teal-dark); text-align: left; font-weight: 750; border-bottom: 1px solid var(--line); }
+    .arch-table td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .arch-table tr:last-child td { border-bottom: 0; }
+
+    /* TOC for this page */
+    .arch-toc {
+      position: sticky; top: 88px; align-self: start; max-height: calc(100vh - 110px);
+      overflow-y: auto; padding: 4px 0; font-size: .82rem;
+    }
+    .arch-toc h4 { margin: 0 0 10px; color: var(--muted); font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+    .arch-toc ul { list-style: none; margin: 0; padding: 0; }
+    .arch-toc a { display: block; padding: 5px 10px; border-left: 2px solid transparent; color: #4a5a62; text-decoration: none; font-size: .82rem; }
+    .arch-toc a:hover { color: var(--teal); background: var(--teal-soft); }
+
+    @media (max-width: 920px) {
+      .dataflow-row { grid-template-columns: 1fr; }
+      .dataflow-row .df-stage { border-right: 0; }
+      .arch-toc { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="reading-progress"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <strong>Nanite Learning Notes</strong>
+        <span>阶段讲解 · 证据归档 · 面试表达</span>
+      </a>
+      <nav class="nav"><a href="index.html">总目录</a>
+<a href="nanite-architecture-overview.html" class="active">架构概述</a>
+<a href="hierarchy-memory-layout.html">内存布局</a>
+<a href="aos-vs-soa.html">AoS vs SoA</a>
+<a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="index.html#stages">阶段 0–10</a></nav>
+      <button class="nav-toggle" aria-label="菜单">☰</button>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section class="arch-hero">
+    <h1>Nanite 整体架构概述</h1>
+    <p class="subtitle">
+      从离线构建到运行时 GPU 驱动渲染的完整数据流动 ——
+      一页掌握 Nanite 的设计目标、模块组织、管线流程和关键技术决策，
+      各模块细节通过链接展开。
+    </p>
+    <div class="tags">
+      <span class="tag">虚拟化几何</span>
+      <span class="tag">GPU-Driven Pipeline</span>
+      <span class="tag">Cluster / BVH Hierarchy</span>
+      <span class="tag">VisBuffer64</span>
+      <span class="tag">自动 LOD</span>
+      <span class="tag">HW / SW 双路光栅化</span>
+    </div>
+  </section>
+
+  <div class="layout" style="padding-top:32px">
+    <aside class="arch-toc">
+      <h4>本页目录</h4>
+      <ul>
+        <li><a href="#sec-1">1. 设计目标与核心思想</a></li>
+        <li><a href="#sec-2">2. 整体架构总览图</a></li>
+        <li><a href="#sec-3">3. 离线构建管线</a></li>
+        <li><a href="#sec-4">4. 运行时数据组织</a></li>
+        <li><a href="#sec-5">5. GPU 驱动渲染管线</a></li>
+        <li><a href="#sec-6">6. 数据流动详解</a></li>
+        <li><a href="#sec-7">7. 关键技术模块</a></li>
+        <li><a href="#sec-8">8. 本项目实现进度</a></li>
+        <li><a href="#sec-9">9. 扩展方向与未覆盖领域</a></li>
+        <li><a href="#sec-10">10. 参考资料</a></li>
+      </ul>
+    </aside>
+
+    <article class="article">
+      <div class="article-body">
+
+        <!-- ==================== 1. 设计目标 ==================== -->
+        <div class="arch-module" id="sec-1">
+          <div class="arch-module-header">
+            <span class="num" style="background:var(--teal)">1</span>
+            <h2>设计目标与核心思想</h2>
+          </div>
+          <div class="arch-module-body">
+            <p>Nanite 是 UE5 的虚拟化几何系统，核心目标是<strong>像虚拟纹理一样虚拟化几何体</strong>，让美术不再受多边形预算、绘制调用和内存限制。</p>
+
+            <div class="module-grid">
+              <div class="module-card" style="border-top:3px solid var(--teal)">
+                <div class="mc-title">消除多边形预算</div>
+                <div class="mc-desc">直接导入影视级高模（数十亿三角形），无需手动制作 LOD。渲染成本只与屏幕像素数相关，与三角形总数无关。</div>
+              </div>
+              <div class="module-card" style="border-top:3px solid var(--coral)">
+                <div class="mc-title">GPU 完全驱动</div>
+                <div class="mc-desc">剔除、LOD 选择、光栅化调度全部在 GPU 端完成。CPU 只提交一次 DrawIndirect，不再逐实例逐三角形管理。</div>
+              </div>
+              <div class="module-card" style="border-top:3px solid var(--amber)">
+                <div class="mc-title">按需流式加载</div>
+                <div class="mc-desc">几何数据以 Page 为单位按需加载到 GPU，只有当前可见的细节才驻留显存。支持超大模型在有限显存下运行。</div>
+              </div>
+              <div class="module-card" style="border-top:3px solid var(--blue)">
+                <div class="mc-title">质量无损</div>
+                <div class="mc-desc">原始几何被分层简化但保留精确边界，近距离观察时使用原始精度数据，不会像体素化那样丢失硬表面细节。</div>
+              </div>
+            </div>
+
+            <h3 style="margin-top:20px">与传统管线的根本区别</h3>
+            <table class="arch-table">
+              <thead><tr><th>维度</th><th>传统渲染管线</th><th>Nanite 管线</th></tr></thead>
+              <tbody>
+                <tr><td><strong>渲染成本</strong></td><td>O(三角形数) — 三角形越多越慢</td><td class="clr-teal">O(屏幕像素数) + O(log 三角形数) — 与三角形总数无关</td></tr>
+                <tr><td><strong>LOD</strong></td><td>美术手动制作 3-5 级 LOD，切换有跳变</td><td class="clr-teal">自动分层简化，运行时连续选择，无可见跳变</td></tr>
+                <tr><td><strong>剔除</strong></td><td>CPU 视锥剔除 + 粗粒度遮挡</td><td class="clr-teal">GPU 端视锥 + HZB 遮挡 + 背面剔除，逐 Cluster 精确</td></tr>
+                <tr><td><strong>Draw Call</strong></td><td>每个 Mesh 至少 1 次，CPU 是瓶颈</td><td class="clr-teal">整个场景 1 次 DrawIndirect，CPU 开销几乎为零</td></tr>
+                <tr><td><strong>光栅化</strong></td><td>只有硬件光栅化</td><td class="clr-teal">HW 光栅 + SW 光栅双路，微三角形走 Compute Shader</td></tr>
+                <tr><td><strong>着色</strong></td><td>光栅化同时着色（GBuffer）</td><td class="clr-teal">先写 VisBuffer（只有三角形 ID），后全屏着色</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ==================== 2. 整体架构总览 ==================== -->
+        <div class="arch-module" id="sec-2">
+          <div class="arch-module-header">
+            <span class="num" style="background:var(--coral)">2</span>
+            <h2>整体架构总览图</h2>
+          </div>
+          <div class="arch-module-body">
+            <p>Nanite 从上到下分为三大阶段：<strong>离线构建</strong>（资产导入时执行一次）、<strong>运行时加载</strong>（启动 / 流式）、<strong>GPU 驱动渲染</strong>（每帧执行）。</p>
+
+            <div class="fc" style="gap:16px">
+
+              <!-- Phase 1: Offline Build -->
+              <div class="fc-phase">
+                <div class="fc-phase-header" style="background:var(--amber)">
+                  <span>🔧</span> 离线构建 (Offline Build) — 资产导入时执行一次
+                </div>
+                <div class="fc-phase-body">
+                  <div class="fc-step" style="border-left:4px solid var(--amber)">
+                    <div class="fc-icon" style="background:var(--amber)">FBX</div>
+                    <div class="fc-text">
+                      <div class="fc-title">原始高模导入</div>
+                      <div class="fc-desc">FBX / OBJ 格式，数十亿三角形，影视级源素材</div>
+                    </div>
+                  </div>
+                  <div class="fc-arrow"></div>
+                  <div class="fc-step" style="border-left:4px solid var(--amber)">
+                    <div class="fc-icon" style="background:var(--amber)">1</div>
+                    <div class="fc-text">
+                      <div class="fc-title">Cluster 分割</div>
+                      <div class="fc-desc">每 128 三角形为一组，图分割算法最小化边界边</div>
+                    </div>
+                    <span class="fc-tag" style="color:var(--amber);background:var(--amber-soft)">128 tris</span>
+                  </div>
+                  <div class="fc-arrow"></div>
+                  <div class="fc-step" style="border-left:4px solid var(--amber)">
+                    <div class="fc-icon" style="background:var(--amber)">2</div>
+                    <div class="fc-text">
+                      <div class="fc-title">简化 + 重组 <span style="font-size:.7rem;color:var(--coral)">↻ 循环</span></div>
+                      <div class="fc-desc">每组 QEM 简化为 50%，再聚合成父 Cluster (128 tris)，直到只剩根节点</div>
+                    </div>
+                    <span class="fc-tag" style="color:var(--amber);background:var(--amber-soft)">50% QEM</span>
+                  </div>
+                  <div class="fc-arrow"></div>
+                  <div class="fc-step" style="border-left:4px solid var(--amber)">
+                    <div class="fc-icon" style="background:var(--amber)">3</div>
+                    <div class="fc-text">
+                      <div class="fc-title">BVH 层级构建</div>
+                      <div class="fc-desc">4 叉树，每节点 FPackedHierarchyNode (208B)，存储 LODBounds / Error / ChildRef / PageRef</div>
+                    </div>
+                    <span class="fc-tag" style="color:var(--amber);background:var(--amber-soft)">208B/node</span>
+                  </div>
+                  <div class="fc-arrow"></div>
+                  <div class="fc-step" style="border-left:4px solid var(--amber)">
+                    <div class="fc-icon" style="background:var(--amber)">4</div>
+                    <div class="fc-text">
+                      <div class="fc-title">打包导出</div>
+                      <div class="fc-desc">SoA 布局 + 位域压缩 + float16 编码 → 三个输出文件</div>
+                    </div>
+                  </div>
+                  <div class="fc-arrow"></div>
+                  <div class="fc-outputs">
+                    <div class="fc-output-card" style="border-top:3px solid var(--teal)">
+                      <div class="fc-out-name clr-teal">HierarchyBuffer</div>
+                      <div class="fc-out-file">.bvh</div>
+                      <div class="fc-out-type">ByteAddressBuffer</div>
+                    </div>
+                    <div class="fc-output-card" style="border-top:3px solid var(--coral)">
+                      <div class="fc-out-name clr-coral">ClusterPageData</div>
+                      <div class="fc-out-file">.nanitemesh</div>
+                      <div class="fc-out-type">ByteAddressBuffer</div>
+                    </div>
+                    <div class="fc-output-card" style="border-top:3px solid var(--amber)">
+                      <div class="fc-out-name clr-amber">IndexBuffer</div>
+                      <div class="fc-out-file">.index</div>
+                      <div class="fc-out-type">ByteAddressBuffer</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="fc-arrow" style="height:28px"></div>
+
+              <!-- Phase 2: Runtime Loading + Streaming -->
+              <div class="fc-parallel" style="gap:16px">
+                <div class="fc-parallel-col">
+                  <div class="fc-phase" style="width:100%">
+                    <div class="fc-phase-header" style="background:var(--blue)">
+                      <span>📦</span> 运行时加载
+                    </div>
+                    <div class="fc-phase-body">
+                      <div class="fc-step" style="border-left:4px solid var(--blue);width:100%;max-width:none">
+                        <div class="fc-text">
+                          <div class="fc-title" style="font-size:.8rem">.bvh → HierarchyBuffer</div>
+                          <div class="fc-desc">ByteAddressBuffer，FPackedHierarchyNode 数组</div>
+                        </div>
+                      </div>
+                      <div class="fc-step" style="border-left:4px solid var(--blue);width:100%;max-width:none">
+                        <div class="fc-text">
+                          <div class="fc-title" style="font-size:.8rem">.nanitemesh → ClusterPageData</div>
+                          <div class="fc-desc">BA/Structured，Cluster 顶点/索引/包围</div>
+                        </div>
+                      </div>
+                      <div class="fc-step" style="border-left:4px solid var(--blue);width:100%;max-width:none">
+                        <div class="fc-text">
+                          <div class="fc-title" style="font-size:.8rem">.index → IndexBuffer</div>
+                          <div class="fc-desc">ByteAddressBuffer，StripIndices</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="fc-parallel-col">
+                  <div class="fc-phase" style="width:100%">
+                    <div class="fc-phase-header" style="background:var(--green)">
+                      <span>Stream</span> 流式加载
+                    </div>
+                    <div class="fc-phase-body">
+                      <div class="fc-step" style="border-left:4px solid var(--green);width:100%;max-width:none">
+                        <div class="fc-text">
+                          <div class="fc-title" style="font-size:.8rem">Page 请求队列</div>
+                          <div class="fc-desc">GPU → CPU，按可见性请求 Page</div>
+                        </div>
+                      </div>
+                      <div class="fc-arrow"></div>
+                      <div class="fc-step" style="border-left:4px solid var(--green);width:100%;max-width:none">
+                        <div class="fc-text">
+                          <div class="fc-title" style="font-size:.8rem">Page StreamingStates</div>
+                          <div class="fc-desc">跟踪每页驻留状态</div>
+                        </div>
+                      </div>
+                      <div class="fc-arrow"></div>
+                      <div class="fc-step" style="border-left:4px solid var(--green);width:100%;max-width:none">
+                        <div class="fc-text">
+                          <div class="fc-title" style="font-size:.8rem">按需加载到 GPU 显存</div>
+                          <div class="fc-desc">128KB/页，Pool 可配置 (默认 2GB)</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="fc-arrow" style="height:28px"></div>
+
+              <!-- Phase 3: GPU Driven Rendering Pipeline -->
+              <div class="fc-phase">
+                <div class="fc-phase-header" style="background:var(--coral)">
+                  <span>GPU</span> 驱动渲染管线 (Per Frame) — CPU 只发出一次 ExecuteIndirect
+                </div>
+                <div class="fc-phase-body">
+                  <div class="fc-step" style="border-left:4px solid var(--coral)">
+                    <div class="fc-icon" style="background:var(--coral)">①</div>
+                    <div class="fc-text">
+                      <div class="fc-title">Instance Cull</div>
+                      <div class="fc-desc">视锥剔除 + 上一帧 HZB 遮挡测试</div>
+                    </div>
+                    <span class="fc-tag" style="color:var(--coral);background:var(--coral-soft)">CS</span>
+                  </div>
+                  <div class="fc-arrow"></div>
+                  <div class="fc-step" style="border-left:4px solid var(--coral)">
+                    <div class="fc-icon" style="background:var(--coral)">②</div>
+                    <div class="fc-text">
+                      <div class="fc-title">NodeAndClusterCull</div>
+                      <div class="fc-desc">分层遍历 BVH → LOD 选择 → 输出候选 Cluster 列表</div>
+                    </div>
+                    <span class="fc-tag" style="color:var(--coral);background:var(--coral-soft)">CS</span>
+                  </div>
+                  <div class="fc-arrow"></div>
+                  <div class="fc-step" style="border-left:4px solid var(--coral)">
+                    <div class="fc-icon" style="background:var(--coral)">③</div>
+                    <div class="fc-text">
+                      <div class="fc-title">ClusterCull</div>
+                      <div class="fc-desc">视锥 + HZB 遮挡 + 背面锥剔除 → 输出可见 Cluster</div>
+                    </div>
+                    <span class="fc-tag" style="color:var(--coral);background:var(--coral-soft)">CS</span>
+                  </div>
+                  <div class="fc-arrow"></div>
+                  <div class="fc-step" style="border-left:4px solid var(--violet)">
+                    <div class="fc-icon" style="background:var(--violet)">④</div>
+                    <div class="fc-text">
+                      <div class="fc-title">Rasterize — HW 光栅 + SW 光栅 双路</div>
+                      <div class="fc-desc">HW: 大三角形 → 硬件管线 (Mesh Shader / VS)　|　SW: 微三角形 → Compute Shader (64px tile)</div>
+                    </div>
+                    <span class="fc-tag" style="color:var(--violet);background:var(--violet-soft)">HW+SW</span>
+                  </div>
+                  <div class="fc-arrow"></div>
+                  <div class="fc-step" style="border-left:4px solid var(--teal)">
+                    <div class="fc-icon" style="background:var(--teal)">⑤</div>
+                    <div class="fc-text">
+                      <div class="fc-title">VisBuffer (64-bit)</div>
+                      <div class="fc-desc">每像素存 Depth(32) + ClusterID(20) + TriangleID(12) — atomic max 保留最前面的三角形</div>
+                    </div>
+                    <span class="fc-tag" style="color:var(--teal);background:var(--teal-soft)">64bit</span>
+                  </div>
+                  <div class="fc-arrow"></div>
+                  <div class="fc-step" style="border-left:4px solid var(--blue)">
+                    <div class="fc-icon" style="background:var(--blue)">⑥</div>
+                    <div class="fc-text">
+                      <div class="fc-title">Material Pass</div>
+                      <div class="fc-desc">全屏 Pass — 从 VisBuffer 重建属性 → 加载顶点 → 插值 → 材质图 → GBuffer</div>
+                    </div>
+                    <span class="fc-tag" style="color:var(--blue);background:var(--blue-soft)">PS</span>
+                  </div>
+                  <div class="fc-arrow"></div>
+                  <div class="fc-step" style="border-left:4px solid var(--green)">
+                    <div class="fc-icon" style="background:var(--green)">⑦</div>
+                    <div class="fc-text">
+                      <div class="fc-title">后处理 + SwapChain</div>
+                      <div class="fc-desc">与 UE 主管线合流 — GBuffer → 延迟着色 → 后处理 → 屏幕</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== 3. 离线构建 ==================== -->
+        <div class="arch-module" id="sec-3">
+          <div class="arch-module-header">
+            <span class="num" style="background:var(--amber)">3</span>
+            <h2>离线构建管线</h2>
+          </div>
+          <div class="arch-module-body">
+            <p>离线构建是 Nanite 的<strong>一次预处理</strong>，将任意高模转换为 GPU 可直接消费的层级化、压缩格式。本项目的构建代码对应 <code>019NaniteMesh内存格式以及导出代码</code> 和 <code>038实现虚幻的LOD自动切换逻辑</code>。</p>
+
+            <div class="dataflow-box">
+              <div class="dataflow-row">
+                <div class="df-stage">步骤 1<br/>初始聚类</div>
+                <div class="df-data">原始三角形</div>
+                <div class="df-format">128 三角形 / Cluster</div>
+                <div class="df-gpu">图分割算法<br/>最小化边界边</div>
+              </div>
+              <div class="dataflow-row">
+                <div class="df-stage">步骤 2<br/>分组简化</div>
+                <div class="df-data">4 个 Cluster → 1 组</div>
+                <div class="df-format">简化为 50% (64 tris)</div>
+                <div class="df-gpu">QEM 边折叠<br/>保留边界顶点</div>
+              </div>
+              <div class="dataflow-row">
+                <div class="df-stage">步骤 3<br/>再聚类</div>
+                <div class="df-data">简化后三角形</div>
+                <div class="df-format">128 三角形 / 父 Cluster</div>
+                <div class="df-gpu">形成下一层<br/>记录 LOD Error</div>
+              </div>
+              <div class="dataflow-row">
+                <div class="df-stage">步骤 4<br/>层级构建</div>
+                <div class="df-data">BVH 4 叉树</div>
+                <div class="df-format">FPackedHierarchyNode<br/>208B / node</div>
+                <div class="df-gpu">每节点存 LODBounds<br/>+ Min/MaxError<br/>+ ChildRef / PageRef</div>
+              </div>
+              <div class="dataflow-row">
+                <div class="df-stage">步骤 5<br/>打包导出</div>
+                <div class="df-data">HierarchyBuffer<br/>+ ClusterPageData<br/>+ StripIndices</div>
+                <div class="df-format">.bvh (208B×N)<br/>.nanitemesh (Page)<br/>.index</div>
+                <div class="df-gpu">SoA 布局<br/>位域压缩<br/>float16 编码</div>
+              </div>
+            </div>
+
+            <h3 style="margin-top:18px">关键设计决策</h3>
+            <table class="arch-table">
+              <thead><tr><th>决策</th><th>选择</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td><strong>Cluster 大小</strong></td><td>128 三角形</td><td>GPU 处理的最优粒度：足够小可精确剔除，足够大摊销 dispatch 开销</td></tr>
+                <tr><td><strong>BVH 扇出</strong></td><td>4 叉 (<code>FANOUT_BITS = 2</code>)</td><td>平衡树深度与每节点遍历量；4 child × 52B = 208B，对齐 <code>Load4</code></td></tr>
+                <tr><td><strong>简化率</strong></td><td>每组 50%</td><td>每层三角形数减半，保证树深度 ≈ log₂(总三角形数 / 128)</td></tr>
+                <tr><td><strong>边界保持</strong></td><td>分组时锁定边界顶点</td><td>防止不同 LOD 层级的 Cluster 之间出现裂缝 (crack)</td></tr>
+                <tr><td><strong>误差度量</strong></td><td>QEM (Quadric Error Metric)</td><td>经典网格简化算法，最小化简化后顶点到原邻接面距离平方和</td></tr>
+                <tr><td><strong>内存布局</strong></td><td>SoA (Structure of Arrays)</td><td>同字段连续存放，GPU 多线程读取同字段时 cache 命中率最高</td></tr>
+              </tbody>
+            </table>
+
+            <p style="margin-top:14px">
+              <a href="hierarchy-memory-layout.html" class="btn" style="font-size:.8rem">→ FPackedHierarchyNode 内存布局详解</a>
+              <a href="aos-vs-soa.html" class="btn" style="font-size:.8rem;margin-left:8px">→ AoS vs SoA 对比</a>
+            </p>
+          </div>
+        </div>
+
+        <!-- ==================== 4. 运行时数据组织 ==================== -->
+        <div class="arch-module" id="sec-4">
+          <div class="arch-module-header">
+            <span class="num" style="background:var(--blue)">4</span>
+            <h2>运行时数据组织</h2>
+          </div>
+          <div class="arch-module-body">
+            <p>Nanite 在 GPU 端维护三个核心 Buffer，对应离线导出的三个文件。它们是运行时所有 Pass 的数据源。</p>
+
+            <table class="arch-table">
+              <thead>
+                <tr><th>Buffer</th><th>文件</th><th>DX12 类型</th><th>内容</th><th>消费方</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong class="clr-teal">HierarchyBuffer</strong></td>
+                  <td><code>.bvh</code></td>
+                  <td>ByteAddressBuffer</td>
+                  <td>FPackedHierarchyNode 数组，每个 208B，SoA 布局</td>
+                  <td>NodeAndClusterCull</td>
+                </tr>
+                <tr>
+                  <td><strong class="clr-coral">ClusterPageData</strong></td>
+                  <td><code>.nanitemesh</code></td>
+                  <td>ByteAddressBuffer / StructuredBuffer</td>
+                  <td>Cluster 顶点/索引/包围信息，以 Page (128KB) 为单位分页</td>
+                  <td>HWRasterize / SWRasterize</td>
+                </tr>
+                <tr>
+                  <td><strong class="clr-amber">IndexBuffer</strong></td>
+                  <td><code>.index</code></td>
+                  <td>ByteAddressBuffer</td>
+                  <td>三角形索引 (Strip 形式)，按 Cluster 组织</td>
+                  <td>HWRasterize</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <h3 style="margin-top:18px">FPackedHierarchyNode — 层级目录</h3>
+            <p>每个 Node = 208 字节 = 4 个 child × 52 字节/child。它不存储几何数据本身，而是<strong>层级目录</strong>：记录每个 child 的包围球、AABB、LOD 误差和子节点/页引用。</p>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
+              <div style="padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--teal-soft)">
+                <div style="font-weight:700;font-size:.84rem;color:var(--teal);margin-bottom:6px">Internal Child (Misc2 == 0xFFFFFFFF)</div>
+                <div style="font-size:.78rem;color:var(--ink)">
+                  <code>ChildStartReference</code> = 下一个 HierarchyNode Index<br>
+                  → 运行时继续向下遍历 BVH
+                </div>
+              </div>
+              <div style="padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--green-soft)">
+                <div style="font-weight:700;font-size:.84rem;color:var(--green);margin-bottom:6px">Leaf Child (Misc2 != 0xFFFFFFFF 且 != 0)</div>
+                <div style="font-size:.78rem;color:var(--ink)">
+                  <code>ChildStartReference</code> = <code>(pageIndex << 8) | localClusterOffset</code><br>
+                  → 运行时展开 Cluster 地址，进入光栅化
+                </div>
+              </div>
+            </div>
+
+            <h3 style="margin-top:18px">Cluster — 最小可绘制单元</h3>
+            <p>每个 Cluster 包含 128 个三角形及其顶点数据，是 Nanite 光栅化的最小单位。Cluster 按 Page 组织，每个 Page 约 128KB，包含多个 Cluster。</p>
+
+            <div class="tree-struct" style="margin-top:8px">
+              <div class="tree-node" style="border-color:var(--coral);background:var(--coral-soft);font-weight:700;color:var(--coral)">ClusterPageData</div>
+              <div class="tree-children">
+                <div class="tree-node" style="border-color:var(--teal);font-weight:650;color:var(--teal)">Page 0 (128KB)</div>
+                <div class="tree-children">
+                  <div class="tree-node">Cluster 0 — 128 tris, 256 verts, LODBounds, Error, Bounds</div>
+                  <div class="tree-node">Cluster 1 — 128 tris, 256 verts, ...</div>
+                  <div class="tree-node" style="color:var(--muted)">...</div>
+                </div>
+                <div class="tree-node" style="border-color:var(--teal);font-weight:650;color:var(--teal)">Page 1 (128KB)</div>
+                <div class="tree-children">
+                  <div class="tree-node" style="color:var(--muted)">...</div>
+                </div>
+                <div class="tree-node" style="border-color:var(--teal);font-weight:650;color:var(--teal)">Page N</div>
+                <div class="tree-children">
+                  <div class="tree-node" style="color:var(--muted)">...</div>
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top:12px;padding:10px 14px;border-radius:var(--radius);background:var(--teal-soft);border-left:4px solid var(--teal);font-size:.78rem">
+              <strong>运行时定位方式</strong>（通过 Leaf Child 的 <code>ChildStartReference</code>）：<br>
+              <span style="color:var(--amber);font-weight:650">pageIndex</span> → 找到 Page &nbsp;→&nbsp;
+              <span style="color:var(--coral);font-weight:650">localClusterOffset</span> → 找到 Page 内的 Cluster &nbsp;→&nbsp;
+              <span style="color:var(--blue);font-weight:650">NumChildren</span> → 连续展开多少个 Cluster
+            </div>
+
+            <p style="margin-top:14px">
+              <a href="hierarchy-memory-layout.html" class="btn" style="font-size:.8rem">→ 层级内存布局完整详解</a>
+            </p>
+          </div>
+        </div>
+
+        <!-- ==================== 5. GPU 驱动渲染管线 ==================== -->
+        <div class="arch-module" id="sec-5">
+          <div class="arch-module-header">
+            <span class="num" style="background:var(--green)">5</span>
+            <h2>GPU 驱动渲染管线</h2>
+          </div>
+          <div class="arch-module-body">
+            <p>每帧执行的核心管线。CPU 只发出一次 <code>ExecuteIndirect</code>，所有剔除和调度决策都在 GPU 端完成。</p>
+
+            <!-- Pass 1 -->
+            <div style="margin-bottom:20px">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+                <span class="arch-badge teal">① Instance Cull</span>
+                <span style="font-size:.82rem;color:var(--muted)">Compute Shader · 逐实例</span>
+              </div>
+              <table class="arch-table">
+                <tr><td style="width:100px"><strong>输入</strong></td><td>GPUScene 实例数组（Transform、Bounds、Nanite 资源指针）</td></tr>
+                <tr><td style="width:100px"><strong>操作</strong></td><td>视锥剔除 → 上一帧 HZB 遮挡测试 → 输出可见实例列表</td></tr>
+                <tr><td style="width:100px"><strong>输出</strong></td><td>VisibleInstances Buffer（实例 ID + Transform）</td></tr>
+                <tr><td style="width:100px"><strong>关键点</strong></td><td>使用上一帧深度的 HZB (Hierarchical Z Buffer) 做保守遮挡。两遍策略：先渲染上一帧可见的，再渲染新出现的</td></tr>
+              </table>
+            </div>
+
+            <!-- Pass 2 -->
+            <div style="margin-bottom:20px">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+                <span class="arch-badge teal">② NodeAndClusterCull</span>
+                <span style="font-size:.82rem;color:var(--muted)">Compute Shader · 分层 BVH 遍历</span>
+                <span class="arch-badge coral" style="font-size:.66rem">本项目重点</span>
+              </div>
+              <table class="arch-table">
+                <tr><td style="width:100px"><strong>输入</strong></td><td>HierarchyBuffer (FPackedHierarchyNode) + VisibleInstances + 当前帧 HZB</td></tr>
+                <tr><td style="width:100px"><strong>操作</strong></td>
+                  <td>
+                    1. 从根节点开始，逐层遍历 BVH (4 叉树)<br>
+                    2. 每个 child：<code>Load4</code> 读取 → 解包 → 计算 LODBounds 投影误差<br>
+                    3. <strong>LOD 决策</strong>：如果 <code>MaxParentLODError > 阈值 && MinLODError ≤ 阈值</code> → 在 cut 上<br>
+                    4. Internal child → 写入下一层 node 队列<br>
+                    5. Leaf child → 展开 Cluster 地址写入候选列表
+                  </td>
+                </tr>
+                <tr><td style="width:100px"><strong>输出</strong></td><td>候选 Cluster 列表 (CandidateClusters) + 下一层 Node 队列</td></tr>
+                <tr><td style="width:100px"><strong>关键点</strong></td>
+                  <td>
+                    • 并行化：每个 node 的决策完全独立，可并行<br>
+                    • 分层执行：按深度逐层 Dispatch，避免递归<br>
+                    • 遮挡测试：child 的 AABB 测当前帧 HZB<br>
+                    • 本项目对应 <code>038实现虚幻的LOD自动切换逻辑</code>
+                  </td>
+                </tr>
+              </table>
+            </div>
+
+            <!-- Pass 3 -->
+            <div style="margin-bottom:20px">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+                <span class="arch-badge teal">③ ClusterCull</span>
+                <span style="font-size:.82rem;color:var(--muted)">Compute Shader · 逐 Cluster</span>
+                <span class="arch-badge coral" style="font-size:.66rem">本项目重点</span>
+              </div>
+              <table class="arch-table">
+                <tr><td style="width:100px"><strong>输入</strong></td><td>候选 Cluster 列表 + ClusterPageData + HZB</td></tr>
+                <tr><td style="width:100px"><strong>操作</strong></td>
+                  <td>
+                    1. 从 ClusterPageData 加载 Cluster 的 Bounds 和 Backface Cone<br>
+                    2. 视锥剔除 — Cluster AABB 是否在视锥内<br>
+                    3. HZB 遮挡测试 — Cluster 是否被前面遮挡<br>
+                    4. 背面剔除 — Cluster 法线锥是否背对相机<br>
+                    5. 可见的 → 写入 VisibleClustersSWHW
+                  </td>
+                </tr>
+                <tr><td style="width:100px"><strong>输出</strong></td><td>VisibleClustersSW / VisibleClustersHW Buffer + 间接绘制参数</td></tr>
+                <tr><td style="width:100px"><strong>关键点</strong></td>
+                  <td>
+                    • SW/HW 分流：投影面积 < 阈值 → SW 光栅；≥ 阈值 → HW 光栅<br>
+                    • 输出 <code>DrawIndirectArgs</code>，后续光栅化无需 CPU 介入
+                  </td>
+                </tr>
+              </table>
+            </div>
+
+            <!-- Pass 4 -->
+            <div style="margin-bottom:20px">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+                <span class="arch-badge teal">④ Rasterize (HW + SW)</span>
+                <span style="font-size:.82rem;color:var(--muted)">Graphics Pipeline + Compute Shader · 双路</span>
+              </div>
+              <table class="arch-table">
+                <tr><td style="width:100px"><strong>HW 光栅</strong></td>
+                  <td>
+                    <strong>大三角形</strong> → 硬件光栅化管线 (Mesh Shader / Vertex Shader)<br>
+                    • 一个 DrawIndirect 渲染整个场景的所有 HW Cluster<br>
+                    • PS 中用 <code>InterlockedMax</code> 写 VisBuffer<br>
+                    • 适合：投影面积大的三角形（近处）
+                  </td>
+                </tr>
+                <tr><td style="width:100px"><strong>SW 光栅</strong></td>
+                  <td>
+                    <strong>微三角形</strong> → Compute Shader 软件光栅化<br>
+                    • 64 像素 tile 为单位，一个 thread group 处理一个 tile<br>
+                    • 用 Edge Function 做三角形覆盖测试<br>
+                    • 适合：投影面积 < 1 像素的三角形（远处）<br>
+                    • 原因：硬件光栅化对微小三角形效率极低 (quad overdraw)
+                  </td>
+                </tr>
+                <tr><td style="width:100px"><strong>输出</strong></td><td>VisBuffer64 — 每像素 64 bit</td></tr>
+              </table>
+            </div>
+
+            <!-- Pass 5 -->
+            <div style="margin-bottom:20px">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+                <span class="arch-badge teal">⑤ VisBuffer64</span>
+                <span style="font-size:.82rem;color:var(--muted)">R32G32B32A32_UINT / R32G32_UINT · 全屏</span>
+              </div>
+              <table class="arch-table">
+                <tr><td style="width:100px"><strong>格式</strong></td>
+                  <td>
+                    <code>uint64</code> per pixel<br>
+                    高 32 bit: <strong>Depth</strong> (深度值，用于排序)<br>
+                    低 32 bit: <strong>VisibleClusterID (20bit) + TriangleID (12bit)</strong>
+                  </td>
+                </tr>
+                <tr><td style="width:100px"><strong>写入</strong></td><td>光栅化时 <code>InterlockedMax(buffer[pixel], newVisBufferValue)</code> — 深度大的胜出</td></tr>
+                <tr><td style="width:100px"><strong>意义</strong></td><td>解耦<strong>可见性</strong>和<strong>着色</strong>。光栅化只记录"这个像素看见哪个三角形的哪个面"，不做任何材质计算</td></tr>
+                <tr><td style="width:100px"><strong>优势</strong></td><td>避免光栅化时的 shader 切换和过度着色。一个像素只着色一次（最前面的三角形）</td></tr>
+              </table>
+            </div>
+
+            <!-- Pass 6 -->
+            <div style="margin-bottom:20px">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+                <span class="arch-badge teal">⑥ Material Pass</span>
+                <span style="font-size:.82rem;color:var(--muted)">Pixel Shader · 全屏 Pass</span>
+              </div>
+              <table class="arch-table">
+                <tr><td style="width:100px"><strong>输入</strong></td><td>VisBuffer64 + ClusterPageData + 材质数据</td></tr>
+                <tr><td style="width:100px"><strong>操作</strong></td>
+                  <td>
+                    1. 读 VisBuffer → 解码 (ClusterID, TriangleID)<br>
+                    2. 从 ClusterPageData 加载 3 个顶点 (pos, uv, normal, tangent)<br>
+                    3. 重心坐标插值 → 得到像素属性<br>
+                    4. 执行材质图 → 输出 BaseColor / Normal / Roughness / Metallic 等<br>
+                    5. 写入 GBuffer
+                  </td>
+                </tr>
+                <tr><td style="width:100px"><strong>输出</strong></td><td>GBuffer (与 UE 延迟渲染管线完全兼容)</td></tr>
+                <tr><td style="width:100px"><strong>关键点</strong></td><td>
+                  • 材质排序：同材质的像素批量处理，减少 shader 切换<br>
+                  • GBuffer 兼容：Nanite 对下游完全透明，Lumen / 后处理无需修改
+                </td></tr>
+              </table>
+            </div>
+
+            <!-- Pass 7 -->
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+                <span class="arch-badge teal">⑦ SwapChain / Present</span>
+                <span style="font-size:.82rem;color:var(--muted)">Graphics Pipeline</span>
+              </div>
+              <table class="arch-table">
+                <tr><td style="width:100px"><strong>操作</strong></td><td>全屏三角形采样 VisBuffer / GBuffer → 写入 SwapChain 后缓冲 → Present 到屏幕</td></tr>
+                <tr><td style="width:100px"><strong>本项目</strong></td><td>对应 <code>012加入SwapChainPass</code>，用 3 个顶点的大三角形覆盖屏幕</td></tr>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== 6. 数据流动详解 ==================== -->
+        <div class="arch-module" id="sec-6">
+          <div class="arch-module-header">
+            <span class="num" style="background:var(--violet)">6</span>
+            <h2>数据流动详解</h2>
+          </div>
+          <div class="arch-module-body">
+            <p>从原始模型到最终像素的完整数据流，标注每一步的数据格式和 GPU 资源类型。</p>
+
+            <div class="df-flow" style="gap:0">
+
+              <!-- 离线 -->
+              <div style="display:flex;align-items:center;gap:12px;width:100%;justify-content:center">
+                <div class="df-node" style="border-color:var(--amber);background:var(--amber-soft);color:var(--amber)">
+                  原始高模
+                  <div class="df-sub">FBX, 数十亿三角形</div>
+                </div>
+                <div style="font-size:.72rem;color:var(--muted);text-align:center;max-width:140px">Cluster 分割<br>+ QEM 简化<br>+ BVH 构建</div>
+                <div style="font-size:1.2rem;color:var(--line)">→</div>
+              </div>
+
+              <div class="fc-arrow"></div>
+
+              <!-- 三个输出 -->
+              <div class="fc-outputs" style="margin-bottom:0">
+                <div class="df-node" style="border-color:var(--teal);background:var(--teal-soft);color:var(--teal);min-width:140px;max-width:180px">
+                  HierarchyBuffer
+                  <div class="df-sub">.bvh — FPackedHierarchyNode<br>208B × NumNodes</div>
+                </div>
+                <div class="df-node" style="border-color:var(--coral);background:var(--coral-soft);color:var(--coral);min-width:140px;max-width:180px">
+                  ClusterPageData
+                  <div class="df-sub">.nanitemesh — Cluster<br>128KB Page × NumPages</div>
+                </div>
+                <div class="df-node" style="border-color:var(--amber);background:var(--amber-soft);color:var(--amber);min-width:140px;max-width:180px">
+                  IndexBuffer
+                  <div class="df-sub">.index — StripIndices<br>uint16/32</div>
+                </div>
+              </div>
+
+              <div style="width:100%;text-align:center;padding:8px 0;font-size:.74rem;font-weight:800;color:var(--blue);letter-spacing:.05em">
+                ─ ─ ─ ─ ─  运行时每帧 (GPU)  ─ ─ ─ ─ ─
+              </div>
+
+              <!-- InstanceCull -->
+              <div style="display:flex;align-items:center;gap:8px;width:100%;justify-content:center">
+                <div class="df-side"><span class="df-side-label" style="color:var(--green);background:var(--green-soft)">GPUScene</span></div>
+                <div style="font-size:1.2rem;color:var(--line)">→</div>
+                <div class="df-node" style="border-color:var(--teal);background:var(--teal-soft);color:var(--teal)">
+                  ① InstanceCull
+                  <div class="df-sub">视锥 + HZB 遮挡</div>
+                </div>
+              </div>
+              <div class="fc-arrow"></div>
+              <div class="df-node" style="border-color:var(--line);background:#fafcfc;color:var(--muted);min-width:180px">
+                VisibleInstances
+                <div class="df-sub">uint32 × N</div>
+              </div>
+
+              <div class="fc-arrow"></div>
+
+              <!-- NodeAndClusterCull -->
+              <div style="display:flex;align-items:center;gap:8px;width:100%;justify-content:center">
+                <div class="df-side"><span class="df-side-label" style="color:var(--teal);background:var(--teal-soft)">HierarchyBuffer</span></div>
+                <div style="font-size:1.2rem;color:var(--line)">→</div>
+                <div class="df-node" style="border-color:var(--teal);background:var(--teal-soft);color:var(--teal)">
+                  ② NodeAndClusterCull
+                  <div class="df-sub">BVH 分层遍历 + LOD Error 阈值</div>
+                </div>
+                <div style="font-size:1.2rem;color:var(--line)">←</div>
+                <div class="df-side"><span class="df-side-label" style="color:var(--green);background:var(--green-soft)">HZB 上一帧</span></div>
+              </div>
+              <div class="fc-arrow"></div>
+              <div class="df-node" style="border-color:var(--line);background:#fafcfc;color:var(--muted);min-width:180px">
+                CandidateClusters
+                <div class="df-sub">uint32 × M (pageIndex + clusterOffset)</div>
+              </div>
+
+              <div class="fc-arrow"></div>
+
+              <!-- ClusterCull -->
+              <div style="display:flex;align-items:center;gap:8px;width:100%;justify-content:center">
+                <div class="df-side"><span class="df-side-label" style="color:var(--coral);background:var(--coral-soft)">ClusterPageData</span></div>
+                <div style="font-size:1.2rem;color:var(--line)">→</div>
+                <div class="df-node" style="border-color:var(--teal);background:var(--teal-soft);color:var(--teal)">
+                  ③ ClusterCull
+                  <div class="df-sub">视锥 + 遮挡 + 背面</div>
+                </div>
+                <div style="font-size:1.2rem;color:var(--line)">←</div>
+                <div class="df-side"><span class="df-side-label" style="color:var(--green);background:var(--green-soft)">HZB 当前帧</span></div>
+              </div>
+              <div class="fc-arrow"></div>
+              <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+                <div class="df-node" style="border-color:var(--violet);background:var(--violet-soft);color:var(--violet);min-width:140px">
+                  VisibleClustersSW
+                  <div class="df-sub">→ SW 光栅</div>
+                </div>
+                <div class="df-node" style="border-color:var(--blue);background:var(--blue-soft);color:var(--blue);min-width:140px">
+                  VisibleClustersHW
+                  <div class="df-sub">→ HW 光栅</div>
+                </div>
+              </div>
+
+              <div class="fc-arrow"></div>
+
+              <!-- HW/SW Rasterize parallel -->
+              <div class="fc-parallel" style="gap:16px">
+                <div class="fc-parallel-col">
+                  <div class="df-node" style="border-color:var(--violet);background:var(--violet-soft);color:var(--violet);width:100%;max-width:200px">
+                    ④ SW Rasterize
+                    <div class="df-sub">Compute Shader<br>64px tile · 微三角形</div>
+                  </div>
+                </div>
+                <div class="fc-parallel-col">
+                  <div class="df-node" style="border-color:var(--blue);background:var(--blue-soft);color:var(--blue);width:100%;max-width:200px">
+                    ④ HW Rasterize
+                    <div class="df-sub">Graphics Pipeline<br>Mesh Shader / VS · 大三角形</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="fc-arrow"></div>
+
+              <!-- VisBuffer -->
+              <div class="df-node" style="border-color:var(--teal);background:var(--teal-soft);color:var(--teal);border-width:3px">
+                ⑤ VisBuffer64
+                <div class="df-sub">R32G32B32A32_UINT — Depth(32) | ClusterID(20) + TriID(12)<br>InterlockedMax → 只保留最前面的三角形</div>
+              </div>
+
+              <div class="fc-arrow"></div>
+
+              <!-- Material Pass -->
+              <div style="display:flex;align-items:center;gap:8px;width:100%;justify-content:center">
+                <div class="df-side"><span class="df-side-label" style="color:var(--coral);background:var(--coral-soft)">ClusterPageData</span></div>
+                <div style="font-size:1.2rem;color:var(--line)">→</div>
+                <div class="df-node" style="border-color:var(--blue);background:var(--blue-soft);color:var(--blue)">
+                  ⑥ Material Pass
+                  <div class="df-sub">加载 3 顶点 → 重心插值 → 材质图</div>
+                </div>
+              </div>
+              <div class="fc-arrow"></div>
+              <div class="df-node" style="border-color:var(--blue);background:var(--blue-soft);color:var(--blue);min-width:180px">
+                GBuffer
+                <div class="df-sub">BaseColor / Normal / Roughness / ...</div>
+              </div>
+
+              <div class="fc-arrow"></div>
+
+              <!-- SwapChain -->
+              <div class="df-node" style="border-color:var(--green);background:var(--green-soft);color:var(--green)">
+                ⑦ SwapChain Present
+                <div class="df-sub">全屏三角形采样 → 屏幕</div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== 7. 关键技术模块 ==================== -->
+        <div class="arch-module" id="sec-7">
+          <div class="arch-module-header">
+            <span class="num" style="background:var(--coral)">7</span>
+            <h2>关键技术模块</h2>
+          </div>
+          <div class="arch-module-body">
+            <p>Nanite 涉及的核心技术模块，每个模块有对应的详情页面或学习阶段。</p>
+
+            <div class="module-grid">
+              <a href="hierarchy-memory-layout.html" class="module-card" style="border-top:3px solid var(--teal)">
+                <div class="mc-title">FPackedHierarchyNode</div>
+                <div class="mc-desc">BVH 节点的 GPU 内存格式。208B/节点，SoA 布局，4 child × 52B。包含 LODBounds、AABB、误差、子引用。</div>
+                <div class="mc-link">→ 内存布局详解</div>
+              </a>
+
+              <a href="aos-vs-soa.html" class="module-card" style="border-top:3px solid var(--coral)">
+                <div class="mc-title">AoS vs SoA 布局</div>
+                <div class="mc-desc">为什么 Nanite 选择 SoA 而不是 AoS。GPU 多线程访问同字段时 cache 命中率的根本区别。</div>
+                <div class="mc-link">→ 对比分析</div>
+              </a>
+
+              <a href="stage-01-bvh-hierarchy-basics.html" class="module-card" style="border-top:3px solid var(--amber)">
+                <div class="mc-title">BVH 层级遍历</div>
+                <div class="mc-desc">从根节点分层 Dispatch，每层并行遍历 4 叉树。VisitNode 决策：展开还是输出候选 Cluster。</div>
+                <div class="mc-link">→ 阶段 1 笔记</div>
+              </a>
+
+              <a href="stage-09-visitnode-layered-bvh-culling.html" class="module-card" style="border-top:3px solid var(--blue)">
+                <div class="mc-title">VisitNode 与分层剔除</div>
+                <div class="mc-desc">并发 BVH 遍历的核心算法。逐层 Dispatch 避免递归，每层内部完全并行。</div>
+                <div class="mc-link">→ 阶段 9 笔记</div>
+              </a>
+
+              <a href="stage-07-visbuffer64-and-multi-cluster.html" class="module-card" style="border-top:3px solid var(--green)">
+                <div class="mc-title">VisBuffer64</div>
+                <div class="mc-desc">每像素 64bit 可见性缓冲。高 32bit 深度 + 低 32bit (ClusterID + TriangleID)。InterlockedMax 写入。</div>
+                <div class="mc-link">→ 阶段 7 笔记</div>
+              </a>
+
+              <a href="stage-10-clustercull-hwraster-auto-lod.html" class="module-card" style="border-top:3px solid var(--violet)">
+                <div class="mc-title">自动 LOD 切换</div>
+                <div class="mc-desc">基于屏幕空间误差的自动 LOD 选择。parentError > 阈值 && childError ≤ 阈值 → 在 cut 上。</div>
+                <div class="mc-link">→ 阶段 10 笔记</div>
+              </a>
+
+              <a href="stage-02-leaf-nodes-and-paged-data.html" class="module-card" style="border-top:3px solid var(--amber)">
+                <div class="mc-title">Page 与流式加载</div>
+                <div class="mc-desc">ClusterPageData 以 Page (128KB) 为单位。运行时按需加载，Page StreamingStates 管理驻留。</div>
+                <div class="mc-link">→ 阶段 2 笔记</div>
+              </a>
+
+              <a href="stage-03-minimal-dx12-runtime.html" class="module-card" style="border-top:3px solid var(--blue)">
+                <div class="mc-title">DX12 最小运行时</div>
+                <div class="mc-desc">Nanite 运行时的 DX12 底座：RootSignature、PSO、DescriptorHeap、CommandList、SwapChain。</div>
+                <div class="mc-link">→ 阶段 3 笔记</div>
+              </a>
+
+              <a href="stage-08-lod-depth-and-ue-matrices.html" class="module-card" style="border-top:3px solid var(--coral)">
+                <div class="mc-title">LOD 误差与 UE 矩阵</div>
+                <div class="mc-desc">LODBounds 投影到屏幕空间的误差计算。对齐 UE 的 View/Projection 矩阵体系。</div>
+                <div class="mc-link">→ 阶段 8 笔记</div>
+              </a>
+
+              <a href="dx12-nanite-framework.html" class="module-card" style="border-top:3px solid var(--teal)">
+                <div class="mc-title">DX12 框架词典</div>
+                <div class="mc-desc">Nanite 运行时的 DX12 概念词典：资源、Pass、Shader、硬件的串联方式。</div>
+                <div class="mc-link">→ 框架详解</div>
+              </a>
+
+              <a href="stage-05-first-hardware-raster-triangle.html" class="module-card" style="border-top:3px solid var(--green)">
+                <div class="mc-title">硬件光栅化</div>
+                <div class="mc-desc">HW Rasterize 路径：Mesh Shader / Vertex Shader → PS 写 VisBuffer。适合大三角形。</div>
+                <div class="mc-link">→ 阶段 5 笔记</div>
+              </a>
+
+              <a href="stage-06-cluster-page-data-rendering.html" class="module-card" style="border-top:3px solid var(--violet)">
+                <div class="mc-title">Cluster 数据读取</div>
+                <div class="mc-desc">从 ClusterPageData 中根据 pageIndex + clusterIndex 定位顶点、索引、包围信息。</div>
+                <div class="mc-link">→ 阶段 6 笔记</div>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== 8. 本项目实现进度 ==================== -->
+        <div class="arch-module" id="sec-8">
+          <div class="arch-module-header">
+            <span class="num" style="background:var(--amber)">8</span>
+            <h2>本项目实现进度</h2>
+          </div>
+          <div class="arch-module-body">
+            <p>本项目是从零开始逐步实现 Nanite 核心管线的教学工程。以下是各模块的实现状态。</p>
+
+            <table class="arch-table">
+              <thead>
+                <tr><th>模块</th><th>对应阶段</th><th>状态</th><th>进度</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>GPU-Driven 知识体系</strong></td>
+                  <td>阶段 0 (006)</td>
+                  <td><span class="arch-badge green">已完成</span></td>
+                  <td><div class="progress-bar"><div class="fill" style="width:100%;background:var(--green)"></div></div></td>
+                </tr>
+                <tr>
+                  <td><strong>BVH / Hierarchy 基础</strong></td>
+                  <td>阶段 1 (006-008)</td>
+                  <td><span class="arch-badge green">已完成</span></td>
+                  <td><div class="progress-bar"><div class="fill" style="width:100%;background:var(--green)"></div></div></td>
+                </tr>
+                <tr>
+                  <td><strong>叶子节点与分页数据</strong></td>
+                  <td>阶段 2 (009-010)</td>
+                  <td><span class="arch-badge green">已完成</span></td>
+                  <td><div class="progress-bar"><div class="fill" style="width:100%;background:var(--green)"></div></div></td>
+                </tr>
+                <tr>
+                  <td><strong>DX12 最小渲染框架</strong></td>
+                  <td>阶段 3 (011-015)</td>
+                  <td><span class="arch-badge amber">进行中</span></td>
+                  <td><div class="progress-bar"><div class="fill" style="width:80%;background:var(--amber)"></div></div></td>
+                </tr>
+                <tr>
+                  <td><strong>按层遍历与 MipLevel</strong></td>
+                  <td>阶段 4 (016-017)</td>
+                  <td><span class="arch-badge amber">进行中</span></td>
+                  <td><div class="progress-bar"><div class="fill" style="width:60%;background:var(--amber)"></div></div></td>
+                </tr>
+                <tr>
+                  <td><strong>硬件光栅化</strong></td>
+                  <td>阶段 5 (018)</td>
+                  <td><span class="arch-badge amber">进行中</span></td>
+                  <td><div class="progress-bar"><div class="fill" style="width:50%;background:var(--amber)"></div></div></td>
+                </tr>
+                <tr>
+                  <td><strong>Cluster 数据读取渲染</strong></td>
+                  <td>阶段 6 (019-022)</td>
+                  <td><span class="arch-badge amber">进行中</span></td>
+                  <td><div class="progress-bar"><div class="fill" style="width:60%;background:var(--amber)"></div></div></td>
+                </tr>
+                <tr>
+                  <td><strong>VisBuffer64 与多 Cluster</strong></td>
+                  <td>阶段 7 (023-025)</td>
+                  <td><span class="arch-badge amber">进行中</span></td>
+                  <td><div class="progress-bar"><div class="fill" style="width:50%;background:var(--amber)"></div></div></td>
+                </tr>
+                <tr>
+                  <td><strong>LOD、深度与 UE 矩阵</strong></td>
+                  <td>阶段 8 (026-030)</td>
+                  <td><span class="arch-badge coral">待办</span></td>
+                  <td><div class="progress-bar"><div class="fill" style="width:20%;background:var(--coral)"></div></div></td>
+                </tr>
+                <tr>
+                  <td><strong>并发 VisitNode 分层剔除</strong></td>
+                  <td>阶段 9 (031-034)</td>
+                  <td><span class="arch-badge coral">待办</span></td>
+                  <td><div class="progress-bar"><div class="fill" style="width:10%;background:var(--coral)"></div></div></td>
+                </tr>
+                <tr>
+                  <td><strong>ClusterCull + 自动 LOD</strong></td>
+                  <td>阶段 10 (035-038)</td>
+                  <td><span class="arch-badge coral">待办</span></td>
+                  <td><div class="progress-bar"><div class="fill" style="width:15%;background:var(--coral)"></div></div></td>
+                </tr>
+                <tr>
+                  <td><strong>软件光栅化 (SW Raster)</strong></td>
+                  <td>—</td>
+                  <td><span class="arch-badge coral">未开始</span></td>
+                  <td><div class="progress-bar"><div class="fill" style="width:0%;background:var(--coral)"></div></div></td>
+                </tr>
+                <tr>
+                  <td><strong>材质管线 (Material Pass)</strong></td>
+                  <td>—</td>
+                  <td><span class="arch-badge coral">未开始</span></td>
+                  <td><div class="progress-bar"><div class="fill" style="width:0%;background:var(--coral)"></div></div></td>
+                </tr>
+                <tr>
+                  <td><strong>流式加载 (Streaming)</strong></td>
+                  <td>—</td>
+                  <td><span class="arch-badge coral">未开始</span></td>
+                  <td><div class="progress-bar"><div class="fill" style="width:0%;background:var(--coral)"></div></div></td>
+                </tr>
+                <tr>
+                  <td><strong>HZB 遮挡剔除</strong></td>
+                  <td>—</td>
+                  <td><span class="arch-badge coral">未开始</span></td>
+                  <td><div class="progress-bar"><div class="fill" style="width:0%;background:var(--coral)"></div></div></td>
+                </tr>
+              </tbody>
+            </table>
+
+            <p style="margin-top:14px">
+              <a href="index.html#stages" class="btn primary" style="font-size:.8rem">→ 查看阶段学习笔记</a>
+              <a href="learning-state.html" class="btn" style="font-size:.8rem;margin-left:8px">→ 查看学习进度</a>
+            </p>
+          </div>
+        </div>
+
+        <!-- ==================== 9. 扩展方向 ==================== -->
+        <div class="arch-module" id="sec-9">
+          <div class="arch-module-header">
+            <span class="num" style="background:var(--violet)">9</span>
+            <h2>扩展方向与未覆盖领域</h2>
+          </div>
+          <div class="arch-module-body">
+            <p>以下是 Nanite 完整架构中本项目尚未实现，但在真实 UE Nanite 中存在的模块。了解这些有助于建立完整认知。</p>
+
+            <div class="module-grid">
+              <div class="module-card" style="border-top:3px solid var(--violet)">
+                <div class="mc-title">软件光栅化 (SW Rasterizer)</div>
+                <div class="mc-desc">Compute Shader 实现的 64px tile 软件光栅化。处理投影面积 < 1px 的微三角形，避免硬件光栅化的 quad overdraw。用 Edge Function 做覆盖测试，原子操作写 VisBuffer。</div>
+              </div>
+              <div class="module-card" style="border-top:3px solid var(--violet)">
+                <div class="mc-title">材质管线演进</div>
+                <div class="mc-desc">UE 5.0: 材质分桶 → 全屏 Pass 逐材质着色。UE 5.1: 可编程光栅化 (Programmable Raster)，材质图可控制光栅化。UE 5.4: 最新管线，减少着色发散。</div>
+              </div>
+              <div class="module-card" style="border-top:3px solid var(--violet)">
+                <div class="mc-title">HZB 遮挡剔除</div>
+                <div class="mc-desc">Hierarchical Z Buffer。将上一帧深度图生成多级 Mipmap 金字塔，遮挡测试时从粗到细查询。两遍策略：先渲染上一帧可见的（建当前帧 HZB），再渲染新出现的。</div>
+              </div>
+              <div class="module-card" style="border-top:3px solid var(--violet)">
+                <div class="mc-title">Page 流式加载</div>
+                <div class="mc-desc">GPU 端生成 Page 请求列表 → CPU 端从磁盘加载 → 上传 GPU。Page StreamingStates 跟踪每页驻留状态。128KB/页，Pool 大小可配置 (默认 2GB)。</div>
+              </div>
+              <div class="module-card" style="border-top:3px solid var(--violet)">
+                <div class="mc-title">虚拟阴影图 (VSM)</div>
+                <div class="mc-desc">Virtual Shadow Maps。与 Nanite 配套的阴影系统，同样使用虚拟化 + Page 流式加载，保证高多边形场景的阴影质量。深度渲染也走 Nanite 管线。</div>
+              </div>
+              <div class="module-card" style="border-top:3px solid var(--violet)">
+                <div class="mc-title">实例层级剔除</div>
+                <div class="mc-desc">HierarchyCellCull → InstanceHierarchyAppendUncullable → InstanceCull。对大量实例做粗粒度→细粒度的层级剔除，比逐实例剔除更高效。</div>
+              </div>
+              <div class="module-card" style="border-top:3px solid var(--violet)">
+                <div class="mc-title">Persistent Threads Culling</div>
+                <div class="mc-desc">r.Nanite.PersistentThreadsCulling=1 时启用。合并多个剔除 Pass 为一个持久线程 Dispatch，减少 kernel 启动开销。对应 FNodeAndClusterCull_CS。</div>
+              </div>
+              <div class="module-card" style="border-top:3px solid var(--violet)">
+                <div class="mc-title">Raster Bins</div>
+                <div class="mc-desc">按材质/光栅化路径分桶 (RasterBinCount → Reserve → Scatter)。每个 bin 对应一种材质或固定功能光栅化路径，HW 光栅化时逐 bin 发出一次 DrawIndirect。</div>
+              </div>
+              <div class="module-card" style="border-top:3px solid var(--violet)">
+                <div class="mc-title">Position Precision</div>
+                <div class="mc-desc">顶点位置可配置精度 (8/16/32 bit)，以 Page 为单位编码。通常使用 16bit 定点数 + Page 局部偏移，大幅压缩几何数据量。</div>
+              </div>
+              <div class="module-card" style="border-top:3px solid var(--violet)">
+                <div class="mc-title">动画与 Skinned Mesh</div>
+                <div class="mc-desc">UE 5.4+ 支持 Nanite 蒙皮动画。预计算骨骼影响权重，运行时在 GPU 端变形 Cluster 顶点。挑战：保持 BVH 层级在变形后仍然有效。</div>
+              </div>
+              <div class="module-card" style="border-top:3px solid var(--violet)">
+                <div class="mc-title">位移贴图 (Displacement)</div>
+                <div class="mc-desc">UE 5.4+ 支持运行时位移贴图。在材质图中对顶点做位移，需要动态更新 Cluster Bounds 和光栅化输入。</div>
+              </div>
+              <div class="module-card" style="border-top:3px solid var(--violet)">
+                <div class="mc-title">多视图渲染</div>
+                <div class="mc-desc">VR / 分屏 / 阴影渲染需要多视图。Nanite 的剔除和光栅化支持多视图同时处理，减少重复计算。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== 10. 参考资料 ==================== -->
+        <div class="arch-module" id="sec-10">
+          <div class="arch-module-header">
+            <span class="num" style="background:var(--muted)">10</span>
+            <h2>参考资料</h2>
+          </div>
+          <div class="arch-module-body">
+            <table class="arch-table">
+              <thead><tr><th>资料</th><th>来源</th><th>覆盖内容</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><strong>A Deep Dive into Nanite Virtualized Geometry</strong></td>
+                  <td>Brian Karis, SIGGRAPH 2021</td>
+                  <td>Nanite 最核心的技术演讲。覆盖 Cluster 构建、BVH 层级、LOD 选择、剔除、HW/SW 光栅化、VisBuffer、材质管线的全部设计决策</td>
+                </tr>
+                <tr>
+                  <td><strong>The Journey to Nanite</strong></td>
+                  <td> Graham Wihlidal, HPG 2022 Keynote</td>
+                  <td>Nanite 从概念到实现的演进过程，包括废弃方案 (体素、细分曲面、置换贴图) 的讨论</td>
+                </tr>
+                <tr>
+                  <td><strong>Nanite GPU Driven Materials</strong></td>
+                  <td>Graham Wihlidal, GDC 2024</td>
+                  <td>材质管线的三次演进：UE 5.0 初始方案 → UE 5.1 可编程光栅化 → UE 5.4 最新管线</td>
+                </tr>
+                <tr>
+                  <td><strong>UCSD CSE 272 Lecture</strong></td>
+                  <td>Tzu-Mao Li, UCSD</td>
+                  <td>学术视角的 Nanite 讲解。覆盖聚类/LOD 层级、平行 cut 选择、遮挡剔除、VisBuffer 光栅化</td>
+                </tr>
+                <tr>
+                  <td><strong>UE5 官方文档 - Nanite</strong></td>
+                  <td>Epic Games</td>
+                  <td>官方使用指南：资产准备、材质限制、性能调试、CVar 配置</td>
+                </tr>
+                <tr>
+                  <td><strong>剖析虚幻渲染体系 (06) - Nanite</strong></td>
+                  <td>timlly (中文)</td>
+                  <td>UE5 EA 源码级深度分析。覆盖 FResources 数据结构、常量定义、构建过程、渲染 Pass、Shader 代码</td>
+                </tr>
+                <tr>
+                  <td><strong>Vulcanite</strong></td>
+                  <td>bdwhst, GitHub</td>
+                  <td>Vulkan 实现的 Nanite 风格渲染器。开源参考实现，包含 BVH 遍历和 Cluster 剔除</td>
+                </tr>
+                <tr>
+                  <td><strong>Surface Simplification Using Quadric Error Metrics</strong></td>
+                  <td>Garland & Heckbert, 1997</td>
+                  <td>Nanite 离线简化使用的 QEM 算法原始论文</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <h3 style="margin-top:18px">关键 CVar 速查</h3>
+            <table class="arch-table">
+              <thead><tr><th>CVar</th><th>默认值</th><th>作用</th></tr></thead>
+              <tbody>
+                <tr><td><code>r.Nanite.StreamingPoolSize</code></td><td>2048 (MB)</td><td>Page 流式加载显存池大小</td></tr>
+                <tr><td><code>r.Nanite.MaxCachedPages</code></td><td>4096</td><td>最大缓存 Page 数</td></tr>
+                <tr><td><code>r.Nanite.PersistentThreadsCulling</code></td><td>1</td><td>启用持久线程剔除 (合并多个 Pass)</td></tr>
+                <tr><td><code>r.Nanite.RequestedNumViews</code></td><td>2</td><td>多视图渲染的视图数</td></tr>
+                <tr><td><code>r.Nanite.MaxPixelsPerEdge</code></td><td>—</td><td>LOD 阈值：每边像素数，控制何时切换 LOD</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </article>
+  </div>
+
+  <footer class="index-foot">
+    <p>Nanite 整体架构概述 · 基于项目 <code>NaniteInUE5.5.4</code> 学习笔记整理 · 各模块详情通过链接展开</p>
+  </footer>
+
+  <script src="assets/nav.js"></script>
+</body>
+</html>

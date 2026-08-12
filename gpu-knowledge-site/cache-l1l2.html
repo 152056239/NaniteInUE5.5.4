@@ -72,17 +72,6 @@ blockquote.warning{border-left-color:var(--red);background:rgba(183,67,61,.03)}
 blockquote.important{border-left-color:var(--purple);background:rgba(113,85,143,.03)}
 blockquote.note{border-left-color:var(--green);background:rgba(71,123,59,.03)}
 
-/* ── Architecture Diagram ── */
-.arch-diagram{
-  background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);
-  padding:20px 28px;margin:14px 0;font-family:'Cascadia Code','Fira Code',monospace;
-  font-size:.82em;line-height:1.9;white-space:pre;overflow-x:auto;color:var(--text);
-}
-.arch-diagram .kw{color:var(--accent)}
-.arch-diagram .cm{color:var(--text-muted)}
-.arch-diagram .hl{color:var(--yellow);font-weight:600}
-.arch-diagram .fn{color:var(--purple)}
-
 /* ── Tables ── */
 .table-wrap{overflow-x:auto;margin:12px 0}
 table{width:100%;border-collapse:collapse;font-size:.92em}
@@ -182,6 +171,7 @@ tr:hover{background:rgba(8,127,123,.04)}
   .cache-flow-arrow{transform:rotate(90deg)}
 }
 </style>
+<link rel="stylesheet" href="./styles.css">
 </head>
 <body>
 
@@ -264,22 +254,36 @@ tr:hover{background:rgba(8,127,123,.04)}
 
 <div class="gpu-diagram">
   <div class="gpu-diagram-title">SM 片上 SRAM 统一池架构</div>
-  <div class="arch-diagram"><span class="cm">┌──────────────── SM 片上 SRAM ────────────────┐</span>
-<span class="cm">│                                                │</span>
-<span class="cm">│   ┌──────────────┐   ┌──────────────┐          │</span>
-<span class="cm">│   │  L1 Cache    │   │Shared Memory │          │</span>
-<span class="cm">│   │ (硬件管理)    │   │(程序员显式管理)│          │</span>
-<span class="cm">│   │ 缓存全局内存    │   │ groupshared  │          │</span>
-<span class="cm">│   │ 读/写         │   │ 组内读写      │          │</span>
-<span class="cm">│   └──────────────┘   └──────────────┘          │</span>
-<span class="cm">│        ▲                    ▲                  │</span>
-<span class="cm">│        └────── 可配置分割 ──┘                  │</span>
-<span class="cm">└────────────────────────────────────────────────┘</span>
-<span class="cm">                     ▼</span>
-<span class="kw">配置示例 (Turing 96KB 总池)：</span>
-  <span class="hl">方案 A：64KB L1 + 32KB Shared</span>
-  <span class="hl">方案 B：32KB L1 + 64KB Shared</span>
-<span class="fn">（CUDA 通过 cudaFuncSetAttribute 配置；D3D12 由驱动自动决策）</span></div>
+  <div class="diagram-struct">
+    <div class="ds-outer" style="border-color:var(--accent)">
+      <span class="ds-outer-title">SM 片上 SRAM — 统一池可配置分割</span>
+      <div class="ds-row">
+        <div class="ds-block ds-block-accent" style="text-align:center">
+          <span class="ds-block-title">L1 Cache（硬件管理）</span>
+          <span class="ds-block-detail">缓存全局内存读写 · 硬件自动维护 · 对程序员透明</span>
+        </div>
+        <div style="display:flex;align-items:center;padding:0 8px;font-weight:900;color:var(--accent);font-size:1.1em">⇄</div>
+        <div class="ds-block ds-block-func" style="text-align:center">
+          <span class="ds-block-title">Shared Memory（显式管理）</span>
+          <span class="ds-block-detail">groupshared / __shared__ · 工作组内读写 · 程序员控制</span>
+        </div>
+      </div>
+      <div style="text-align:center; padding:8px; font-size:.82em; color:var(--text-muted); background:rgba(8,127,123,.04)">
+        <strong>同一块 SRAM，可配置切分比例</strong>
+      </div>
+      <div class="ds-row">
+        <div class="ds-block ds-block-highlight" style="flex:1; text-align:center">
+          <span class="ds-block-title">方案 A（偏 L1）</span>
+          <span class="ds-block-detail">64KB L1 + 32KB Shared</span>
+        </div>
+        <div class="ds-block ds-block-highlight" style="flex:1; text-align:center">
+          <span class="ds-block-title">方案 B（偏 Shared）</span>
+          <span class="ds-block-detail">32KB L1 + 64KB Shared</span>
+        </div>
+      </div>
+      <div style="text-align:center; padding:6px; font-size:.75em; color:var(--purple); background:rgba(113,85,143,.04)">Turing 96KB 总池 · CUDA <code>cudaFuncSetAttribute</code> · D3D12 驱动自动决策</div>
+    </div>
+  </div>
 </div>
 
 <h4>为什么统一池？</h4>
@@ -306,24 +310,41 @@ tr:hover{background:rgba(8,127,123,.04)}
 <h3 id="s1-2">1.2 L2 全芯片共享</h3>
 <p>L2 Cache 位于 GPU 芯片中央，<strong>所有 SM、ROP、光栅单元共享同一个 L2</strong>。它是 SM 执行阵列与显存控制器之间的桥梁：</p>
 
-<div class="arch-diagram"><span class="kw">GPU 芯片内部拓扑</span>
-<span class="cm">┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐</span>
-<span class="cm">│ SM 0 │ │ SM 1 │ │ SM 2 │ │ SM..│  ← 各 SM 有私有 L1</span>
-<span class="cm">└──┬───┘ └──┬───┘ └──┬───┘ └──┬───┘</span>
-<span class="cm">   │        │        │        │</span>
-<span class="cm">   └────────┴────┬───┴────────┘</span>
-<span class="cm">                 ▼</span>
-<span class="kw">         ┌──────────────┐</span>
-<span class="kw">         │   L2 Cache   │</span>  <span class="cm">← 全芯片统一，连接执行单元和显存</span>
-<span class="kw">         └──────┬───────┘</span>
-<span class="cm">                │</span>
-<span class="cm">     ┌──────────┼──────────┐</span>
-<span class="cm">     ▼          ▼          ▼</span>
-<span class="cm">┌────────┐┌────────┐┌────────┐</span>
-<span class="cm">│ MemCtrl││ MemCtrl││ MemCtrl│  ← 显存控制器</span>
-<span class="cm">└───┬────┘└───┬────┘└───┬────┘</span>
-<span class="cm">    ▼         ▼         ▼</span>
-<span class="fn">       HBM / GDDR VRAM</span></div>
+<div class="diagram-struct">
+  <div class="ds-outer" style="border-color:var(--accent)">
+    <span class="ds-outer-title">GPU 芯片内部拓扑</span>
+    <div class="ds-row" style="flex-wrap:wrap; justify-content:center">
+      <div class="ds-block ds-block-func" style="flex:0 0 auto; min-width:80px; text-align:center; padding:8px 12px">SM 0</div>
+      <div class="ds-block ds-block-func" style="flex:0 0 auto; min-width:80px; text-align:center; padding:8px 12px">SM 1</div>
+      <div class="ds-block ds-block-func" style="flex:0 0 auto; min-width:80px; text-align:center; padding:8px 12px">SM 2</div>
+      <div class="ds-block ds-block-func" style="flex:0 0 auto; min-width:80px; text-align:center; padding:8px 12px">SM ...</div>
+    </div>
+    <div style="text-align:center; padding:4px; font-size:.78em; color:var(--text-muted)">各 SM 拥有私有 L1 · 互连网络</div>
+    <div style="text-align:center; padding:4px 0; color:#8ca0a6; font-size:1em">▼</div>
+    <div class="ds-row">
+      <div class="ds-block ds-block-accent" style="flex:1; text-align:center">
+        <span class="ds-block-title">L2 Cache — 全芯片统一</span>
+        <span class="ds-block-detail">连接所有执行单元与显存控制器<br>缓存一致性保证 · 原子操作汇聚点</span>
+      </div>
+    </div>
+    <div style="text-align:center; padding:4px 0; color:#8ca0a6; font-size:1em">▼</div>
+    <div class="ds-row" style="flex-wrap:wrap; justify-content:center">
+      <div class="ds-block" style="flex:0 0 auto; min-width:90px; text-align:center; padding:8px 12px; background:#f5f7f6">
+        <span class="ds-block-title">MemCtrl</span>
+        <span class="ds-block-detail">显存控制器</span>
+      </div>
+      <div class="ds-block" style="flex:0 0 auto; min-width:90px; text-align:center; padding:8px 12px; background:#f5f7f6">
+        <span class="ds-block-title">MemCtrl</span>
+        <span class="ds-block-detail">显存控制器</span>
+      </div>
+      <div class="ds-block" style="flex:0 0 auto; min-width:90px; text-align:center; padding:8px 12px; background:#f5f7f6">
+        <span class="ds-block-title">MemCtrl</span>
+        <span class="ds-block-detail">显存控制器</span>
+      </div>
+    </div>
+    <div style="text-align:center; padding:6px; font-size:.78em; font-weight:700; color:var(--purple)">HBM / GDDR VRAM</div>
+  </div>
+</div>
 
 <h4>L2 的四重角色</h4>
 <div class="table-wrap">
@@ -418,23 +439,27 @@ tr:hover{background:rgba(8,127,123,.04)}
 <h3 id="s2-1">2.1 纹理采样缓存</h3>
 <p>纹理采样（Texture Sampling）是 GPU 最重度使用缓存的渲染操作。NVIDIA GPU 有<strong>独立的纹理缓存路径</strong>，与 L1 数据缓存并行运行：</p>
 
-<div class="arch-diagram"><span class="kw">一条纹理采样指令的缓存路径</span>
-<span class="cm">HLSL: Texture2D.Sample(sampler, uv)</span>
-<span class="cm">               │</span>
-<span class="cm">               ▼</span>
-<span class="kw">      ┌─ Texture Unit ─┐</span>
-<span class="cm">      │ 地址计算 + LOD    │</span>
-<span class="cm">      └───────┬──────────┘</span>
-<span class="cm">              ▼</span>
-<span class="kw">    ┌── Texture Cache (L1 只读) ──┐</span>
-<span class="cm">    │ 命中 → ~28-80 cycles       │</span>
-<span class="cm">    │ Miss → 查 L2               │</span>
-<span class="cm">    └──────────┬─────────────────┘</span>
-<span class="cm">               ▼ (miss)</span>
-<span class="kw">    ┌── L2 Cache ──┐</span>
-<span class="cm">    │ 命中 → ~200 cycles    │</span>
-<span class="cm">    │ Miss → DRAM ~400+     │</span>
-<span class="cm">    └───────────────────────┘</span></div>
+<div class="diagram-struct">
+  <div class="ds-outer" style="border-color:var(--accent)">
+    <span class="ds-outer-title">Texture2D.Sample(sampler, uv) — 缓存路径</span>
+    <div style="display:flex; flex-direction:column; gap:4px; padding:8px">
+      <div class="ds-block ds-block-accent" style="text-align:center">
+        <span class="ds-block-title">步骤 1：纹理单元 (Texture Unit)</span>
+        <span class="ds-block-detail">地址计算 · LOD 选择 · 各向异性过滤</span>
+      </div>
+      <div style="text-align:center; color:#8ca0a6; font-size:1em">▼</div>
+      <div class="ds-block ds-block-func" style="text-align:center">
+        <span class="ds-block-title">步骤 2：Texture Cache（L1 只读路径）</span>
+        <span class="ds-block-detail">命中 → ~28-80 cycles · 2D tile 级替换<br>Miss → 查询 L2 Cache</span>
+      </div>
+      <div style="text-align:center; color:#8ca0a6; font-size:1em">▼ (miss)</div>
+      <div class="ds-block ds-block-accent" style="text-align:center">
+        <span class="ds-block-title">步骤 3：L2 Cache</span>
+        <span class="ds-block-detail">命中 → ~200 cycles · Miss → DRAM ~400+ cycles</span>
+      </div>
+    </div>
+  </div>
+</div>
 
 <h4>为什么纹理缓存有独立的 2D 空间局部性优化？</h4>
 <ul>
@@ -546,24 +571,45 @@ float4 color = AlbedoMap.SampleBias(Sampler, uv, 0, 0,
 <h3 id="s3-1">3.1 TMA 异步拷贝与 L1 (Hopper+)</h3>
 <p>TMA (Tensor Memory Accelerator) 是 Hopper (SM 9.0+) 引入的专用硬件单元，用于<strong>异步地在全局内存和 SM Shared Memory 之间搬运 2D/3D tile 数据</strong>。它彻底改变了 L1 在 AI 计算中的使用方式：</p>
 
-<div class="arch-diagram"><span class="kw">TMA 数据搬运路径 (Hopper+)</span>
-<span class="cm">┌──────────────┐     ┌──────────────┐     ┌──────────────┐</span>
-<span class="cm">│   HBM/GDDR   │────▶│    L2 Cache   │────▶│  L1 Cache    │</span>
-<span class="cm">│  (全局内存)   │     │  (全芯片)      │     │  (SM 私有)   │</span>
-<span class="cm">└──────────────┘     └──────────────┘     └──────┬───────┘</span>
-<span class="cm">                                                   │</span>
-<span class="cm">                   ┌───────────────────────────────┘</span>
-<span class="cm">                   ▼</span>
-<span class="kw">         ┌──────────────────┐</span>
-<span class="kw">         │  TMA 硬件单元     │</span>  <span class="cm">← 独立的异步拷贝引擎</span>
-<span class="kw">         │  (Tensor Mem Acc) │</span>
-<span class="kw">         └────────┬─────────┘</span>
-<span class="cm">                  │ async copy (不占用 SM 计算单元)</span>
-<span class="cm">                  ▼</span>
-<span class="fn">         Shared Memory (groupshared / __shared__)</span>
-<span class="cm">         ┌────────┬─────────┐</span>
-<span class="cm">         │ Tile 0 │ Tile 1  │ ...  ← 2D tile 直接搬入 Shared</span>
-<span class="cm">         └────────┴─────────┘</span></div>
+<div class="diagram-struct">
+  <div class="ds-outer" style="border-color:var(--accent)">
+    <span class="ds-outer-title">TMA 异步数据搬运路径 (Hopper+)</span>
+    <div style="display:flex; flex-direction:column; gap:4px; padding:8px">
+      <div style="display:flex; gap:6px; flex-wrap:wrap">
+        <div class="ds-block" style="flex:1; text-align:center; min-width:90px">
+          <span class="ds-block-title">HBM/GDDR</span>
+          <span class="ds-block-detail">全局内存</span>
+        </div>
+        <div style="display:flex;align-items:center;color:#8ca0a6;font-size:1.2em;font-weight:900">→</div>
+        <div class="ds-block ds-block-accent" style="flex:1; text-align:center; min-width:90px">
+          <span class="ds-block-title">L2 Cache</span>
+          <span class="ds-block-detail">全芯片</span>
+        </div>
+        <div style="display:flex;align-items:center;color:#8ca0a6;font-size:1.2em;font-weight:900">→</div>
+        <div class="ds-block" style="flex:1; text-align:center; min-width:90px">
+          <span class="ds-block-title">L1 Cache</span>
+          <span class="ds-block-detail">SM 私有</span>
+        </div>
+      </div>
+      <div style="text-align:center; color:#8ca0a6; font-size:1em">▼</div>
+      <div class="ds-block ds-block-highlight" style="text-align:center">
+        <span class="ds-block-title" style="color:var(--yellow)">TMA 硬件单元 (Tensor Memory Accelerator)</span>
+        <span class="ds-block-detail">独立异步拷贝引擎 · 不占用 SM 计算单元</span>
+      </div>
+      <div style="text-align:center; color:#8ca0a6; font-size:1em">▼ async copy</div>
+      <div class="ds-block ds-block-func" style="text-align:center">
+        <span class="ds-block-title">Shared Memory (groupshared / __shared__)</span>
+        <span class="ds-block-detail">2D tile 直接搬入 · 不经过寄存器文件</span>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center">
+        <span class="ds-badge accent">Tile 0</span>
+        <span class="ds-badge accent">Tile 1</span>
+        <span class="ds-badge accent">Tile 2</span>
+        <span class="ds-badge accent">...</span>
+      </div>
+    </div>
+  </div>
+</div>
 
 <h4>TMA vs 传统 LD/ST 路径</h4>
 <div class="table-wrap">
@@ -599,20 +645,21 @@ asm volatile("cp.async.bulk.shared::cluster.global.mbarrier::complete_tx::bytes"
 <p>Hopper (SM 9.0+) 引入了<strong>L2 持久化 (L2 Persistence / Residency Control)</strong> 机制，允许程序员将选定数据<strong>锁定在 L2 中不被替换</strong>。对 LLM 推理是革命性提升。</p>
 
 <h4>机制</h4>
-<div class="arch-diagram"><span class="kw">L2 Residency 分区模型</span>
-<span class="cm">┌─────────────────── L2 Cache ───────────────────┐</span>
-<span class="cm">│                                                  │</span>
-<span class="cm">│  ┌─── Locked Partition (持久化区域) ───┐          │</span>
-<span class="cm">│  │  KV Cache · 模型权重 · 嵌入表       │ ← 不会被换出  │</span>
-<span class="cm">│  │  cudaCpuDeviceSetMemPool / setAttribute      │</span>
-<span class="cm">│  │  通过 setPersistingL2Access 标记              │</span>
-<span class="cm">│  └─────────────────────────────────────┘          │</span>
-<span class="cm">│                                                  │</span>
-<span class="cm">│  ┌─── Evictable Partition (可替换区域) ──┐        │</span>
-<span class="cm">│  │  中间激活 · 临时 tensor · streaming 数据│ ← 正常LRU │</span>
-<span class="cm">│  │  可被替换                                │</span>
-<span class="cm">│  └─────────────────────────────────────┘          │</span>
-<span class="cm">└──────────────────────────────────────────────────┘</span></div>
+<div class="diagram-struct">
+  <div class="ds-outer" style="border-color:var(--accent)">
+    <span class="ds-outer-title">L2 Cache Residency 分区模型</span>
+    <div class="ds-row" style="flex-direction:column">
+      <div class="ds-block ds-block-highlight" style="text-align:center">
+        <span class="ds-block-title" style="color:var(--yellow)">Locked Partition（持久化区域）</span>
+        <span class="ds-block-detail">KV Cache · 模型权重 · 嵌入表<br><code>setPersistingL2Access</code> 标记 · 不会被换出</span>
+      </div>
+      <div class="ds-block" style="text-align:center; background:#f5f7f6">
+        <span class="ds-block-title">Evictable Partition（可替换区域）</span>
+        <span class="ds-block-detail">中间激活 · 临时 tensor · streaming 数据 · 正常 LRU 替换</span>
+      </div>
+    </div>
+  </div>
+</div>
 
 <h4>为什么这对 LLM 推理重要？</h4>
 <p>自回归生成 (auto-regressive decode) 每步须访问<strong>整个 KV Cache</strong>。长上下文下 KV Cache 可达 GB 级：</p>
@@ -650,25 +697,40 @@ myAttentionKernel&lt;&lt;&lt;...&gt;&gt;&gt;(kvCachePtr, ...);
 <h4>GEMM 的 Data Reuse 与缓存层级</h4>
 <div class="gpu-diagram">
   <div class="gpu-diagram-title">GEMM C = A × B 的数据流与缓存</div>
-  <div class="arch-diagram"><span class="kw">GEMM: C[m,n] = Σₖ A[m,k] × B[k,n]</span>
-
-<span class="cm">A (M×K)       每 tile 需加载一次 → 沿 K 维度复用
-B (K×N)       每 tile 需加载一次 → 沿 K 维度复用  
-C (M×N)       累加在寄存器中，最后写回</span>
-
-<span class="kw">缓存协作策略：</span>
-<span class="hl">1. Global → Shared Memory (A tile, B tile)</span>
-<span class="cm">   ← 程序员通过 cp.async / TMA 显式搬运</span>
-
-<span class="hl">2. Shared Memory → Register (fragment)</span>
-<span class="cm">   ← Warp 级协作加载，每个线程持有 tile 的局部片段</span>
-
-<span class="hl">3. Register → MMA 指令 (Tensor Core)</span>
-<span class="cm">   ← 矩阵乘加融合，一次 mma.sync 完成 K=16 的累加</span>
-
-<span class="fn">L1 角色</span>：Shared Memory 的物理载体（部分 L1 SRAM 被划给 Shared）
-<span class="fn">L2 角色</span>：Global → Shared 搬运过程中，A/B tile 首次读取时经过 L2
-           如果同一 tile 被多个 SM 复用 → L2 命中 = 省一次 DRAM 读</div>
+  <div class="diagram-struct">
+    <div class="ds-outer" style="border-color:var(--accent)">
+      <span class="ds-outer-title">GEMM: C = A × B — 缓存协作策略</span>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; padding:8px">
+        <div style="display:flex;align-items:center;color:#8ca0a6;font-size:1em;font-weight:700;margin:0 4px">A(M×K)</div>
+        <div style="display:flex;align-items:center;color:#8ca0a6;font-size:1em;font-weight:700;margin:0 4px">B(K×N)</div>
+        <div style="display:flex;align-items:center;color:var(--accent);font-size:0.9em;margin:0 4px">→ 每 tile 加载一次 · 沿 K 维度复用</div>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:4px; padding:8px">
+        <div class="ds-block ds-block-highlight" style="text-align:center">
+          <span class="ds-block-title">步骤 1：Global → Shared Memory</span>
+          <span class="ds-block-detail">cp.async / TMA 显式搬运 A tile 和 B tile</span>
+        </div>
+        <div style="text-align:center; color:#8ca0a6; font-size:1em">▼</div>
+        <div class="ds-block ds-block-highlight" style="text-align:center">
+          <span class="ds-block-title">步骤 2：Shared Memory → Register</span>
+          <span class="ds-block-detail">Warp 级协作加载 · 每线程持有 tile 局部片段</span>
+        </div>
+        <div style="text-align:center; color:#8ca0a6; font-size:1em">▼</div>
+        <div class="ds-block ds-block-highlight" style="text-align:center">
+          <span class="ds-block-title">步骤 3：Register → MMA (Tensor Core)</span>
+          <span class="ds-block-detail">矩阵乘加融合 · mma.sync 一次完成 K=16 累加</span>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; padding:8px">
+        <div class="ds-block ds-block-func" style="flex:1; text-align:center; font-size:.78em">
+          <strong>L1 角色</strong><br>Shared Memory 的物理载体
+        </div>
+        <div class="ds-block ds-block-func" style="flex:1; text-align:center; font-size:.78em">
+          <strong>L2 角色</strong><br>A/B tile 首次读取经过 L2<br>多 SM 复用 → L2 命中
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <h4>权重驻留 (Weight Stationary) 与 L2 复用</h4>
@@ -809,6 +871,7 @@ void CSWithPrefetch(uint3 tid : SV_DispatchThreadID)
   <li><a href="./index.html">GPU 架构知识地图：从渲染到 AI</a> — 全系列总目录</li>
   <li><a href="./thread-architecture.html">GPU Compute 线程架构手册</a> — SM 调度、Warp、Occupancy 与内存层级</li>
   <li><a href="./shared-memory.html">GPU Shared Memory 详解</a> — Bank 架构、冲突公式、AoS→SoA 与 Padding 优化</li>
+  <li><a href="./gcn-rdna.html">AMD GCN / RDNA 2 架构详解</a> — CU → WGP、Infinity Cache、Wave32、DCC</li>
 </ul>
 </div>
 
@@ -829,7 +892,7 @@ void CSWithPrefetch(uint3 tid : SV_DispatchThreadID)
 </table>
 </div>
 
-<blockquote class="note"><strong>本文档重点关注 NVIDIA GPU（Turing → Blackwell）的缓存架构。</strong>AMD RDNA 系列有类似的 L0/L1/L2/L3 (Infinity Cache) 层次，Intel Xe 有自己的统一缓存设计。核心原理（缓存行大小、合并访问、tile 布局、压缩）在不同厂商间相通，但具体尺寸、延迟和 API 控制接口不同。跨厂商开发时参考对应的性能调优指南。</blockquote>
+<blockquote class="note"><strong>本文档重点关注 NVIDIA GPU（Turing → Blackwell）的缓存架构。</strong>AMD RDNA 系列有类似的 L0/L1/L2/L3 (Infinity Cache) 层次，Intel Xe 有自己的统一缓存设计。核心原理（缓存行大小、合并访问、tile 布局、压缩）在不同厂商间相通，但具体尺寸、延迟和 API 控制接口不同。跨厂商开发时参考对应的性能调优指南。详见 <a href="./gcn-rdna.html">AMD GCN / RDNA 2 架构详解</a>。</blockquote>
 </section>
 
 </main>

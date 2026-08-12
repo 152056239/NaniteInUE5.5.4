@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -72,17 +72,6 @@ blockquote{border-left:3px solid var(--accent);padding:8px 16px;margin:12px 0;ba
 blockquote.warning{border-left-color:var(--red);background:rgba(183,67,61,.03)}
 blockquote.important{border-left-color:var(--purple);background:rgba(113,85,143,.03)}
 blockquote.note{border-left-color:var(--green);background:rgba(71,123,59,.03)}
-
-/* ── Architecture Diagram ── */
-.arch-diagram{
-  background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);
-  padding:20px 28px;margin:14px 0;font-family:'Cascadia Code','Fira Code',monospace;
-  font-size:.82em;line-height:1.9;white-space:pre;overflow-x:auto;color:var(--text);
-}
-.arch-diagram .kw{color:var(--accent)}
-.arch-diagram .cm{color:var(--text-muted)}
-.arch-diagram .hl{color:var(--yellow);font-weight:600}
-.arch-diagram .fn{color:var(--purple)}
 
 /* ── Tables ── */
 .table-wrap{overflow-x:auto;margin:12px 0}
@@ -298,6 +287,7 @@ tr:hover{background:rgba(8,127,123,.04)}
   .warp-bar{width:4px;height:32px}.warp-tidx{width:4px;font-size:5.5px}
 }
 </style>
+<link rel="stylesheet" href="./styles.css">
 </head>
 <body>
 
@@ -522,17 +512,50 @@ SV_GroupIndex              →  gl_LocalInvocationIndex
 <h2>0. 整体总览架构链</h2>
 
 <h3 id="sec0-1">0.1 硬件层级（从上至下）</h3>
-<div class="arch-diagram"><span class="cm">GPU芯片</span>
-├─ <span class="kw">GPC</span> (Graphics Processing Cluster) × N
-│  ├─ <span class="kw">TPC</span> (Texture Processing Cluster) × M
-│  │  └─ <span class="kw">SM</span> (Streaming Multiprocessor) <span class="hl">◄── Turing 的主要并行执行单元</span>
-│  │     ├─ CUDA Core / FP32 计算单元
-│  │     ├─ 寄存器堆 (<span class="fn">64K × 32bit</span> 寄存器池)
-│  │     ├─ L1 Cache / Shared Memory (<span class="fn">96KB</span> 统一片上缓存，可配置分割)
-│  │     └─ <span class="fn">4×</span> Warp 调度器 (选择就绪 Warp 发射指令)
-│  └─ ROP、光栅化硬件
-└─ L2 Cache (全 GPU 全局共享)
-   └─ <span class="hl">VRAM 显存</span> (UAV / SRV / CBV 资源)</div>
+<div class="diagram-struct">
+  <div class="ds-outer" style="border-color:var(--accent)">
+    <span class="ds-outer-title">GPU 芯片硬件层级</span>
+    <div class="ds-row">
+      <div class="ds-block ds-block-accent" style="text-align:center;flex:1">
+        <span class="ds-block-title">GPC (Graphics Processing Cluster) × N</span>
+        <span class="ds-block-detail">GPU 芯片顶层分组 · 包含多个 TPC</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block ds-block-func" style="text-align:center;flex:1">
+        <span class="ds-block-title">TPC (Texture Processing Cluster) × M</span>
+        <span class="ds-block-detail">每组 TPC 包含 1~2 个 SM</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block ds-block-highlight" style="text-align:center;flex:1">
+        <span class="ds-block-title" style="font-size:.85em;color:var(--yellow)">SM (Streaming Multiprocessor) — Turing 的主要并行执行单元</span>
+        <span class="ds-block-detail">
+          • CUDA Core / FP32 计算单元<br>
+          • 寄存器堆 (64K × 32bit 寄存器池)<br>
+          • L1 Cache / Shared Memory (96KB 统一片上缓存，可配置分割)<br>
+          • 4× Warp 调度器 (选择就绪 Warp 发射指令)
+        </span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block" style="text-align:center;flex:1;background:#f5f7f6">
+        <span class="ds-block-title">ROP、光栅化硬件</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block ds-block-accent" style="text-align:center;flex:1">
+        <span class="ds-block-title">L2 Cache（全 GPU 全局共享）</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block ds-block-highlight" style="text-align:center;flex:1">
+        <span class="ds-block-title">VRAM 显存</span>
+        <span class="ds-block-detail">UAV / SRV / CBV 资源</span>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- DIAGRAM 1: GPU-CPU 异构系统架构图 -->
 <div class="gpu-diagram">
@@ -571,15 +594,24 @@ SV_GroupIndex              →  gl_LocalInvocationIndex
 </div>
 
 <h3 id="sec0-2">0.2 两套层级不要混用</h3>
-<div class="arch-diagram"><span class="kw">HLSL 程序语义（决定正确性）</span>
-Dispatch / Grid
-└─ ThreadGroup × N              <span class="cm">← [numthreads()] 定义组大小</span>
-   └─ Thread × M                <span class="cm">← 系统值定义线程坐标</span>
-
-<span class="hl">NVIDIA Turing 执行模型（用于性能分析）</span>
-GPU
-└─ SM
-   └─ Warp × K                  <span class="cm">← 每个 Warp 32 Lane</span></div>
+<div class="diagram-flow">
+  <div class="df-col df-col-right">
+    <span class="df-col-title">HLSL 程序语义（决定正确性）</span>
+    <div style="font-size:.85em;line-height:1.7">
+      <strong>Dispatch / Grid</strong><br>
+      <span style="padding-left:1em">└─ <strong>ThreadGroup</strong> × N &nbsp;← [numthreads()] 定义组大小</span><br>
+      <span style="padding-left:2em">└─ <strong>Thread</strong> × M &nbsp;← 系统值定义线程坐标</span>
+    </div>
+  </div>
+  <div class="df-col df-col-left">
+    <span class="df-col-title">NVIDIA Turing 执行模型（用于性能分析）</span>
+    <div style="font-size:.85em;line-height:1.7">
+      <strong>GPU</strong><br>
+      <span style="padding-left:1em">└─ <strong>SM</strong></span><br>
+      <span style="padding-left:2em">└─ <strong>Warp</strong> × K &nbsp;← 每个 Warp 32 Lane</span>
+    </div>
+  </div>
+</div>
 <p>ThreadGroup 是共享内存和组内同步的程序作用域；Wave/Warp 是硬件协同执行一批 Lane 的作用域。它们有关联，但不是同一概念。</p>
 
 <h3 id="sec0-3">0.3 可以依赖什么</h3>
@@ -672,18 +704,48 @@ GPU
 
 <div class="card">
 <div class="card-title"><span class="badge badge-blue">架构关系图</span></div>
-<div class="arch-diagram"><span class="cm">┌────────────────────────── CPU API ──────────────────────────┐</span>
-│  <span class="kw">Grid</span> = Dispatch(X,Y,Z)            <span class="cm">← ThreadGroup 数量（非线程数！）</span> │
-│  │                                                            │
-<span class="cm">│  └──┬── ThreadGroup</span> [numthreads(128,1,1)]      <span class="cm">← 组内协作单位  │</span>
-<span class="cm">│     ├── ThreadGroup</span> [numthreads(128,1,1)]                   │
-<span class="cm">│     └── ...                                 每个ThreadGroup完整分配到一个SM  │</span>
-<span class="cm">└────────────────────────────────────────────────────────────┘</span>
-<span class="cm">         ▼ 硬件自动切分 ▼</span>
-<span class="cm">┌──────────────────── SM 硬件内部 ────────────────────────────┐</span>
-│  ThreadGroup → <span class="hl">Warp 0</span> (32 Thread) + <span class="hl">Warp 1</span> (32 Thread) + ... │
-│  Warp 调度器向当前可执行的一组 Lane 发射指令（SIMT）             │
-<span class="cm">└────────────────────────────────────────────────────────────┘</span></div>
+<div class="diagram-struct">
+  <div class="ds-outer" style="border-color:var(--accent)">
+    <span class="ds-outer-title">CPU API 层 — Grid = Dispatch(X,Y,Z)</span>
+    <span class="ds-block-detail" style="display:block;text-align:center">Dispatch 参数是 ThreadGroup 数量（非线程数！）</span>
+    <div class="ds-row">
+      <div class="ds-block ds-block-func" style="text-align:center;flex:1">
+        <span class="ds-block-title">ThreadGroup [numthreads(128,1,1)]</span>
+        <span class="ds-block-detail">组内协作单位</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block ds-block-func" style="text-align:center;flex:1">
+        <span class="ds-block-title">ThreadGroup [numthreads(128,1,1)]</span>
+        <span class="ds-block-detail">组内协作单位</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block" style="text-align:center;flex:1;background:#f5f7f6">
+        <span class="ds-block-detail">... 每个 ThreadGroup 完整分配到一个 SM</span>
+      </div>
+    </div>
+  </div>
+  <div style="text-align:center;padding:8px;color:var(--accent);font-weight:700;font-size:.82em">▼ 硬件自动切分 ▼</div>
+  <div class="ds-outer" style="border-color:var(--green)">
+    <span class="ds-outer-title">SM 硬件内部</span>
+    <div class="ds-row">
+      <div class="ds-block ds-block-highlight" style="text-align:center;flex:1">
+        <span class="ds-block-title">ThreadGroup → Warp 0 (32 Thread)</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block ds-block-highlight" style="text-align:center;flex:1">
+        <span class="ds-block-title">+ Warp 1 (32 Thread)</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block" style="text-align:center;flex:1;background:#f5f7f6">
+        <span class="ds-block-detail">Warp 调度器向当前可执行的一组 Lane 发射指令（SIMT）</span>
+      </div>
+    </div>
+  </div>
+</div>
 </div>
 
 <h3 id="sec2-1">2.1 Grid（线程网格）</h3>
@@ -1083,10 +1145,29 @@ Occupancy      = ResidentWarps / 32</code></pre>
 </div>
 
 <h3>4.2 内存访问链路</h3>
-<div class="arch-diagram">HLSL 可见对象
- ├─ <span class="kw">局部值</span>            <span class="cm">← 通常寄存器；编译器也可能重算或 spill</span>
- ├─ <span class="kw">groupshared</span>       <span class="cm">← 组内共享；按数据依赖选择组内 barrier</span>
- └─ <span class="hl">SRV / UAV / CBV</span>   <span class="cm">← 设备资源；L1/L2 是透明硬件实现层</span></div>
+<div class="diagram-struct">
+  <div class="ds-outer" style="border-color:var(--accent)">
+    <span class="ds-outer-title">HLSL 可见对象</span>
+    <div class="ds-row">
+      <div class="ds-block ds-block-func" style="text-align:center;flex:1">
+        <span class="ds-block-title">局部值</span>
+        <span class="ds-block-detail">通常寄存器；编译器也可能重算或 spill</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block ds-block-accent" style="text-align:center;flex:1">
+        <span class="ds-block-title">groupshared</span>
+        <span class="ds-block-detail">组内共享；按数据依赖选择组内 barrier</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block ds-block-highlight" style="text-align:center;flex:1">
+        <span class="ds-block-title">SRV / UAV / CBV</span>
+        <span class="ds-block-detail">设备资源；L1/L2 是透明硬件实现层</span>
+      </div>
+    </div>
+  </div>
+</div>
 
 <h3>4.3 各内存的 D3D12/HLSL 对应</h3>
 <div class="table-wrap">
@@ -1707,13 +1788,35 @@ InterlockedAdd(counter, 1);
 <h2>13. 快速参考卡</h2>
 
 <h3>numthreads 候选（Turing 1D 示例）</h3>
-<div class="arch-diagram"><span class="kw">[numthreads(32,  1, 1)]</span>  → <span class="cm">1 Warp/组</span>
-<span class="kw">[numthreads(64,  1, 1)]</span>  → <span class="cm">2 Warp/组</span>
-<span class="kw">[numthreads(128, 1, 1)]</span> → <span class="cm">4 Warp/组</span>
-<span class="kw">[numthreads(256, 1, 1)]</span> → <span class="cm">8 Warp/组</span>
-
-这些只是测试候选，不是从小到大的性能排名。
-2D 图像算法可测试 [numthreads(8,8,1)]、[numthreads(16,8,1)] 等自然 tile。</div>
+<div class="diagram-struct">
+  <div class="ds-outer" style="border-color:var(--accent)">
+    <span class="ds-outer-title">numthreads 候选（Turing 1D 示例）</span>
+    <div class="ds-row">
+      <div class="ds-block" style="text-align:center;flex:1">
+        <span class="ds-block-title" style="color:var(--accent)">[numthreads(32, 1, 1)]</span>
+        <span class="ds-block-detail">→ 1 Warp/组</span>
+      </div>
+      <div class="ds-block" style="text-align:center;flex:1">
+        <span class="ds-block-title" style="color:var(--accent)">[numthreads(64, 1, 1)]</span>
+        <span class="ds-block-detail">→ 2 Warp/组</span>
+      </div>
+    </div>
+    <div class="ds-row">
+      <div class="ds-block" style="text-align:center;flex:1">
+        <span class="ds-block-title" style="color:var(--accent)">[numthreads(128, 1, 1)]</span>
+        <span class="ds-block-detail">→ 4 Warp/组</span>
+      </div>
+      <div class="ds-block" style="text-align:center;flex:1">
+        <span class="ds-block-title" style="color:var(--accent)">[numthreads(256, 1, 1)]</span>
+        <span class="ds-block-detail">→ 8 Warp/组</span>
+      </div>
+    </div>
+  </div>
+  <div style="padding:10px 16px;font-size:.82em;color:var(--text-muted);line-height:1.6">
+    这些只是测试候选，不是从小到大的性能排名。<br>
+    2D 图像算法可测试 [numthreads(8,8,1)]、[numthreads(16,8,1)] 等自然 tile。
+  </div>
+</div>
 
 <h3>Occupancy 快速诊断</h3>
 <div class="table-wrap">
