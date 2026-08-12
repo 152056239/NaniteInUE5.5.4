@@ -111,7 +111,6 @@ namespace Alice {
         args.push_back(L"/Zpr");
         args.push_back(L"-Qembed_debug");
         args.push_back(L"-O3");
-        args.push_back(L"-WX");
         DxcBuffer sourceBuffer{};
         sourceBuffer.Ptr = sourceBlob->GetBufferPointer();
         sourceBuffer.Size = sourceBlob->GetBufferSize();
@@ -124,16 +123,26 @@ namespace Alice {
             s_includeHandler.Get(),
             IID_PPV_ARGS(&compileResult)
         );
+        if (FAILED(hr)) {
+            throw std::runtime_error("DXC compilation failed with HRESULT: " + std::to_string(hr));
+        }
+        HRESULT compileStatus = S_OK;
+        compileResult->GetStatus(&compileStatus);
         ComPtr<IDxcBlobUtf8> errorBlob;
         ComPtr<IDxcBlobWide> outputBlob;
         compileResult->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(&errorBlob), &outputBlob);
         if (errorBlob && errorBlob->GetStringLength() > 0) {
-            std::string errorMsg = "Shader compilation failed: ";
-            errorMsg += errorBlob->GetStringPointer();
-            throw std::runtime_error(errorMsg);
+            std::string diagnostics = errorBlob->GetStringPointer();
+            OutputDebugStringA(diagnostics.c_str());
+            std::cerr << diagnostics << std::endl;
         }
-        if (FAILED(hr)) {
-            throw std::runtime_error("DXC compilation failed with HRESULT: " + std::to_string(hr));
+        if (FAILED(compileStatus)) {
+            std::string errorMsg = "Shader compilation failed";
+            if (errorBlob && errorBlob->GetStringLength() > 0) {
+                errorMsg += ": ";
+                errorMsg += errorBlob->GetStringPointer();
+            }
+            throw std::runtime_error(errorMsg);
         }
         ComPtr<IDxcBlob> shaderBlob;
         hr = compileResult->GetOutput(DXC_OUT_OBJECT, IID_PPV_ARGS(&shaderBlob), &outputBlob);
@@ -416,3 +425,4 @@ namespace Alice {
         inCommandList->ResourceBarrier(2, barriers);
     }
 }
+

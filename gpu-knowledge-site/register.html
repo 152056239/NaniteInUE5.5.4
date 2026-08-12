@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPU Register 详解 — 硬件规格 · 渲染视角 · AI 训练视角 · 优化实战</title>
+<style>
+:root {
+  --bg: #f7f9f8;
+  --bg-alt: #edf2f2;
+  --bg-card: #ffffff;
+  --border: #d8e0e3;
+  --text: #17242b;
+  --text-muted: #5c6b73;
+  --accent: #087f7b;
+  --accent2: #b96f00;
+  --green: #477b3b;
+  --red: #b7433d;
+  --yellow: #b96f00;
+  --purple: #71558f;
+  --code-bg: #f0f4f4;
+  --sidebar-w: 280px;
+  --header-h: 56px;
+  --radius: 6px;
+  font-size: 15px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans SC',sans-serif;background:var(--bg);color:var(--text);line-height:1.75;display:flex;min-height:100vh}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* ── Sidebar ── */
+.sidebar{
+  position:fixed;top:0;left:0;bottom:0;width:var(--sidebar-w);
+  background:var(--bg-alt);border-right:1px solid var(--border);
+  overflow-y:auto;z-index:100;padding:16px 0;
+}
+.sidebar-header{
+  padding:8px 20px 16px;border-bottom:1px solid var(--border);margin-bottom:8px;
+}
+.sidebar-header .title{font-size:14px;font-weight:700;color:var(--text);line-height:1.4}
+.sidebar-header .subtitle{font-size:11px;color:var(--text-muted);margin-top:2px}
+.sidebar nav{display:flex;flex-direction:column}
+.sidebar nav a{
+  display:block;padding:5px 20px;font-size:13px;color:var(--text-muted);
+  border-left:2px solid transparent;transition:all .15s;
+}
+.sidebar nav a:hover{color:var(--text);background:rgba(0,0,0,.03);text-decoration:none}
+.sidebar nav a.active{color:var(--accent);border-left-color:var(--accent);background:rgba(8,127,123,.06)}
+.sidebar nav a.l2{padding-left:34px;font-size:12px}
+.sidebar nav a.l3{padding-left:48px;font-size:12px}
+.sidebar nav .divider{height:1px;background:var(--border);margin:8px 16px}
+
+/* ── Main ── */
+.main{margin-left:var(--sidebar-w);flex:1;max-width:960px;min-width:0;padding:40px 48px 80px}
+
+/* ── Typography ── */
+h1{font-size:1.8em;font-weight:800;margin:0 0 8px;color:#17242b;border-bottom:2px solid var(--border);padding-bottom:12px}
+h2{font-size:1.35em;font-weight:700;margin:40px 0 12px;color:#1a2c35;border-bottom:1px solid var(--border);padding-bottom:8px}
+h3{font-size:1.1em;font-weight:600;margin:28px 0 8px;color:#1a2c35}
+h4{font-size:1em;font-weight:600;margin:20px 0 6px;color:var(--text)}
+
+p{margin:8px 0}
+ul,ol{padding-left:22px;margin:6px 0}
+li{margin:3px 0}
+strong{color:#17242b}
+code{font-family:'Cascadia Code','Fira Code','JetBrains Mono','Consolas',monospace;font-size:.88em;background:var(--code-bg);border:1px solid var(--border);color:var(--accent2);border-radius:4px;padding:2px 6px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:16px 20px;overflow-x:auto;margin:12px 0;line-height:1.55}
+pre code{background:none;border:none;padding:0;color:var(--text);font-size:.85em}
+blockquote{border-left:3px solid var(--accent);padding:8px 16px;margin:12px 0;background:rgba(8,127,123,.03);border-radius:0 var(--radius) var(--radius) 0;color:var(--text-muted)}
+blockquote.warning{border-left-color:var(--red);background:rgba(183,67,61,.03)}
+blockquote.important{border-left-color:var(--purple);background:rgba(113,85,143,.03)}
+blockquote.note{border-left-color:var(--green);background:rgba(71,123,59,.03)}
+
+/* ── Architecture Diagram ── */
+.arch-diagram{
+  background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);
+  padding:20px 28px;margin:14px 0;font-family:'Cascadia Code','Fira Code',monospace;
+  font-size:.82em;line-height:1.9;white-space:pre;overflow-x:auto;color:var(--text);
+}
+.arch-diagram .kw{color:var(--accent)}
+.arch-diagram .cm{color:var(--text-muted)}
+.arch-diagram .hl{color:var(--yellow);font-weight:600}
+.arch-diagram .fn{color:var(--purple)}
+
+/* ── Tables ── */
+.table-wrap{overflow-x:auto;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:.92em}
+thead{background:var(--bg-alt)}
+th{text-align:left;padding:10px 14px;border:1px solid var(--border);font-weight:600;color:#3b4c54;white-space:nowrap}
+td{padding:8px 14px;border:1px solid var(--border)}
+tr:nth-child(even){background:rgba(0,0,0,0)}
+tr:hover{background:rgba(8,127,123,.04)}
+
+/* ── Badges ── */
+.badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:.78em;font-weight:600}
+.badge-green{background:rgba(71,123,59,.1);color:var(--green)}
+.badge-red{background:rgba(183,67,61,.1);color:var(--red)}
+.badge-yellow{background:rgba(185,111,0,.1);color:var(--yellow)}
+.badge-blue{background:rgba(49,95,168,.1);color:var(--accent)}
+.badge-purple{background:rgba(113,85,143,.1);color:var(--purple)}
+
+/* ── Hero ── */
+.hero{padding:16px 0 8px}
+.hero .meta{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
+
+/* ── Card ── */
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:18px 22px;margin:14px 0}
+.card-title{font-weight:700;color:#17242b;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+
+/* ── Step Flow ── */
+.step-flow{padding-left:0;list-style:none}
+.step-flow li{display:flex;align-items:flex-start;gap:12px;padding:6px 0}
+.step-flow .step-num{background:var(--accent);color:#fff;width:24px;height:24px;border-radius:50%;text-align:center;line-height:24px;font-size:.78em;font-weight:700;flex-shrink:0}
+.step-flow .step-num.sm{background:var(--purple);font-size:.7em}
+
+/* ── GPU Diagrams ── */
+.gpu-diagram{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:28px 24px 24px;margin-bottom:28px;overflow-x:auto;font-size:13px;line-height:1.5;color:var(--text)}
+.gpu-diagram-title{text-align:center;color:var(--text);font-size:15px;font-weight:700;margin:0 0 18px;letter-spacing:.4px}
+.gpu-diagram-note{text-align:center;color:var(--text-muted);font-size:13px;margin-top:14px;padding:9px 14px;background:rgba(8,127,123,.04);border-radius:var(--radius);border:1px dashed var(--border)}
+.gpu-diagram-note-accent{border-color:rgba(8,127,123,.25);background:rgba(8,127,123,.06);color:var(--accent)}
+
+/* ── Memory Pyramid ── */
+.mempyr-container{display:flex;flex-direction:column;align-items:center;gap:0;padding:10px 0}
+.mempyr-layer{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border:1px solid;margin-bottom:-1px;position:relative;z-index:1;transition:filter .15s}
+.mempyr-layer:hover{filter:brightness(1.2);z-index:10}
+.mempyr-l5{width:100%;border-radius:var(--radius)}.mempyr-l4{width:88%;border-radius:var(--radius) var(--radius) 0 0}
+.mempyr-l3{width:72%;border-radius:var(--radius) var(--radius) 0 0}.mempyr-l2{width:56%;border-radius:var(--radius) var(--radius) 0 0}
+.mempyr-l1{width:40%;border-radius:var(--radius) var(--radius) 0 0}
+.mempyr-vram{background:rgba(183,67,61,.08);border-color:rgba(183,67,61,.35)}
+.mempyr-l2cache{background:rgba(185,111,0,.08);border-color:rgba(185,111,0,.35)}
+.mempyr-l1cache{background:rgba(185,111,0,.08);border-color:rgba(185,111,0,.35)}
+.mempyr-shared{background:rgba(8,127,123,.08);border-color:rgba(8,127,123,.35)}
+.mempyr-reg{background:rgba(71,123,59,.1);border-color:rgba(71,123,59,.4)}
+.mempyr-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mempyr-name{font-size:13px;font-weight:700}
+.mempyr-desc{font-size:10.5px;color:var(--text-muted);line-height:1.4}
+.mempyr-size{font-size:12px;font-weight:700;text-align:right;white-space:nowrap;flex-shrink:0;margin-left:12px;opacity:.85}
+.mempyr-vram .mempyr-name,.mempyr-vram .mempyr-size{color:var(--red)}
+.mempyr-l2cache .mempyr-name,.mempyr-l2cache .mempyr-size{color:var(--accent2)}
+.mempyr-l1cache .mempyr-name,.mempyr-l1cache .mempyr-size{color:var(--yellow)}
+.mempyr-shared .mempyr-name,.mempyr-shared .mempyr-size{color:var(--accent)}
+.mempyr-reg .mempyr-name,.mempyr-reg .mempyr-size{color:var(--green)}
+.mempyr-latency{font-size:10px;font-weight:600;padding:2px 6px;border-radius:3px;display:inline-block;margin-top:2px;align-self:flex-start}
+.mempyr-reg .mempyr-latency{background:rgba(71,123,59,.15);color:var(--green)}
+.mempyr-shared .mempyr-latency{background:rgba(8,127,123,.12);color:var(--accent)}
+.mempyr-l1cache .mempyr-latency{background:rgba(185,111,0,.12);color:var(--yellow)}
+.mempyr-l2cache .mempyr-latency{background:rgba(185,111,0,.12);color:var(--accent2)}
+.mempyr-vram .mempyr-latency{background:rgba(183,67,61,.12);color:var(--red)}
+
+/* ── Two Column ── */
+.two-col-demo{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+.two-col-demo .col{display:flex;flex-direction:column;gap:8px}
+
+/* ── Occupancy Bar ── */
+.occ-bar-wrap{display:flex;align-items:center;gap:10px;margin:6px 0}
+.occ-bar-outer{flex:1;height:18px;background:rgba(0,0,0,.06);border-radius:9px;overflow:hidden;border:1px solid var(--border)}
+.occ-bar-inner{height:100%;border-radius:9px;transition:width .3s}
+.occ-bar-label{font-size:12px;font-weight:700;white-space:nowrap;min-width:60px;text-align:right}
+
+/* ── GEMM Tile Visual ── */
+.gemm-grid{display:flex;flex-direction:column;align-items:center;gap:8px}
+.gemm-row{display:flex;gap:2px}
+.gemm-cell{width:28px;height:22px;display:flex;align-items:center;justify-content:center;font-size:8px;border:1px solid rgba(0,0,0,.06);border-radius:2px;font-family:"SF Mono","Cascadia Code","Consolas",monospace}
+.gemm-cell.A{background:rgba(8,127,123,.1);border-color:rgba(8,127,123,.3);color:var(--accent)}
+.gemm-cell.B{background:rgba(113,85,143,.1);border-color:rgba(113,85,143,.3);color:var(--purple)}
+.gemm-cell.C{background:rgba(183,67,61,.1);border-color:rgba(183,67,61,.3);color:var(--red)}
+.gemm-cell.dim{background:rgba(0,0,0,.02);color:rgba(92,107,115,.2)}
+.gemm-legend{display:flex;gap:20px;justify-content:center;flex-wrap:wrap;font-size:12px;margin-top:6px}
+.gemm-legend-item{display:flex;align-items:center;gap:6px}
+.gemm-legend-swatch{width:14px;height:14px;border-radius:3px;border:1px solid}
+
+/* ── Responsive ── */
+@media(max-width:900px){
+  .sidebar{display:none}
+  .main{margin-left:0;width:100%;max-width:100%;min-width:0;padding:24px 20px 60px}
+  .two-col-demo{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════ SIDEBAR ═══════════ -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <div class="title">GPU Register<br>寄存器详解</div>
+    <div class="subtitle">硬件基础 · 渲染视角 · AI视角 · 优化实战</div>
+  </div>
+  <nav>
+    <a href="#s1" class="l1">1. 硬件基础</a>
+    <a href="#s1-1" class="l2">1.1 物理规格</a>
+    <a href="#s1-2" class="l2">1.2 跨代架构寄存器表</a>
+    <a href="#s1-3" class="l2">1.3 数据类型映射</a>
+    <div class="divider"></div>
+    <a href="#s2" class="l1">2. 分配与生命周期</a>
+    <a href="#s2-1" class="l2">2.1 编译期定用量</a>
+    <a href="#s2-2" class="l2">2.2 5阶段生命周期</a>
+    <a href="#s2-3" class="l2">2.3 寄存器对Occupancy的影响</a>
+    <div class="divider"></div>
+    <a href="#s3" class="l1">3. 渲染视角</a>
+    <a href="#s3-1" class="l2">3.1 Pixel Shader寄存器压力</a>
+    <a href="#s3-2" class="l2">3.2 Compute Shader寄存器优化</a>
+    <a href="#s3-3" class="l2">3.3 Spill对帧率的影响</a>
+    <div class="divider"></div>
+    <a href="#s4" class="l1">4. AI视角</a>
+    <a href="#s4-1" class="l2">4.1 GEMM Tile寄存器复用</a>
+    <a href="#s4-2" class="l2">4.2 训练中的寄存器分配</a>
+    <a href="#s4-3" class="l2">4.3 Spill对训练吞吐的影响</a>
+    <div class="divider"></div>
+    <a href="#s5" class="l1">5. 优化与调试</a>
+    <div class="divider"></div>
+    <a href="#s6" class="l1">6. 延伸阅读</a>
+  </nav>
+</aside>
+
+<!-- ═══════════ MAIN CONTENT ═══════════ -->
+<main class="main">
+
+<!-- HERO -->
+<section class="hero" id="top">
+  <h1>GPU Register 寄存器详解</h1>
+  <div class="meta">
+    <span class="badge badge-blue">HLSL/CUDA</span>
+    <span class="badge badge-green">NVIDIA 全代</span>
+    <span class="badge badge-purple">渲染 + AI</span>
+    <span class="badge badge-yellow">Kepler→Blackwell</span>
+  </div>
+  <blockquote class="note">
+    <strong>定位：</strong>从硬件寄存器单元的物理本质出发，串联编译器分配规则、渲染管线压力分析与 AI 训练优化两条实战路线。寄存器是 GPU 最稀缺的资源——理解它，才能真正理解 Occupancy 和 Spill。<br>
+    <strong>核订范围：</strong>SASS 编码硬上限 255 regs/thread 依据 NVIDIA PTX ISA 手册；寄存器池 64K/SM 依据 Kepler 以来全部白皮书；编译行为基于 DXC / NVCC 实测行为。
+  </blockquote>
+</section>
+
+<!-- ═══════════ SECTION 1: 硬件基础 ═══════════ -->
+<section id="s1">
+<h2>1. 硬件基础</h2>
+
+<h3 id="s1-1">1.1 物理规格 — 寄存器到底是什么</h3>
+
+<blockquote class="important">
+<strong>核心定义：</strong>寄存器（GPR）是 SM 片上距离 ALU 最近的存储单元——<strong>Thread 私有、1 cycle 延迟、编译期静态分配、运行期独占不变</strong>。它不是缓存，不参与竞争；它是最快的，也是最贵的。
+</blockquote>
+
+<div class="gpu-diagram">
+  <div class="gpu-diagram-title">寄存器在 SM 微架构中的位置</div>
+  <div class="arch-diagram"><span class="cm">SM (Streaming Multiprocessor)</span>
+├─ <span class="kw">Warp 调度器 × 4</span> — 每周期选择就绪 Warp 发射指令
+├─ <span class="fn">CUDA Core / FP32 Core / INT32 Core / Special Function Unit</span>
+│  <span class="cm">└─ 所有 ALU 的操作数直接来自寄存器，结果直接写回寄存器</span>
+├─ <span class="hl">寄存器堆 (Register File) — 65536 × 32-bit = 256 KB</span>
+│  <span class="cm">├─ 每线程私有: 编译器确定 N 个 32-bit GPR</span>
+│  <span class="cm">├─ 访问延迟: ~1 cycle（片上 SRAM，与 ALU 直连）</span>
+│  <span class="cm">├─ 端口: 多 bank 结构，支持单周期多操作数读取</span>
+│  <span class="cm">└─ 切换: Warp 间切换零周期（寄存器上下文常驻，仅改指针）</span>
+├─ <span class="kw">L1 Cache / Shared Memory 统一池 (96 KB)</span>
+└─ <span class="cm">...</span></div>
+  <div class="gpu-diagram-note gpu-diagram-note-accent">寄存器是唯一能以 ALU 全速吞吐的存储层级——这就是为什么寄存器压力直接决定 GPU 计算效率</div>
+</div>
+
+<h4>寄存器的三大物理特性</h4>
+<div class="table-wrap"><table>
+<thead><tr><th>特性</th><th>值</th><th>工程含义</th></tr></thead>
+<tbody>
+<tr><td><strong>线程私密性</strong></td><td>每条 Thread 独享自己的寄存器集</td><td>不同线程的寄存器完全隔离，无法互相窥探。线程间通信必须经由 groupshared 或全局内存。</td></tr>
+<tr><td><strong>1 cycle 延迟</strong></td><td>约 1~2 个 kernel cycle（非显存时钟）</td><td>比 groupshared (~20-30 cycle) 快一个数量级，比 L2 (~100+ cycle) 快两个数量级。任何 spill 到显存的代价都是灾难性的。</td></tr>
+<tr><td><strong>SM 片上存储</strong></td><td>每个 SM 独立拥有 65536 个 32-bit 寄存器</td><td>与 SM 一一绑定，不同 SM 之间不能共享寄存器。寄存器池大小是 Warp 级别并行度的硬件天花板。</td></tr>
+</tbody></table></div>
+
+<h3 id="s1-2">1.2 跨代架构寄存器表 — Kepler 到 Blackwell</h3>
+
+<blockquote class="note">从 Kepler（2012）到 Blackwell（2024），所有架构统一维持 <strong>65536 个 32 位寄存器 / 256 KB / SM</strong>。这不是巧合——SASS 指令编码中寄存器地址字段的位宽决定了一个 SM 内最多寻址 64K 个寄存器，而单线程寻址上限是 255（8 bit 编码）。</blockquote>
+
+<div class="table-wrap"><table>
+<thead><tr><th>架构</th><th>CC</th><th>32-bit 寄存器数 / SM</th><th>总容量</th><th>SM 最大 Warp</th><th>最大寄存器 / 线程</th><th>年份</th></tr></thead>
+<tbody>
+<tr><td>Tesla G80</td><td>1.0</td><td>8,192</td><td>32 KB</td><td>—</td><td>—</td><td>2006</td></tr>
+<tr><td>Tesla GT200</td><td>1.3</td><td>16,384</td><td>64 KB</td><td>—</td><td>—</td><td>2008</td></tr>
+<tr><td>Fermi GF100</td><td>2.0</td><td>32,768</td><td>128 KB</td><td>48</td><td>63</td><td>2010</td></tr>
+<tr><td>Kepler GK110</td><td>3.5</td><td>65,536</td><td>256 KB</td><td>64</td><td>255</td><td>2012</td></tr>
+<tr><td>Maxwell GM204</td><td>5.2</td><td>65,536</td><td>256 KB</td><td>64</td><td>255</td><td>2014</td></tr>
+<tr><td>Pascal GP102</td><td>6.1</td><td>65,536</td><td>256 KB</td><td>64</td><td>255</td><td>2016</td></tr>
+<tr><td>Volta GV100</td><td>7.0</td><td>65,536</td><td>256 KB</td><td>64</td><td>255</td><td>2017</td></tr>
+<tr><td>Turing TU102</td><td>7.5</td><td>65,536</td><td>256 KB</td><td><strong>32</strong></td><td>255</td><td>2018</td></tr>
+<tr><td>Ampere A100</td><td>8.0</td><td>65,536</td><td>256 KB</td><td>64</td><td>255</td><td>2020</td></tr>
+<tr><td>Ampere GA102</td><td>8.6</td><td>65,536</td><td>256 KB</td><td>48</td><td>255</td><td>2020</td></tr>
+<tr><td>Hopper H100</td><td>9.0</td><td>65,536</td><td>256 KB</td><td>64</td><td>255</td><td>2022</td></tr>
+<tr><td>Blackwell B200</td><td>10.0</td><td>65,536</td><td>256 KB</td><td>64</td><td>255</td><td>2024</td></tr>
+</tbody></table></div>
+
+<blockquote class="warning">
+<strong>三个"不变"贯穿 12 年：</strong><br>
+&bull; <strong>64K 寄存器池 / SM</strong> — Kepler 到 Blackwell，寄存器总量从未增加。<br>
+&bull; <strong>255 寄存器 / 线程硬上限</strong> — SASS 的寄存器操作数字段仅 8 bit，超过直接编译报错，不存在"自动降级"。<br>
+&bull; <strong>寄存器结构</strong> — 始终是 32-bit × N 的设计模式，64-bit double 需占用相邻两个寄存器。
+</blockquote>
+
+<h3 id="s1-3">1.3 数据类型 → 寄存器占用映射</h3>
+
+<p>NVIDIA GPR 是 <strong>32 位宽</strong>的。每个寄存器独立为一个 32-bit 单元，不同数据类型占用不同数量的寄存器：</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>HLSL / GLSL 类型</th><th>CUDA 类型</th><th>位宽</th><th>占用 GPR 数</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td><code>float</code></td><td><code>float</code></td><td>32-bit</td><td><strong>1</strong></td><td>基础标量，一对一映射</td></tr>
+<tr><td><code>int / uint</code></td><td><code>int / unsigned int</code></td><td>32-bit</td><td><strong>1</strong></td><td>与 float 相同，ALU 统一处理</td></tr>
+<tr><td><code>half / min16float</code></td><td><code>__half</code></td><td>16-bit</td><td><strong>0.5</strong></td><td>两个 FP16 值打包进同一 32-bit 寄存器</td></tr>
+<tr><td><code>double</code></td><td><code>double</code></td><td>64-bit</td><td><strong>2</strong></td><td>连续两个寄存器拼接，地址必须偶数对齐</td></tr>
+<tr><td><code>int64_t</code></td><td><code>long long</code></td><td>64-bit</td><td><strong>2</strong></td><td>同上</td></tr>
+<tr><td><code>float2 / int2</code></td><td><code>float2 / int2</code></td><td>64-bit</td><td><strong>2</strong></td><td>两个独立标量分量各占一个寄存器</td></tr>
+<tr><td><code>float3 / int3</code></td><td><code>float3 / int3</code></td><td>96-bit</td><td><strong>3</strong></td><td>注意：float3 常因对齐被编译器扩展为 float4</td></tr>
+<tr><td><code>float4 / int4</code></td><td><code>float4 / int4</code></td><td>128-bit</td><td><strong>4</strong></td><td>四个分量拆到四个独立寄存器</td></tr>
+<tr><td><code>float4x4</code> (矩阵)</td><td><code>float[16]</code></td><td>512-bit</td><td><strong>16</strong></td><td>一个 4×4 矩阵直接吃掉 16 个 GPR</td></tr>
+<tr><td><code>bool</code></td><td><code>bool</code></td><td>32-bit</td><td><strong>1</strong></td><td>布尔值仍然占完整寄存器（编译器不折叠）</td></tr>
+</tbody></table></div>
+
+<blockquote class="important">
+<strong>谓词寄存器（Predicate Register）——独立硬件，不占 GPR：</strong>用于存储分支掩码、条件执行标记和 Warp 发散屏蔽信 息的谓词寄存器有<strong>独立的硬件存储空间</strong>，完全不计入 GPR 配额。if/else 分支的 active mask、WaveGetLaneCount 后的条件判定，都走谓词寄存器，不推高寄存器压力。
+</blockquote>
+
+<h4>FP16 打包的工程意义</h4>
+<div class="card">
+<div class="card-title"><span class="badge badge-green">FP16 优势</span> 两个 half 值装入同一个 32-bit 寄存器</div>
+<pre><code>// FP32 版本 — 8 个寄存器
+float  r0 = a0 * b0 + c0;  // 占用 3 个 GPR (a0,b0,c0) + 临时值
+float  r1 = a1 * b1 + c1;  // 再加 3 个，复用已有...
+
+// FP16 版本 — 同样计算，寄存器减半
+half   r0 = a0 * b0 + c0;  // 每个 half 仅占 0.5 GPR
+half   r1 = a1 * b1 + c1;  // 寄存器压力约 FP32 的一半</code></pre>
+</div>
+
+<div class="table-wrap"><table>
+<thead><tr><th>精度策略</th><th>寄存器节省</th><th>适合场景</th><th>注意</th></tr></thead>
+<tbody>
+<tr><td>FP32 → FP16</td><td>~50%</td><td>深度推理、通用矩阵乘、后处理</td><td>范围小（±65504），大数值/梯度累积仍需 FP32</td></tr>
+<tr><td>FP32 → INT8</td><td>~75%</td><td>量化推理 (TensorRT)</td><td>需额外 scale/zero-point 寄存器</td></tr>
+<tr><td>float4 → 标量化</td><td>0~25%</td><td>分量独立运算时拆开</td><td>编译器可能自动拆分；手动拆分收益有限</td></tr>
+</tbody></table></div>
+
+</section>
+
+<!-- ═══════════ SECTION 2: 分配与生命周期 ═══════════ -->
+<section id="s2">
+<h2>2. 分配与生命周期</h2>
+
+<h3 id="s2-1">2.1 编译期定用量 — 寄存器从哪来、怎么定</h3>
+
+<blockquote class="important">
+<strong>核心原则：</strong>每个线程需要多少个寄存器，完全由<strong>编译器在编译期确定</strong>。运行时没有动态分配、没有弹性扩展、没有 GC 回收。Shader / Kernel 一旦编译完成，寄存器用量就是一个<strong>固定常数</strong>，写在编译产物的元数据里。
+</blockquote>
+
+<h4>HLSL (DXC) 编译中的寄存器分配流程</h4>
+<div class="flow-explain" style="display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:16px 20px;border:1px solid var(--border);border-radius:var(--radius);background:rgba(8,127,123,.03);margin:16px 0;font-size:13px">
+  <div class="step" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg-card)">
+    <span class="num" style="font-size:12px;font-weight:700;color:var(--accent)">1</span>
+    <span class="desc" style="font-size:10px;color:var(--text-muted)">前端: HLSL → DXIL<br>变量声明、类型推导</span>
+  </div>
+  <span class="arrow" style="color:var(--accent);font-size:20px;font-weight:900">→</span>
+  <div class="step" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg-card)">
+    <span class="num" style="font-size:12px;font-weight:700;color:var(--accent)">2</span>
+    <span class="desc" style="font-size:10px;color:var(--text-muted)">中间: 活性分析<br>计算每个变量的 live range</span>
+  </div>
+  <span class="arrow" style="color:var(--accent);font-size:20px;font-weight:900">→</span>
+  <div class="step" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg-card)">
+    <span class="num" style="font-size:12px;font-weight:700;color:var(--accent)">3</span>
+    <span class="desc" style="font-size:10px;color:var(--text-muted)">后端: 寄存器分配<br>图着色 / 线性扫描</span>
+  </div>
+  <span class="arrow" style="color:var(--accent);font-size:20px;font-weight:900">→</span>
+  <div class="step" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg-card)">
+    <span class="num" style="font-size:12px;font-weight:700;color:var(--accent)">4</span>
+    <span class="desc" style="font-size:10px;color:var(--text-muted)">输出: 每线程 N 个 GPR<br>值写入 Shader 元数据</span>
+  </div>
+</div>
+
+<p><strong>决定寄存器用量的关键因素：</strong></p>
+<div class="table-wrap"><table>
+<thead><tr><th>因素</th><th>对寄存器数的影响</th><th>示例</th></tr></thead>
+<tbody>
+<tr><td><strong>同时活跃的局部变量数</strong></td><td>线性正比——每个 32-bit 变量 1 个 GPR</td><td>同时持有 40 个 float → 至少 40 GPR</td></tr>
+<tr><td><strong>变量生命周期（Live Range）</strong></td><td>短生命周期变量可复用同一寄存器</td><td>loop 内的临时变量出循环即释放</td></tr>
+<tr><td><strong>函数调用深度</strong></td><td>调用者与被调用者的活跃变量叠加</td><td>内联可消除调用开销，但可能增加总寄存器数</td></tr>
+<tr><td><strong>编译器优化等级</strong></td><td>-O3 更激进复用但可能增加压力</td><td>过度内联或展开反而推高寄存器数</td></tr>
+<tr><td><strong>数组 / 结构体</strong></td><td>整个数组视为同时活跃</td><td><code>float arr[64]</code> → 直接 64 GPR</td></tr>
+<tr><td><strong>循环展开 (Unroll)</strong></td><td>展开后每次迭代变量独立→寄存器爆炸</td><td>8 次循环展开 = 临时变量 × 8</td></tr>
+</tbody></table></div>
+
+<h4>CUDA 中通过 __launch_bounds__ 引导编译器</h4>
+<pre><code>// 告诉编译器：期望每个 SM 至少放 8 个 Block
+// 编译器会据此约束寄存器分配策略
+__global__ void __launch_bounds__(256, 8)
+MyKernel(float* data, int N)
+{
+    // 编译器会在寄存器数超标时主动 spill
+    // 以换取更高的常驻 Block 数
+}</code></pre>
+
+<h3 id="s2-2">2.2 5 阶段完整生命周期</h3>
+
+<blockquote class="note">寄存器从"编译器决定"到"硬件释放"的全链路——理解这五个阶段，才知道什么时候该操心寄存器压力、什么时候该看 Occupancy。</blockquote>
+
+<ol class="step-flow">
+<li>
+  <span class="step-num">1</span>
+  <div>
+    <strong>编译期 — 编译器确定每线程寄存器数</strong>
+    <p style="margin:2px 0;font-size:.92em;color:var(--text-muted)">编译器分析变量 live range，做图着色分配。输出：单线程需要 N 个 GPR。超过 255 → 编译直接报错。<br>
+    <strong>DXC:</strong> 在编译输出中显示 <code>UsedRegisters: &lt;N&gt;</code>。<br>
+    <strong>NVCC:</strong> 用 <code>--ptxas-options=-v</code> 查看。</p>
+  </div>
+</li>
+<li>
+  <span class="step-num">2</span>
+  <div>
+    <strong>启动期 — 驱动核算 Warp/Block 级寄存器需求</strong>
+    <p style="margin:2px 0;font-size:.92em;color:var(--text-muted)">驱动/运行时计算：
+    <code>单 Warp 寄存器 = N × 32</code>；
+    <code>单 Block 寄存器 = ceil(ThreadsPerBlock / 32) × N × 32</code>（有硬件分配粒度，手算为近似值）。</p>
+  </div>
+</li>
+<li>
+  <span class="step-num">3</span>
+  <div>
+    <strong>调度期 — Work Distributor 分配 Block 到 SM</strong>
+    <p style="margin:2px 0;font-size:.92em;color:var(--text-muted)">GPU 全局调度器检查目标 SM 的寄存器池是否足够容纳新 Block。不够 → 等待，或分配到其他 SM。SM 的寄存器 + Shared Memory + Warp 槽 + Block 槽都在此阶段校验。</p>
+  </div>
+</li>
+<li>
+  <span class="step-num">4</span>
+  <div>
+    <strong>运行期 — 寄存器独占不变，Warp 间零周期切换</strong>
+    <p style="margin:2px 0;font-size:.92em;color:var(--text-muted)">Block 驻留 SM 期间，各 Warp 的寄存器集完全独立、不增不减。Warp 调度器轮转时：
+    当前 Warp stall（等待内存）→ 硬件<strong>直接切换寄存器指针</strong>到下一个就绪 Warp → 零开销。
+    这是 GPU 隐藏延迟的核心机制——寄存器越多，能驻留的 Warp 越多，stall 时的备选越多。</p>
+  </div>
+</li>
+<li>
+  <span class="step-num">5</span>
+  <div>
+    <strong>退役期 — Block 完成，一次性释放所有寄存器</strong>
+    <p style="margin:2px 0;font-size:.92em;color:var(--text-muted)">Block 内所有线程执行完毕 → SM 释放该 Block 的全部寄存器（N × ThreadsPerBlock）和 Shared Memory。释放后的寄存器资源可供新 Block 使用。</p>
+  </div>
+</li>
+</ol>
+
+<h3 id="s2-3">2.3 寄存器对 Occupancy 的影响 — 核心公式与对照表</h3>
+
+<h4>公式链</h4>
+<div class="card">
+<div class="card-title"><span class="badge badge-green">核心公式</span> 手算 Occupancy 的寄存器约束</div>
+<pre><code>SingleWarpRegisters = RegsPerThread × 32
+
+MaxWarpsByRegisters  = floor( 65536 / SingleWarpRegisters )
+
+Occupancy (寄存器约束) = MaxWarpsByRegisters / MaxWarpsPerSM
+
+// 实际 Occupancy 取以下约束的最小值:
+//   Block 槽 (16) · Thread 槽 (1024) · Warp 槽 (32)
+//   · 寄存器 (65536) · Shared Memory (65536 Bytes)</code></pre>
+</div>
+
+<blockquote class="important">
+<strong>255 寄存器/线程 ≠ Spill：</strong>单线程用到 255 个寄存器 → <strong>编译器直接报错、拒绝编译</strong>，不存在"自动把多余变量放到显存"的行为。255 是 SASS 指令编码的硬上限（8 bit 寄存器地址字段），不是性能建议。触发 Spill 的是：单线程 ≤ 255，但 SM 寄存器池装不下计划驻留的所有 Warp → 编译器主动将部分变量降级到 Local Memory（显存）。
+</blockquote>
+
+<h4>寄存器用量 vs Occupancy 全表</h4>
+<div class="table-wrap"><table>
+<thead><tr><th>Regs/Thread</th><th>1 Warp (×32)</th><th>寄存器约束 Warp 数</th><th>Occupancy (Turing)</th><th>性能等级</th></tr></thead>
+<tbody>
+<tr><td>4</td><td>128</td><td>512 → 截断为 32</td><td><span class="badge badge-green">100%</span></td><td>无瓶颈</td></tr>
+<tr><td>8</td><td>256</td><td>256 → 截断为 32</td><td><span class="badge badge-green">100%</span></td><td>无瓶颈</td></tr>
+<tr><td>16</td><td>512</td><td>128 → 截断为 32</td><td><span class="badge badge-green">100%</span></td><td>无瓶颈</td></tr>
+<tr><td>24</td><td>768</td><td>85 → 截断为 32</td><td><span class="badge badge-green">100%</span></td><td>无瓶颈</td></tr>
+<tr><td>32</td><td>1,024</td><td>64 → 截断为 32</td><td><span class="badge badge-green">100%</span></td><td>安全上限</td></tr>
+<tr><td>40</td><td>1,280</td><td>51 → 截断为 32</td><td><span class="badge badge-green">100%</span> (Ampere+)</td><td>轻压</td></tr>
+<tr><td>48</td><td>1,536</td><td>42 → 截断为 32</td><td><span class="badge badge-green">100%</span> (Ampere+)</td><td>轻压</td></tr>
+<tr><td>64</td><td>2,048</td><td>32</td><td><span class="badge badge-yellow">50%</span></td><td>中度瓶颈</td></tr>
+<tr><td>80</td><td>2,560</td><td>25</td><td><span class="badge badge-yellow">~39%</span></td><td>显著瓶颈</td></tr>
+<tr><td>96</td><td>3,072</td><td>21</td><td><span class="badge badge-red">~33%</span></td><td>严重瓶颈</td></tr>
+<tr><td>128</td><td>4,096</td><td>16</td><td><span class="badge badge-red">25%</span></td><td>致命 — 必须优化</td></tr>
+<tr><td>160</td><td>5,120</td><td>12</td><td><span class="badge badge-red">~19%</span></td><td>致命 — 必须优化</td></tr>
+<tr><td>200</td><td>6,400</td><td>10</td><td><span class="badge badge-red">~16%</span></td><td>致命 — 必须优化</td></tr>
+<tr><td>240</td><td>7,680</td><td>8</td><td><span class="badge badge-red">~12%</span></td><td>走近 255 红线</td></tr>
+<tr><td>255</td><td>8,160</td><td>8</td><td><span class="badge badge-red">~12%</span></td><td>硬上限 — 再多 1 个即编译失败</td></tr>
+</tbody></table></div>
+
+<blockquote class="warning">
+<strong>解读：</strong>寄存器用量从 32→64，Occupancy 从 100% 掉到 50%。这意味着 <strong>寄存器翻倍 = 并行 Warp 减半</strong>。GPU 靠大量 Warp 切换隐藏延迟——Warp 数减半，隐藏延迟的能力也减半，不是简单的 "50% 性能" 线性关系。
+</blockquote>
+
+</section>
+
+<!-- ═══════════ SECTION 3: 渲染视角 ═══════════ -->
+<section id="s3">
+<h2>3. 渲染视角 — 寄存器在实时渲染管线中的压力</h2>
+
+<blockquote class="note">实时渲染中，Pixel Shader 和 Compute Shader 的寄存器压力是两个完全不同的故事。PS 受 Quad 执行和光栅化 tile 约束；CS 有更大的 ThreadGroup 控制权。</blockquote>
+
+<h3 id="s3-1">3.1 Pixel Shader 寄存器压力 — 从简单屏效到复杂光照</h3>
+
+<p>Pixel Shader 的寄存器压力由<strong>视觉效果复杂度</strong>直接决定。一条通用规律：</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>PS 类型</th><th>典型 Regs/Thread</th><th>Occupancy 影响</th><th>实例</th></tr></thead>
+<tbody>
+<tr><td><strong>简单后处理</strong></td><td>4 ~ 8</td><td><span class="badge badge-green">100% — 完全无瓶颈</span></td><td>Tone mapping、LUT 校色、简单 Blit</td></tr>
+<tr><td><strong>标准 PBR 光照</strong></td><td>16 ~ 24</td><td><span class="badge badge-green">100% — 安全范围</span></td><td>单光源 GGX BRDF + 法线贴图 + 金属度/粗糙度</td></tr>
+<tr><td><strong>延迟渲染 GBuffer</strong></td><td>12 ~ 20</td><td><span class="badge badge-green">100%</span></td><td>BaseColor + Normal + Roughness/Metalness + AO</td></tr>
+<tr><td><strong>多光源前向</strong></td><td>40 ~ 60</td><td><span class="badge badge-yellow">50~78% — 开始受限</span></td><td>8~16 动态点光源 + 阴影采样 + IBL</td></tr>
+<tr><td><strong>复杂材质 Shader</strong></td><td>64 ~ 96</td><td><span class="badge badge-red">25~50% — 显著瓶颈</span></td><td>多层材质混合、视差贴图、程序化纹理、SSS 近似</td></tr>
+<tr><td><strong>屏幕空间 GI / 光追降噪</strong></td><td>80 ~ 128</td><td><span class="badge badge-red">12~25% — 严重瓶颈</span></td><td>SSAO + SSR + 时间累积 + 空间滤波</td></tr>
+</tbody></table></div>
+
+<h4>典型案例：Pixel Shader 中的大数组导致 Spill</h4>
+
+<div class="card">
+<div class="card-title"><span class="badge badge-red">反面案例</span> PS 中声明 float arr[64] — 直接吃满 64 个 GPR</div>
+<pre><code>// ❌ 危险 — 跨越数百像素的局部数组
+float4 PSMain_Bad(PSInput input) : SV_TARGET
+{
+    float weights[64];               // 每像素 64×1 = 64 GPR！
+    float3 colors[64];               // 每像素 64×3 = 192 GPR！！
+    // 总计 256 GPR → 超过 255 硬上限 → 编译报错！
+
+    // 即使删掉 colors，仅 weights 64 GPR 也足以让
+    // Occupancy 降到 ~50%，且可能触发 Spill
+    for (int i = 0; i < 64; i++)
+        weights[i] = Gaussian(i, 32.0);
+    float4 result = float4(0, 0, 0, 0);
+    for (int i = 0; i < 64; i++)
+        result += input.Samples[i] * weights[i];
+    return result;
+}</code></pre>
+</div>
+
+<div class="card">
+<div class="card-title"><span class="badge badge-green">正确做法</span> 拆分 Pass，将大数组移到 StructuredBuffer</div>
+<pre><code>// ✅ 正确 — 分 Pass 处理
+// Pass 1: Compute Shader 预计算权重（一次 Dispatch，全局共享）
+cbuffer CB : register(b0) { int KernelSize; float Sigma; }
+RWStructuredBuffer&lt;float&gt; PrecomputedWeights : register(u0);
+
+[numthreads(64, 1, 1)]
+void CSPrecomputeWeights(uint3 tid : SV_DispatchThreadID)
+{
+    if (tid.x >= KernelSize) return;
+    PrecomputedWeights[tid.x] = Gaussian(float(tid.x) - KernelSize*0.5, Sigma);
+}
+
+// Pass 2: Pixel Shader 只需读预计算结果 — 寄存器压力极小
+StructuredBuffer&lt;float&gt; Weights : register(t0);
+Texture2D Samples[64] : register(t1);
+
+float4 PSMain_Good(PSInput input) : SV_TARGET
+{
+    float4 result = float4(0, 0, 0, 0);
+    for (int i = 0; i < 64; i++)
+        result += Samples[i].Sample(Sampler, input.uv) * Weights[i];
+    return result;
+    // 寄存器: ~8 个 → Occupancy 100%
+}</code></pre>
+</div>
+
+<h3 id="s3-2">3.2 Compute Shader 寄存器优化策略</h3>
+
+<h4>策略对比：大局部数组的三种替代方案</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>方案</th><th>存储位置</th><th>延迟</th><th>寄存器占用</th><th>适用场景</th></tr></thead>
+<tbody>
+<tr><td><strong>A. 直接局部数组</strong></td><td>GPR → 溢出到显存</td><td>~400-600 cycles (spill)</td><td><span class="badge badge-red">极高</span></td><td>❌ 不推荐：数组一大就 spill</td></tr>
+<tr><td><strong>B. groupshared</strong></td><td>SM 片上 SRAM</td><td>~20-30 cycles</td><td><span class="badge badge-yellow">低（仅索引）</span></td><td>同 Block 线程协作计算、频繁读写</td></tr>
+<tr><td><strong>C. StructuredBuffer</strong></td><td>显存 → L1/L2 缓存</td><td>~100-400 cycles</td><td><span class="badge badge-green">极低</span></td><td>只读数据、预计算值、跨 Pass 共享</td></tr>
+</tbody></table></div>
+
+<pre><code>// ❌ 错误 — 每组 128 线程各开 256 float → 256 GPR → 必 Spill
+[numthreads(128, 1, 1)]
+void CSBad(uint3 tid : SV_DispatchThreadID)
+{
+    float localBuffer[256];  // 256 GPR → 超出 255 → 编译器报错或强制 spill
+    // ...
+}
+
+// ✅ 方案 B — groupshared: 全组一份，节省寄存器
+groupshared float SharedBuffer[256];
+[numthreads(128, 1, 1)]
+void CSGood_B(uint3 tid : SV_DispatchThreadID, uint gi : SV_GroupIndex)
+{
+    // 每个线程加载 2 个元素
+    SharedBuffer[gi * 2]     = Input[tid.x * 256 + gi * 2];
+    SharedBuffer[gi * 2 + 1] = Input[tid.x * 256 + gi * 2 + 1];
+    GroupMemoryBarrierWithGroupSync();
+    // 组内直接读 SharedBuffer → 不上 GPR
+    float result = SharedBuffer[gi] + SharedBuffer[255 - gi];
+}
+
+// ✅ 方案 C — StructuredBuffer: 直接设备内存读写，零额外 GPR
+RWStructuredBuffer&lt;float&gt; Buffer : register(u0);
+[numthreads(256, 1, 1)]
+void CSGood_C(uint3 tid : SV_DispatchThreadID)
+{
+    // 直接索引 StructuredBuffer，不需要复制到局部
+    uint idx = tid.x * 256 + ...;
+    float val = Buffer[idx];             // 1 个 GPR
+    Buffer[idx] = val * 2.0 + 0.5;       // 复用同一 GPR
+}</code></pre>
+
+<h4>拆分超大 Compute Shader 的经验法则</h4>
+<div class="card">
+<div class="card-title"><span class="badge badge-purple">法则</span> 单 Pass Kernel Fission</div>
+<p>当单个 Compute Shader 的寄存器用量 > 64 时，考虑裂成 2~3 个小 Pass：</p>
+<ul>
+<li><strong>Pass 1:</strong> 加载 + 第一阶段计算 → 结果写入 UAV</li>
+<li><strong>Pass 2:</strong> 从 UAV 读取 → 第二阶段计算 → 写入最终结果</li>
+<li><strong>收益:</strong> 每个 Pass 的寄存器降到 16~32，Occupancy 从 50% 恢复到 100%</li>
+<li><strong>代价:</strong> 多一次显存读写往返（~100-400 cycles），需与 Spill 代价对比</li>
+</ul>
+</div>
+
+<h3 id="s3-3">3.3 Spill 对帧率的影响 — 定量评估</h3>
+
+<blockquote class="warning">
+<strong>Spill 是 Shader 性能的隐形杀手。</strong>寄存器溢出到 Local Memory（显存）是 GPU 最昂贵的 micro-操作——每 spill 一次 = 几百个 cycle 的额外延迟，且占用显存带宽。
+</blockquote>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Spill 程度</th><th>溢出数据量</th><th>性能损失</th><th>帧率影响 (假设 16ms 帧预算)</th></tr></thead>
+<tbody>
+<tr><td><strong>无 Spill</strong></td><td>0 byte</td><td>—</td><td>基准帧率</td></tr>
+<tr><td><strong>轻微 Spill</strong></td><td>每线程 ~16-32 byte</td><td><span class="badge badge-yellow">20-30%</span></td><td>60fps → ~42-48fps；Pass 耗时 +25~43%</td></tr>
+<tr><td><strong>中度 Spill</strong></td><td>每线程 ~64-128 byte</td><td><span class="badge badge-red">30-50%</span></td><td>60fps → ~30-42fps；Pass 耗时 +43~100%</td></tr>
+<tr><td><strong>重度 Spill</strong></td><td>每线程 ~256+ byte</td><td><span class="badge badge-red">50-80%+</span></td><td>60fps → ~12-30fps；Pass 耗时可能翻 2-5 倍</td></tr>
+</tbody></table></div>
+
+<h4>使用 Nsight Graphics 检测 Spill</h4>
+<pre><code>// Nsight Graphics → Range Profiler → 选择 DrawCall/Dispatch
+// 查看列: "Local Memory Bytes / Thread" 或 "l1tex__lsuin_requests"
+//
+// 诊断标准:
+//   LocalMemBytes/Thread = 0    → OK
+//   LocalMemBytes/Thread = 1-16 → 轻微，可接受
+//   LocalMemBytes/Thread = 16-64 → 需关注，检查源码大数组
+//   LocalMemBytes/Thread > 64   → 严重，必须重构 Shader</code></pre>
+
+</section>
+
+<!-- ═══════════ SECTION 4: AI视角 ═══════════ -->
+<section id="s4">
+<h2>4. AI 视角 — 寄存器在深度学习计算中的角色</h2>
+
+<blockquote class="note">AI 训练和推理对寄存器资源的使用模式与实时渲染截然不同。GPU 的寄存器池对 GEMM tile 大小、训练过程的中间值存储、梯度累加都构成根本性约束。</blockquote>
+
+<h3 id="s4-1">4.1 GEMM Tile 寄存器复用 — 矩阵乘的内核</h3>
+
+<p><strong>GEMM（通用矩阵乘法）</strong> 是 AI 计算的绝对核心。寄存器阻塞（Register Blocking）决定了单个线程计算的 tile 大小，而 tile 大小直接受寄存器预算约束：</p>
+
+<div class="gpu-diagram">
+  <div class="gpu-diagram-title">GEMM Tile 寄存器阻塞 — C[m][n] += A[m][k] × B[k][n]</div>
+  <div class="gemm-grid">
+    <div style="display:flex;gap:16px;align-items:flex-start;justify-content:center;flex-wrap:wrap">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+        <div style="font-size:11px;font-weight:700;color:var(--accent);margin-bottom:4px">矩阵 A Tile (M×K)</div>
+        <div class="gemm-row">
+          <div class="gemm-cell A">a₀</div><div class="gemm-cell A">a₁</div><div class="gemm-cell A">a₂</div><div class="gemm-cell A">a₃</div><div class="gemm-cell dim">⋯</div><div class="gemm-cell A">a₃₁</div>
+        </div>
+        <div class="gemm-row">
+          <div class="gemm-cell A">···</div><div class="gemm-cell dim">·</div><div class="gemm-cell dim">·</div><div class="gemm-cell dim">·</div><div class="gemm-cell dim">·</div><div class="gemm-cell dim">·</div>
+        </div>
+        <div class="gemm-row">
+          <div class="gemm-cell A">···</div><div class="gemm-cell dim">·</div><div class="gemm-cell dim">·</div><div class="gemm-cell dim">·</div><div class="gemm-cell dim">·</div><div class="gemm-cell dim">·</div>
+        </div>
+      </div>
+      <div style="font-size:28px;color:var(--accent);font-weight:900;align-self:center">×</div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+        <div style="font-size:11px;font-weight:700;color:var(--purple);margin-bottom:4px">矩阵 B Tile (K×N)</div>
+        <div class="gemm-row"><div class="gemm-cell B">b₀</div><div class="gemm-cell B">b₁</div><div class="gemm-cell dim">···</div></div>
+        <div class="gemm-row"><div class="gemm-cell B">b₂</div><div class="gemm-cell B">b₃</div><div class="gemm-cell dim">···</div></div>
+        <div class="gemm-row"><div class="gemm-cell B">···</div><div class="gemm-cell dim">·</div><div class="gemm-cell dim">·</div></div>
+        <div class="gemm-row"><div class="gemm-cell B">b₃₀</div><div class="gemm-cell B">b₃₁</div><div class="gemm-cell dim">···</div></div>
+      </div>
+      <div style="font-size:28px;color:var(--accent);font-weight:900;align-self:center">→</div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+        <div style="font-size:11px;font-weight:700;color:var(--red);margin-bottom:4px">累加器 C Tile (M×N)</div>
+        <div class="gemm-row"><div class="gemm-cell C">c₀</div><div class="gemm-cell C">c₁</div><div class="gemm-cell dim">···</div></div>
+        <div class="gemm-row"><div class="gemm-cell C">c₂</div><div class="gemm-cell C">c₃</div><div class="gemm-cell dim">···</div></div>
+        <div class="gemm-row"><div class="gemm-cell dim">···</div><div class="gemm-cell dim">·</div><div class="gemm-cell dim">·</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="gemm-legend">
+    <div class="gemm-legend-item"><div class="gemm-legend-swatch" style="background:rgba(8,127,123,.2);border-color:rgba(8,127,123,.4)"></div> 矩阵 A — 从 Shared Memory 加载</div>
+    <div class="gemm-legend-item"><div class="gemm-legend-swatch" style="background:rgba(113,85,143,.2);border-color:rgba(113,85,143,.4)"></div> 矩阵 B — 从 Shared Memory 加载</div>
+    <div class="gemm-legend-item"><div class="gemm-legend-swatch" style="background:rgba(183,67,61,.2);border-color:rgba(183,67,61,.4)"></div> 矩阵 C — 寄存器累加器</div>
+  </div>
+  <div class="gpu-diagram-note gpu-diagram-note-accent">
+    Tile 越大 → 每线程 FMA 指令密度越高 · Tile 越大 → 寄存器需求越大 · 最优 Tile = 在 255 GPR 上限内最大化 FMA/Byte
+  </div>
+</div>
+
+<h4>寄存器预算对 Tile Size 的约束</h4>
+<div class="table-wrap"><table>
+<thead><tr><th>Tile 形状 (M×N×K)</th><th>累加器 GPR (M×N)</th><th>A/B 缓冲 GPR</th><th>总 GPR 估算</th><th>可行性</th></tr></thead>
+<tbody>
+<tr><td>64 × 64 × 8</td><td>4096</td><td>~64</td><td>~4160</td><td><span class="badge badge-red">不可能（远超 255）</span></td></tr>
+<tr><td>32 × 32 × 8</td><td>1024</td><td>~32</td><td>~1056</td><td><span class="badge badge-red">不可能</span></td></tr>
+<tr><td>16 × 16 × 8</td><td>256</td><td>~24</td><td>~280</td><td><span class="badge badge-red">不可能（超 255）</span></td></tr>
+<tr><td>8 × 8 × 8</td><td>64</td><td>~16</td><td>~80</td><td><span class="badge badge-green">可行</span></td></tr>
+<tr><td>8 × 8 × 4</td><td>64</td><td>~12</td><td>~76</td><td><span class="badge badge-green">可行</span></td></tr>
+<tr><td>4 × 4 × 4</td><td>16</td><td>~8</td><td>~24</td><td><span class="badge badge-green">非常安全</span></td></tr>
+</tbody></table></div>
+
+<blockquote class="important">
+<strong>FP16 的优势在 Tile 层面被放大：</strong>如果用 FP16 做累加器（需 Volta+ Tensor Core），8×8 Tile 的累加器从 64 GPR 降到 <strong>32 GPR</strong>（两个 FP16 打包进一个 32-bit 寄存器），省出的寄存器可以增大 Tile 的 K 维度，提高指令密度。
+</blockquote>
+
+<h4>CUDA GEMM 寄存器阻塞伪代码</h4>
+<pre><code>// 单线程计算 8×8 输出 tile，K 维度通过 Shared Memory tile 循环
+// 寄存器分配: A_frag[4] + B_frag[4] + C_acc[64] ≈ 72 GPR
+
+__global__ void SGEMM_Tile(float* C, const float* A, const float* B, int N)
+{
+    // 累加器: 8×8 = 64 个 float → 64 个 GPR (已在 255 内)
+    float c[8][8] = {0.0f};
+
+    // A/B tile fragment: 每个 4 个 float → 8 GPR
+    float a_frag[4], b_frag[4];
+
+    // 分 K 维度循环
+    for (int k_block = 0; k_block < K; k_block += K_TILE)
+    {
+        // 从 Shared Memory 加载 A/B tile (此处省略 groupshared 加载)
+        __syncthreads();
+
+        for (int inner = 0; inner < K_TILE; inner += 4)
+        {
+            // 从 Shared Memory 读 4 个值到 a_frag / b_frag
+            a_frag[0] = As[threadRow][inner + 0];
+            a_frag[1] = As[threadRow][inner + 1];
+            a_frag[2] = As[threadRow][inner + 2];
+            a_frag[3] = As[threadRow][inner + 3];
+            b_frag[0] = Bs[inner + 0][threadCol];
+            b_frag[1] = Bs[inner + 1][threadCol];
+            b_frag[2] = Bs[inner + 2][threadCol];
+            b_frag[3] = Bs[inner + 3][threadCol];
+
+            // 外积累加: 8×8 tile × 4 K-step
+            for (int m = 0; m < 8; m++)
+                for (int n = 0; n < 8; n++)
+                    c[m][n] += a_frag[m] * b_frag[n];
+            // 64 个 FMA 指令 × 4 次迭代 = 256 FMA /
+            // (8+8) 次 load = 16 FMA / 内存访问
+        }
+        __syncthreads();
+    }
+    // 写回 C 矩阵
+    for (int m = 0; m < 8; m++)
+        for (int n = 0; n < 8; n++)
+            C[(threadRow * 8 + m) * N + threadCol * 8 + n] = c[m][n];
+}</code></pre>
+
+<h3 id="s4-2">4.2 训练中的寄存器分配 — 从 Forward 到 Optimizer Step</h3>
+
+<p>训练过程中，寄存器压力来自<strong>四个阶段</strong>的叠加，且不同阶段的寄存器用途完全不同：</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>阶段</th><th>寄存器消耗来源</th><th>典型 GPR/线程</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td><strong>1. Forward Pass</strong></td><td>激活值 (activations) 临时存储</td><td>32 ~ 64</td><td>每层的中间激活值必须保留用于反向传播；checkpointing 可降低但增加重算开销</td></tr>
+<tr><td><strong>2. Backward Pass</strong></td><td>梯度计算 + 激活梯度 + 权重梯度</td><td>48 ~ 96</td><td>链式法则展开后同时持有多个梯度张量片段</td></tr>
+<tr><td><strong>3. Gradient Accumulation</strong></td><td>多 micro-batch 梯度累加</td><td>16 ~ 32</td><td>FP32 累加器 + micro-batch 计数器；若用 FP16 梯度需额外 scale/copy 寄存器</td></tr>
+<tr><td><strong>4. Optimizer Step</strong></td><td>Adam/AdamW 的一阶动量 m + 二阶动量 v</td><td>32 ~ 64</td><td>Adam 需要为每个参数维护两个状态（m 和 v），FP32 下每个参数 8 byte</td></tr>
+</tbody></table></div>
+
+<h4>优化器状态的寄存器 / 内存开销</h4>
+<div class="table-wrap"><table>
+<thead><tr><th>优化器</th><th>每参数状态数</th><th>FP32 内存/参数</th><th>FP16 Mixed Precision</th><th>寄存器影响</th></tr></thead>
+<tbody>
+<tr><td>SGD (纯)</td><td>0 (无状态)</td><td>4 B (仅梯度)</td><td>2 B (FP16 梯度)</td><td>最低</td></tr>
+<tr><td>SGD + Momentum</td><td>1 (v)</td><td>8 B (梯度 + v)</td><td>4 B</td><td>低</td></tr>
+<tr><td>Adam / AdamW</td><td>2 (m + v)</td><td>12 B (梯度 + m + v)</td><td>6 B</td><td>中</td></tr>
+<tr><td>LAMB</td><td>2 (m + v) + 层范数</td><td>16 B+</td><td>8 B+</td><td>中高</td></tr>
+</tbody></table></div>
+
+<blockquote class="note">
+<strong>Mixed Precision Training 的寄存器效益：</strong>FP16 正向传播 + FP32 主权重拷贝 = 寄存器压力约 FP32 的 60~70%。FP16 的 low-precision 参数可以两两打包进同一寄存器，但 FP32 master weight 仍需在 optimizer step 中占用完整寄存器。最节省寄存器的是纯 BF16 训练（BF16 与 FP32 同范围，无需 master weight）。
+</blockquote>
+
+<h4>大模型训练中的 Activation Checkpointing 与寄存器权衡</h4>
+<div class="card">
+<div class="card-title"><span class="badge badge-purple">Checkpointing 策略</span> 用重算换寄存器，还是用寄存器保存激活？</div>
+<pre><code>// 策略 A: 全程保存激活 — 寄存器/显存双杀
+Forward:
+  for each layer: output = layer(input); save(output)  // output 占显存
+
+// 策略 B: Checkpointing — 只存边界，反向时重算
+Forward:
+  for each checkpoint_segment:
+    save(input_to_segment)           // 只存分段边界
+    for each layer in segment:
+      output = layer(input)          // 不保存中间激活！
+Backward:
+  for each checkpoint_segment:
+    input = load(input_to_segment)
+    for each layer in segment:       // 重算前向激活
+      output = layer(input)
+    for each layer in reversed(segment):  // 再算反向梯度
+      grad = layer.backward(grad, output)
+
+// 权衡: Checkpointing 省显存但多算一次 Forward
+// 寄存器压力不变（每次仍然需要临时的激活值寄存器）</code></pre>
+</div>
+
+<h3 id="s4-3">4.3 Spill 对训练吞吐的影响 — 量化分析</h3>
+
+<blockquote class="warning">
+<strong>训练中的 Spill 比推理 Spill 更致命。</strong>训练时数据流是双向的（forward + backward），中间激活值在显存和寄存器之间反复搬迁，每条 spilled 的变量可能在一次迭代中被读写多次。
+</blockquote>
+
+<div class="table-wrap"><table>
+<thead><tr><th>场景</th><th>Spill 程度</th><th>吞吐损失 (tokens/s 或 samples/s)</th><th>根因</th></tr></thead>
+<tbody>
+<tr><td><strong>小型模型 (1B params)</strong></td><td>无 Spill</td><td>基准</td><td>模型大小 < GPU 显存，寄存器充足</td></tr>
+<tr><td><strong>中型模型 (7B)</strong></td><td>轻微 Spill</td><td><span class="badge badge-yellow">-15~25%</span></td><td>部分层的激活值溢出</td></tr>
+<tr><td><strong>中型模型 (7B) + 大 batch</strong></td><td>中度 Spill</td><td><span class="badge badge-red">-30~50%</span></td><td>batch 增大 → 每线程更多激活值 → 寄存器撑爆</td></tr>
+<tr><td><strong>大型模型 (70B) FSDP</strong></td><td>中度 Spill</td><td><span class="badge badge-red">-30~60%</span></td><td>分片后的通信 + 重算 + 梯度累加三重压力</td></tr>
+<tr><td><strong>大型模型 (70B) TP+PP</strong></td><td>重度 Spill</td><td><span class="badge badge-red">-50~80%+ (2-5倍慢)</span></td><td>张量并行/流水线并行带来额外激活拷贝，spill 雪崩</td></tr>
+</tbody></table></div>
+
+<h4>CUDA Kernel 检测 Spill</h4>
+<pre><code># 编译时查看寄存器用量和 Spill
+nvcc -Xptxas -v,--maxrregcount=64 my_kernel.cu
+
+# 输出示例:
+# ptxas info: Used 72 registers               ← 寄存器数
+# ptxas info: 0 bytes stack frame             ← Spill = 0 → OK
+# ptxas info: 40 bytes spill stores           ← Spill = 40 → 需关注
+# ptxas info: 40 bytes spill loads
+
+# 运行时用 Nsight Compute:
+ncu --set full --section SpeedOfLight ./my_app
+# 查看 "Memory Workload Analysis" → "Local Memory" 节</code></pre>
+
+</section>
+
+<!-- ═══════════ SECTION 5: 优化与调试 ═══════════ -->
+<section id="s5">
+<h2>5. 优化与调试 — 实战工具箱</h2>
+
+<h3>5.1 降低寄存器压力的六大策略</h3>
+
+<div class="table-wrap"><table>
+<thead><tr><th>#</th><th>策略</th><th>原理</th><th>效果</th><th>适用场景</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>减少局部变量，缩短 live range</strong></td><td>用后即弃的变量尽快让编译器回收寄存器</td><td><span class="badge badge-green">-10~30% GPR</span></td><td>通用</td></tr>
+<tr><td>2</td><td><strong>拆分复杂 Shader 为多 Pass</strong></td><td>每个 Pass 只承载部分计算，寄存器压力分段</td><td><span class="badge badge-green">-40~60% GPR</span></td><td>渲染大 Pass、多阶段后处理</td></tr>
+<tr><td>3</td><td><strong>CUDA: 使用 __launch_bounds__</strong></td><td>引导编译器在寄存器预算内做优化决策</td><td><span class="badge badge-yellow">-10~25% GPR</span></td><td>CUDA Kernel</td></tr>
+<tr><td>4</td><td><strong>HLSL: 调优 [numthreads] 大小</strong></td><td>组大小影响编译器展开策略和寄存器分配</td><td><span class="badge badge-yellow">-5~20% GPR</span></td><td>Compute Shader</td></tr>
+<tr><td>5</td><td><strong>用 groupshared 或 StructuredBuffer 替代局部大数组</strong></td><td>大数组移出 GPR 到片上 SRAM 或设备内存</td><td><span class="badge badge-green">-80~100% GPR（大数组）</span></td><td>任何有局部大数组的场景</td></tr>
+<tr><td>6</td><td><strong>FP16 / BF16 降精度</strong></td><td>两个 16-bit 值装进一个 32-bit 寄存器</td><td><span class="badge badge-green">寄存器减半</span></td><td>AI 推理/训练、容忍精度损失的后处理</td></tr>
+</tbody></table></div>
+
+<h3>5.2 调试工具速查</h3>
+
+<div class="table-wrap"><table>
+<thead><tr><th>工具</th><th>平台</th><th>关键指标</th><th>用法</th></tr></thead>
+<tbody>
+<tr><td><strong>NVIDIA Nsight Graphics</strong></td><td>D3D12 / Vulkan</td><td>Registers Per Thread, Local Memory Bytes</td><td>Range Profiler → 选 Draw/Dispatch → Shader 详情</td></tr>
+<tr><td><strong>NVIDIA Nsight Compute</strong></td><td>CUDA</td><td>Registers/Thread, Spill Stores/Loads</td><td><code>ncu --set full ./app</code> → Memory Workload Analysis</td></tr>
+<tr><td><strong>DXC 编译器输出</strong></td><td>HLSL</td><td><code>UsedRegisters</code> 元数据</td><td>编译时加 <code>-Qstrip_reflect</code> 保留反射数据</td></tr>
+<tr><td><strong>NVCC 编译器输出</strong></td><td>CUDA</td><td><code>registers</code>, <code>spill stores</code></td><td><code>-Xptxas -v</code> 详细输出</td></tr>
+<tr><td><strong>Microsoft PIX</strong></td><td>D3D12</td><td>Shader 寄存器占用、Occupancy 估算</td><td>GPU Capture → Shader 详情面板</td></tr>
+</tbody></table></div>
+
+<h3>5.3 寄存器优化的决策树</h3>
+<pre><code>你的 GPR / Thread 是多少？
+│
+├── ≤ 32   → <span class="badge badge-green">绿色</span>: Occupancy 100%，无需优化
+│
+├── 33~64  → <span class="badge badge-yellow">黄色</span>: 检查以下优先级：
+│   ├── 是否有局部大数组？ → 移到 groupshared / StructuredBuffer
+│   ├── 是否有大量同时活跃的变量？ → 拆分代码块，用 {} 限制作用域
+│   └── 是否做了过度循环展开？ → 恢复为正常循环
+│
+├── 65~128 → <span class="badge badge-red">红色</span>: 必须优化：
+│   ├── 优先：拆分 Shader 为多个 Pass
+│   ├── 考虑：FP16 替代 FP32
+│   └── CUDA: 加 __launch_bounds__ 或 --maxrregcount
+│
+└── 129~255 → <span class="badge badge-red">致命</span>: 立即重构：
+    ├── 强制拆分 Pass（每个 Pass ≤ 64 GPR）
+    ├── 检查是否有局部大数组（float arr[128] 直接占满）
+    └── 如果是有意设计 → 可能误用了寄存器逻辑</code></pre>
+
+<h3>5.4 渲染侧速查表</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>症状</th><th>根因</th><th>修复</th></tr></thead>
+<tbody>
+<tr><td>PS 帧率突然跌 30%</td><td>新增材质层 → 寄存器 32→64 → Occupancy 减半</td><td>检查新材质的变量数；考虑将部分计算移到 VS</td></tr>
+<tr><td>CS Dispatch 耗时翻倍</td><td>局部大数组触发 Spill</td><td>数组改为 groupshared 或 StructuredBuffer</td></tr>
+<tr><td>Nsight 显示高 "Local Memory"</td><td>寄存器溢出到显存</td><td>见 §5.1 策略表</td></tr>
+<tr><td>增加 [numthreads] 反而变慢</td><td>组太大 → 每线程寄存器不变但总 Warp 数减少</td><td>回到 64 或 128 线程的组</td></tr>
+</tbody></table></div>
+
+</section>
+
+<!-- ═══════════ SECTION 6: 延伸阅读 ═══════════ -->
+<section id="s6">
+<h2>6. 延伸阅读</h2>
+
+<div class="card">
+<div class="card-title"><span class="badge badge-blue">知识图谱</span> 回到总览页面</div>
+<p>本文档是 GPU 知识体系的一部分。推荐阅读顺序：</p>
+<ol>
+<li><strong>GPU Compute 线程架构手册</strong> — 理解 ThreadGroup、Warp、Occupancy 的完整框架<br>
+    <a href="./thread-architecture.html" target="_blank" rel="noopener">→ 打开线程架构手册</a></li>
+<li><strong>GPU Shared Memory 详解</strong> — Bank 冲突、AoS→SoA、二维 Padding<br>
+    <a href="./shared-memory.html" target="_blank" rel="noopener">→ 打开 Shared Memory 详解</a></li>
+<li><strong>GPU Register 详解（本文）</strong> — 硬件规格、编译器分配、渲染/AI 双视角优化</li>
+</ol>
+</div>
+
+<div class="card">
+<div class="card-title"><span class="badge badge-purple">官方文档</span> 一手源码依据</div>
+<div class="table-wrap"><table>
+<thead><tr><th>来源</th><th>关键内容</th><th>链接</th></tr></thead>
+<tbody>
+<tr><td>NVIDIA CUDA Programming Guide</td><td>Compute Capability 表（寄存器数、Max Warps/SM）</td><td><a href="https://docs.nvidia.com/cuda/cuda-c-programming-guide/" target="_blank" rel="noopener">CUDA Programming Guide</a></td></tr>
+<tr><td>NVIDIA PTX ISA</td><td>寄存器操作数字段编码（8 bit → 255 上限）</td><td><a href="https://docs.nvidia.com/cuda/parallel-thread-execution/" target="_blank" rel="noopener">PTX ISA</a></td></tr>
+<tr><td>NVIDIA Turing Architecture Whitepaper</td><td>TU102 SM 寄存器堆、Warp 调度器、L1/Shared 统一架构</td><td><a href="https://www.nvidia.com/content/dam/en-zz/Solutions/design-visualization/technologies/turing-architecture/NVIDIA-Turing-Architecture-Whitepaper.pdf" target="_blank" rel="noopener">Turing Whitepaper</a></td></tr>
+<tr><td>NVIDIA Nsight Compute Documentation</td><td>Register 指标、Spill 检测、Occupancy 分析</td><td><a href="https://docs.nvidia.com/nsight-compute/" target="_blank" rel="noopener">Nsight Compute Docs</a></td></tr>
+<tr><td>Microsoft DXC Shader Compiler</td><td>HLSL → DXIL 寄存器分配、反射元数据</td><td><a href="https://github.com/microsoft/DirectXShaderCompiler" target="_blank" rel="noopener">DXC GitHub</a></td></tr>
+</tbody></table></div>
+</div>
+
+<div class="card">
+<div class="card-title"><span class="badge badge-yellow">关键数字速记</span></div>
+<div class="table-wrap"><table>
+<thead><tr><th>数字</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><strong>65536</strong></td><td>每 SM 寄存器池大小（32-bit GPR），Kepler→Blackwell 不变</td></tr>
+<tr><td><strong>255</strong></td><td>单线程最大 GPR 数，SASS 硬编码限制，超过直接编译失败</td></tr>
+<tr><td><strong>1 cycle</strong></td><td>寄存器访问延迟（片上 SRAM 直连 ALU）</td></tr>
+<tr><td><strong>32</strong></td><td>单 Warp 线程数 = 寄存器分配的最小放大倍数</td></tr>
+<tr><td><strong>0.5</strong></td><td>一个 FP16 值占用的寄存器数（两两打包）</td></tr>
+<tr><td><strong>100%→50%</strong></td><td>寄存器从 32→64 时 Occupancy 的下降幅度</td></tr>
+</tbody></table></div>
+</div>
+
+</section>
+
+</main>
+</body>
+</html>

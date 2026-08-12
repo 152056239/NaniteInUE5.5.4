@@ -219,7 +219,7 @@ void DumpBVH(){
 //Translated World
 //View Matrix : RotationScale + Translate + ViewForward
 //Projection Matrix,fov : y => x : x,y,z
-[numthreads(1,1,1)]//1 -> wave : 32
+[numthreads(64,1,1)]//1 -> wave : 32
 void MainCS(){
     //hierarchy node -> cluster :index , work graph
     //hierarchy node -> child node -> OutResult

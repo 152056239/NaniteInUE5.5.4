@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPU VRAM / 带宽 / 格式选型深度解析 — GDDR6X · HBM3 · AI内存 · 渲染优化</title>
+<style>
+:root {
+  --bg: #f7f9f8;
+  --bg-alt: #edf2f2;
+  --bg-card: #ffffff;
+  --border: #d8e0e3;
+  --text: #17242b;
+  --text-muted: #5c6b73;
+  --accent: #087f7b;
+  --accent2: #b96f00;
+  --green: #477b3b;
+  --red: #b7433d;
+  --yellow: #b96f00;
+  --purple: #71558f;
+  --code-bg: #f0f4f4;
+  --sidebar-w: 280px;
+  --header-h: 56px;
+  --radius: 6px;
+  font-size: 15px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans SC',sans-serif;background:var(--bg);color:var(--text);line-height:1.75;display:flex;min-height:100vh}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* ── Sidebar ── */
+.sidebar{
+  position:fixed;top:0;left:0;bottom:0;width:var(--sidebar-w);
+  background:var(--bg-alt);border-right:1px solid var(--border);
+  overflow-y:auto;z-index:100;padding:16px 0;
+}
+.sidebar-header{
+  padding:8px 20px 16px;border-bottom:1px solid var(--border);margin-bottom:8px;
+}
+.sidebar-header .title{font-size:14px;font-weight:700;color:var(--text);line-height:1.4}
+.sidebar-header .subtitle{font-size:11px;color:var(--text-muted);margin-top:2px}
+.sidebar nav{display:flex;flex-direction:column}
+.sidebar nav a{
+  display:block;padding:5px 20px;font-size:13px;color:var(--text-muted);
+  border-left:2px solid transparent;transition:all .15s;
+}
+.sidebar nav a:hover{color:var(--text);background:rgba(0,0,0,.03);text-decoration:none}
+.sidebar nav a.active{color:var(--accent);border-left-color:var(--accent);background:rgba(8,127,123,.06)}
+.sidebar nav a.l2{padding-left:34px;font-size:12px}
+.sidebar nav .divider{height:1px;background:var(--border);margin:8px 16px}
+
+/* ── Main ── */
+.main{margin-left:var(--sidebar-w);flex:1;max-width:960px;min-width:0;padding:40px 48px 80px}
+
+/* ── Typography ── */
+h1{font-size:1.8em;font-weight:800;margin:0 0 8px;color:#17242b;border-bottom:2px solid var(--border);padding-bottom:12px}
+h2{font-size:1.35em;font-weight:700;margin:40px 0 12px;color:#1a2c35;border-bottom:1px solid var(--border);padding-bottom:8px}
+h3{font-size:1.1em;font-weight:600;margin:28px 0 8px;color:#1a2c35}
+h4{font-size:1em;font-weight:600;margin:20px 0 6px;color:var(--text)}
+
+p{margin:8px 0}
+ul,ol{padding-left:22px;margin:6px 0}
+li{margin:3px 0}
+strong{color:#17242b}
+code{font-family:'Cascadia Code','Fira Code','JetBrains Mono','Consolas',monospace;font-size:.88em;background:var(--code-bg);border:1px solid var(--border);color:var(--accent2);border-radius:4px;padding:2px 6px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:16px 20px;overflow-x:auto;margin:12px 0;line-height:1.55}
+pre code{background:none;border:none;padding:0;color:var(--text);font-size:.85em}
+blockquote{border-left:3px solid var(--accent);padding:8px 16px;margin:12px 0;background:rgba(8,127,123,.03);border-radius:0 var(--radius) var(--radius) 0;color:var(--text-muted)}
+blockquote.warning{border-left-color:var(--red);background:rgba(183,67,61,.03)}
+blockquote.important{border-left-color:var(--purple);background:rgba(113,85,143,.03)}
+blockquote.note{border-left-color:var(--green);background:rgba(71,123,59,.03)}
+
+/* ── Tables ── */
+.table-wrap{overflow-x:auto;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:.92em}
+thead{background:var(--bg-alt)}
+th{text-align:left;padding:10px 14px;border:1px solid var(--border);font-weight:600;color:#3b4c54;white-space:nowrap}
+td{padding:8px 14px;border:1px solid var(--border)}
+tr:nth-child(even){background:rgba(0,0,0,0)}
+tr:hover{background:rgba(8,127,123,.04)}
+
+/* ── Badges ── */
+.badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:.78em;font-weight:600}
+.badge-green{background:rgba(71,123,59,.1);color:var(--green)}
+.badge-red{background:rgba(183,67,61,.1);color:var(--red)}
+.badge-yellow{background:rgba(185,111,0,.1);color:var(--yellow)}
+.badge-blue{background:rgba(49,95,168,.1);color:var(--accent)}
+.badge-purple{background:rgba(113,85,143,.1);color:var(--purple)}
+
+/* ── Hero ── */
+.hero{padding:16px 0 8px}
+.hero .meta{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
+
+/* ── Card ── */
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:18px 22px;margin:14px 0}
+.card-title{font-weight:700;color:#17242b;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+
+/* ── Formula Box ── */
+.formula-box{
+  background:var(--bg-card);border:2px solid var(--accent);border-radius:var(--radius);
+  padding:18px 24px;margin:16px 0;text-align:center;
+}
+.formula-box .eq{font-family:'Cascadia Code','Fira Code','JetBrains Mono','Consolas',monospace;font-size:1.1em;font-weight:700;color:var(--text);letter-spacing:.5px}
+.formula-box .eq-label{font-size:.82em;color:var(--text-muted);margin-bottom:6px}
+
+/* ── Bar Chart ── */
+.bar-chart{display:flex;flex-direction:column;gap:10px;margin:16px 0;font-size:12px}
+.bar-row{display:flex;align-items:center;gap:12px}
+.bar-label{width:130px;text-align:right;font-weight:600;color:var(--text);flex-shrink:0;font-size:.95em}
+.bar-track{flex:1;height:26px;background:var(--bg-alt);border-radius:4px;overflow:hidden;position:relative;min-width:0}
+.bar-fill{height:100%;border-radius:4px;display:flex;align-items:center;padding-left:10px;font-weight:700;color:#fff;font-size:.88em;transition:width .3s}
+.bar-fill.gddr{background:linear-gradient(90deg,#71558f,#8a6eb3)}
+.bar-fill.hbm{background:linear-gradient(90deg,#087f7b,#0da89e)}
+.bar-fill.other{background:linear-gradient(90deg,#b96f00,#d48a1a)}
+.bar-val{width:120px;font-size:.9em;font-weight:600;color:var(--text);flex-shrink:0}
+
+/* ── Memory Calculator ── */
+.mem-calc{display:flex;flex-direction:column;gap:6px;margin:16px 0}
+.mem-calc .row{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:4px}
+.mem-calc .row.header{background:var(--bg-alt);font-weight:700;font-size:.85em;color:#3b4c54}
+.mem-calc .row .name{width:80px;flex-shrink:0;font-weight:600;font-size:.9em}
+.mem-calc .row .val{width:100px;text-align:center;font-family:'Cascadia Code','Fira Code','Consolas',monospace;font-size:.88em;font-weight:600}
+.mem-calc .row .val.highlight{color:var(--accent)}
+.mem-calc .row .bar-wrap{flex:1;height:18px;background:var(--bg-alt);border-radius:3px;overflow:hidden}
+.mem-calc .row .bar-inner{height:100%;border-radius:3px;display:flex;align-items:center;padding-left:6px;font-size:.72em;font-weight:600;color:#fff}
+.mem-calc .row .bar-inner.fp16{background:var(--accent)}
+.mem-calc .row .bar-inner.fp8{background:var(--green)}
+.mem-calc .row .bar-inner.fp4{background:var(--purple)}
+
+/* ── Compact Info Grid ── */
+.info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:16px 0}
+.info-item{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;text-align:center}
+.info-item .num{font-size:1.6em;font-weight:800;font-family:'Cascadia Code','Fira Code','Consolas',monospace}
+.info-item .num.c-accent{color:var(--accent)}
+.info-item .num.c-green{color:var(--green)}
+.info-item .num.c-red{color:var(--red)}
+.info-item .num.c-purple{color:var(--purple)}
+.info-item .lbl{font-size:.78em;color:var(--text-muted);margin-top:4px}
+
+/* ── Responsive ── */
+@media(max-width:900px){
+  .sidebar{display:none}
+  .main{margin-left:0;width:100%;max-width:100%;min-width:0;padding:24px 20px 60px}
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════ SIDEBAR ═══════════ -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <div class="title">GPU VRAM / 带宽<br>格式选型深度解析</div>
+    <div class="subtitle">GDDR6X · HBM3 · 渲染 · AI · 优化策略</div>
+  </div>
+  <nav>
+    <a href="#s1" class="l1">1. VRAM技术基础</a>
+    <a href="#s1-1" class="l2">1.1 GDDR vs HBM</a>
+    <a href="#s1-2" class="l2">1.2 带宽计算</a>
+    <a href="#s1-3" class="l2">1.3 内存控制器与总线</a>
+    <a href="#s2" class="l1">2. 渲染视角</a>
+    <a href="#s2-1" class="l2">2.1 纹理格式选型</a>
+    <a href="#s2-2" class="l2">2.2 Render Target带宽预算</a>
+    <a href="#s2-3" class="l2">2.3 光追/加速结构内存</a>
+    <a href="#s3" class="l1">3. AI视角</a>
+    <a href="#s3-1" class="l2">3.1 HBM对训练的影响</a>
+    <a href="#s3-2" class="l2">3.2 Batch Size × 带宽约束</a>
+    <a href="#s3-3" class="l2">3.3 模型并行与显存分布</a>
+    <a href="#s4" class="l1">4. 优化策略</a>
+    <a href="#s5" class="l1">5. 延伸阅读</a>
+  </nav>
+</aside>
+
+<!-- ═══════════ MAIN CONTENT ═══════════ -->
+<main class="main">
+
+<!-- HERO -->
+<section class="hero" id="top">
+  <h1>GPU VRAM / 带宽 / 格式选型深度解析</h1>
+  <div class="meta">
+    <span class="badge badge-blue">GDDR6X</span>
+    <span class="badge badge-purple">HBM3</span>
+    <span class="badge badge-green">渲染优化</span>
+    <span class="badge badge-yellow">AI/LLM</span>
+    <span class="badge badge-blue">Unreal Engine</span>
+  </div>
+  <blockquote class="note">
+    <strong>定位：</strong>从硬件物理层（GDDR vs HBM）到应用层（纹理格式、AI模型部署），串联"带宽从哪来 → 数据怎么存 → 瓶颈怎么破"的完整知识链。兼顾 UE5 实时渲染与 LLM 训练/推理双场景。<br>
+    <strong>数据基准：</strong>NVIDIA RTX 30/40/50 系列 (GDDR6X) · A100/H100/B100 (HBM2e/HBM3) · RTX 4090/5090 参考带宽。
+  </blockquote>
+</section>
+
+<!-- ═══════════ SEC 1: VRAM技术基础 ═══════════ -->
+<section id="s1">
+<h2>1. VRAM 技术基础</h2>
+
+<h3 id="s1-1">1.1 GDDR vs HBM — 两套显存体系</h3>
+
+<div class="info-grid">
+  <div class="info-item">
+    <div class="num c-accent">GDDR6X</div>
+    <div class="lbl">消费级·独立颗粒·PCB走线</div>
+  </div>
+  <div class="info-item">
+    <div class="num c-purple">HBM2e/HBM3</div>
+    <div class="lbl">数据中心·堆叠封装·硅中介层</div>
+  </div>
+  <div class="info-item">
+    <div class="num c-green">2.0+ TB/s</div>
+    <div class="lbl">A100 SXM5 理论带宽</div>
+  </div>
+  <div class="info-item">
+    <div class="num c-red">1.0 TB/s</div>
+    <div class="lbl">RTX 4090 理论带宽</div>
+  </div>
+</div>
+
+<div class="table-wrap"><table>
+<thead><tr><th>特性</th><th>GDDR6X (RTX 30/40/50)</th><th>HBM2e (A100)</th><th>HBM3 (H100)</th><th>HBM3e (B100/B200)</th></tr></thead>
+<tbody>
+<tr><td><strong>封装方式</strong></td><td>独立 BGA 颗粒，PCB 走线</td><td>堆叠封装 + 硅中介层</td><td>堆叠封装 + 硅中介层</td><td>堆叠封装 + 硅中介层 + CoWoS-L</td></tr>
+<tr><td><strong>单颗容量</strong></td><td>2 GB (16Gb)</td><td>16 GB / stack</td><td>24 GB / stack</td><td>36 GB / stack</td></tr>
+<tr><td><strong>典型带宽</strong></td><td>1.0 TB/s (384-bit)</td><td>2.0 TB/s (5120-bit)</td><td>3.35 TB/s (5120-bit)</td><td>8.0 TB/s (8192-bit)</td></tr>
+<tr><td><strong>总线宽度</strong></td><td>128 ~ 384 bit</td><td>5120 bit (5 stacks × 1024)</td><td>5120 bit</td><td>8192 bit</td></tr>
+<tr><td><strong>数据速率</strong></td><td>19.5 ~ 24 Gbps/pin</td><td>3.2 Gbps/pin</td><td>5.2 Gbps/pin</td><td>8 Gbps/pin</td></tr>
+<tr><td><strong>功耗效率</strong></td><td>~7 pJ/bit</td><td>~3.2 pJ/bit</td><td>~2.5 pJ/bit</td><td>~2.0 pJ/bit</td></tr>
+<tr><td><strong>总显存容量</strong></td><td>12 ~ 32 GB</td><td>40 / 80 GB</td><td>80 / 188 GB</td><td>192 GB</td></tr>
+<tr><td><strong>成本等级</strong></td><td>低</td><td>高</td><td>高</td><td>极高</td></tr>
+<tr><td><strong>代表产品</strong></td><td>RTX 4090, RTX 5090</td><td>A100 SXM5</td><td>H100 SXM5</td><td>B200</td></tr>
+</tbody>
+</table></div>
+
+<blockquote class="important">
+<strong>为什么 HBM 的 pin 速率慢但总带宽更高？</strong>HBM 核心理念是"用宽度换频率"：每个 pin 只跑 3~8 Gbps，但有 5120~8192 个 pin 并行传输。GDDR 则靠少数 pin 跑极高频率（19~24 Gbps），物理信号完整性限制了 pin 数上限。
+</blockquote>
+
+<h3 id="s1-2">1.2 带宽计算公式</h3>
+
+<div class="formula-box">
+  <div class="eq-label">基础公式（适用于 GDDR）</div>
+  <div class="eq">BW = clock &times; bus_width &times; 2 ÷ 8</div>
+  <div style="margin-top:8px;font-size:.82em;color:var(--text-muted)">
+    D<br>DR 每个时钟周期传两次数据（上升沿+下降沿），故 &times;2；÷8 将 bit 转为 byte
+  </div>
+</div>
+
+<div class="formula-box" style="border-color:var(--purple);">
+  <div class="eq-label">等效速率公式（数据手册常用写法）</div>
+  <div class="eq">BW = effective_data_rate &times; bus_width ÷ 8</div>
+  <div style="margin-top:8px;font-size:.82em;color:var(--text-muted)">
+    effective_data_rate 已包含 DDR &times;2 效应（如 21 Gbps/pin），直接 &times; bus_width &divide; 8 即可
+  </div>
+</div>
+
+<h4>实际计算案例</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>GPU</th><th>显存类型</th><th>Data Rate/pin</th><th>Bus Width</th><th>计算过程</th><th>总带宽</th></tr></thead>
+<tbody>
+<tr><td>RTX 3090</td><td>GDDR6X</td><td>19.5 Gbps</td><td>384 bit</td><td>19.5 &times; 384 &divide; 8</td><td><strong>936 GB/s</strong></td></tr>
+<tr><td>RTX 4090</td><td>GDDR6X</td><td>21 Gbps</td><td>384 bit</td><td>21 &times; 384 &divide; 8</td><td><strong>1008 GB/s</strong></td></tr>
+<tr><td>RTX 5090</td><td>GDDR7</td><td>28 Gbps</td><td>512 bit</td><td>28 &times; 512 &divide; 8</td><td><strong>1792 GB/s</strong></td></tr>
+<tr><td>A100 SXM5</td><td>HBM2e</td><td>3.2 Gbps</td><td>5120 bit</td><td>3.2 &times; 5120 &divide; 8</td><td><strong>2048 GB/s</strong></td></tr>
+<tr><td>H100 SXM5</td><td>HBM3</td><td>5.2 Gbps</td><td>5120 bit</td><td>5.2 &times; 5120 &divide; 8</td><td><strong>3352 GB/s</strong></td></tr>
+<tr><td>B200</td><td>HBM3e</td><td>8.0 Gbps</td><td>8192 bit</td><td>8.0 &times; 8192 &divide; 8</td><td><strong>8192 GB/s</strong></td></tr>
+</tbody>
+</table></div>
+
+<h4>带宽直观对比</h4>
+<div class="bar-chart">
+  <div class="bar-row">
+    <span class="bar-label">RTX 3090</span>
+    <div class="bar-track"><div class="bar-fill gddr" style="width:100%">936 GB/s</div></div>
+  </div>
+  <div class="bar-row">
+    <span class="bar-label">RTX 4090</span>
+    <div class="bar-track"><div class="bar-fill gddr" style="width:108%">1008 GB/s</div></div>
+  </div>
+  <div class="bar-row">
+    <span class="bar-label">RTX 5090 (GDDR7)</span>
+    <div class="bar-track"><div class="bar-fill gddr" style="width:192%">1792 GB/s</div></div>
+  </div>
+  <div class="bar-row">
+    <span class="bar-label">A100 (HBM2e)</span>
+    <div class="bar-track"><div class="bar-fill hbm" style="width:219%">2048 GB/s</div></div>
+  </div>
+  <div class="bar-row">
+    <span class="bar-label">H100 (HBM3)</span>
+    <div class="bar-track"><div class="bar-fill hbm" style="width:358%">3352 GB/s</div></div>
+  </div>
+  <div class="bar-row">
+    <span class="bar-label">B200 (HBM3e)</span>
+    <div class="bar-track"><div class="bar-fill hbm" style="width:875%">8192 GB/s</div></div>
+  </div>
+</div>
+<div style="font-size:.72em;color:var(--text-muted);margin-top:-6px;margin-bottom:12px;">基准线: RTX 3090 (936 GB/s = 100%)</div>
+
+<h3 id="s1-3">1.3 内存控制器与总线宽度</h3>
+
+<div class="card">
+<div class="card-title"><span class="badge badge-blue">关键概念</span> 内存控制器 = 显存的"调度员"</div>
+<ul>
+<li><strong>控制器数量</strong>决定总线宽度上限：每个 32-bit 内存控制器连接一片 GDDR 颗粒。</li>
+<li><strong>RTX 4090</strong>：12 个 32-bit 控制器 → 384-bit 总线，通常搭配 12 颗 2GB GDDR6X = 24GB。</li>
+<li><strong>RTX 4080</strong>：8 个 32-bit 控制器 → 256-bit 总线，带宽从 384-bit 的 1008 GB/s 降至 ~717 GB/s。</li>
+<li><strong>HBM 体系</strong>：每个 HBM Stack 自带 1024-bit 接口，通过硅中介层直接连接，无需 PCB 走线。</li>
+<li><strong>缓存层级补偿</strong>：总线较窄的 GPU 依赖更大的 L2 缓存来减少 VRAM 访问频率（Ada Lovelace L2 从 Ampere 的 6MB 暴增至 72MB）。</li>
+</ul>
+</div>
+
+<blockquote class="note">
+<strong>工程结论：</strong>带宽不是凭空来的——它是 <code>控制器数量</code> &times; <code>颗粒速率</code> 的乘积。芯片面积和成本限制控制器数量，物理极限限制每 pin 速率。HBM 通过"近存计算"（硅中介层短走线）突破了这两大限制。
+</blockquote>
+
+</section>
+
+<!-- ═══════════ SEC 2: 渲染视角 ═══════════ -->
+<section id="s2">
+<h2>2. 渲染视角 — 带宽是实时渲染的核心瓶颈</h2>
+
+<blockquote class="warning">
+<strong>UE5 / Nanite / Lumen 核心矛盾：</strong>几何和光照可以靠算力堆，但纹理采样、Render Target 读写、BVH 遍历的带宽消耗是刚性的。一帧 4K 渲染可能读写 100+ GB 显存数据，带宽不足直接掉帧。
+</blockquote>
+
+<h3 id="s2-1">2.1 纹理格式选型 — 带宽与质量的天平</h3>
+
+<p>纹理是 VRAM 的最大占用项。选择压缩格式不仅节省显存，<strong>更大幅减少采样带宽</strong>（因为纹理缓存在 L1/L2 中可按压缩块存储）。</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>格式</th><th>Block 大小</th><th>每像素位宽</th><th>4K (4096&times;4096) 大小</th><th>带宽节省 (vs RGBA8)</th><th>适用场景</th></tr></thead>
+<tbody>
+<tr><td><code>R8G8B8A8 UNORM</code></td><td>1x1</td><td>32 bpp (4 B)</td><td>64 MB</td><td>基准 (1x)</td><td>UI、精细法线、不压缩的数据纹理</td></tr>
+<tr><td><code>BC1 (DXT1)</code></td><td>4x4</td><td>4 bpp (0.5 B)</td><td>8 MB</td><td><span class="badge badge-green">8x</span></td><td>无 Alpha 的 Base Color、粗糙度</td></tr>
+<tr><td><code>BC3 (DXT5)</code></td><td>4x4</td><td>8 bpp (1 B)</td><td>16 MB</td><td><span class="badge badge-green">4x</span></td><td>带 Alpha 的 Base Color、法线 + 粗糙度</td></tr>
+<tr><td><code>BC5 (3Dc)</code></td><td>4x4</td><td>8 bpp (1 B)</td><td>16 MB</td><td><span class="badge badge-green">4x</span></td><td>两通道法线贴图 (RG 存储 XY)</td></tr>
+<tr><td><code>BC6H (HDR)</code></td><td>4x4</td><td>8 bpp (1 B)</td><td>16 MB</td><td><span class="badge badge-green">4x</span></td><td>HDR 环境贴图、光照贴图</td></tr>
+<tr><td><code>BC7</code></td><td>4x4</td><td>8 bpp (1 B)</td><td>16 MB</td><td><span class="badge badge-green">4x</span></td><td>高品质 Base Color（UE5 默认推荐）</td></tr>
+<tr><td><code>ASTC 6x6</code></td><td>6x6</td><td>3.56 bpp</td><td>~7.1 MB</td><td><span class="badge badge-green">9x</span></td><td>移动端通用压缩格式</td></tr>
+</tbody>
+</table></div>
+
+<div class="card">
+<div class="card-title"><span class="badge badge-yellow">带宽视角</span> 每次纹理采样 = 带宽账单</div>
+<p>假设 4K 分辨率全屏 Pass，每像素从 8 张纹理各采样 1 次（PBR 常见情况）：</p>
+<div class="table-wrap"><table>
+<thead><tr><th>格式</th><th>每像素字节</th><th>全屏采样带宽 (8 张)</th><th>60 FPS 时每秒</th></tr></thead>
+<tbody>
+<tr><td>RGBA8 × 8</td><td>32 B</td><td>~265 MB/frame</td><td><span class="badge badge-red">~15.9 GB/s</span></td></tr>
+<tr><td>BC3 × 8</td><td>8 B</td><td>~66 MB/frame</td><td><span class="badge badge-green">~4.0 GB/s</span></td></tr>
+<tr><td>BC7 × 8</td><td>8 B</td><td>~66 MB/frame</td><td><span class="badge badge-green">~4.0 GB/s</span></td></tr>
+</tbody></table></div>
+<p style="margin-top:10px;"><strong>结论：</strong>BCn 压缩将纹理采样带宽降到 1/4。RTX 4090 有 1008 GB/s 带宽，15.9 GB/s 看似不多，但加上 G-Buffer 读写、Shadow Map、SSR、Lumen 等多 Pass 叠加，未压缩纹理的带宽消耗极易成为瓶颈。</p>
+</div>
+
+<h3 id="s2-2">2.2 Render Target 带宽预算</h3>
+
+<p>Render Target 是每帧读写量最大的带宽消耗项。选择正确的格式直接决定 G-Buffer 占用和带宽。</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>格式</th><th>每像素字节</th><th>4K RT (3840&times;2160)</th><th>典型用途</th><th>备注</th></tr></thead>
+<tbody>
+<tr><td><code>R8G8B8A8 UNORM</code></td><td>4 B</td><td>~31.6 MB</td><td>LDR 颜色、UI</td><td>精度有限，<1 的 HDR 值丢失</td></tr>
+<tr><td><code>R11G11B10 Float</code></td><td>4 B</td><td>~31.6 MB</td><td>HDR 颜色缓冲（UE5 常用）</td><td>无 Alpha，R/G 有 6 bit 尾数，B 仅 5 bit</td></tr>
+<tr><td><code>R16G16B16A16 Float</code></td><td>8 B</td><td>~63.3 MB</td><td>高精度 HDR、法线、运动矢量</td><td>16-bit float 尾数 10 bit，绝大多数视觉够用</td></tr>
+<tr><td><code>R32G32B32A32 Float</code></td><td>16 B</td><td>~126.6 MB</td><td>世界空间坐标、高精度累加</td><td>超大带宽消耗，仅必要时使用</td></tr>
+<tr><td><code>R32 Float</code></td><td>4 B</td><td>~31.6 MB</td><td>深度缓冲</td><td>推荐 D32_SFLOAT，比 D24_S8 更省带宽</td></tr>
+<tr><td><code>R10G10B10A2 UNORM</code></td><td>4 B</td><td>~31.6 MB</td><td>低精度 HDR、打包数据</td><td>10 bit/通道，HDR10 兼容</td></tr>
+</tbody>
+</table></div>
+
+<div class="card">
+<div class="card-title"><span class="badge badge-red">典型 UE5 GBuffer 带宽评估</span></div>
+<p>UE5 Deferred Rendering 典型 GBuffer 布局（4K 分辨率）：</p>
+<pre><code>RT0: SceneColor       R11G11B10_Float   4 B/px  =  ~31.6 MB
+RT1: GBufferA         R8G8B8A8_UNORM     4 B/px  =  ~31.6 MB   (Normal RG + PerObjectGBuffer)
+RT2: GBufferB         R8G8B8A8_UNORM     4 B/px  =  ~31.6 MB   (Metallic, Specular, Roughness + ShadingID)
+RT3: GBufferC         R8G8B8A8_UNORM     4 B/px  =  ~31.6 MB   (BaseColor RGB + AO)
+Depth: SceneDepth     R32_FLOAT          4 B/px  =  ~31.6 MB
+Velocity:             R16G16_Float       4 B/px  =  ~31.6 MB
+
+GBuffer 总大小:     ~189.6 MB
+每帧最少读写:        ~379 MB (全写一次 + 光照 Pass 读一次)
+60 FPS 带宽需求:     ~22.7 GB/s  ← 仅 GBuffer，不含纹理、Shadow、Lumen</code></pre>
+</div>
+
+<h3 id="s2-3">2.3 光追 / 加速结构内存</h3>
+
+<p>DXR/RTX 光线追踪的 BVH (Bounding Volume Hierarchy) 和 TLAS (Top-Level Acceleration Structure) / BLAS 消耗额外显存和带宽。</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>结构</th><th>每实例/几何体</th><th>10 万实例场景</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td><strong>BLAS (Bottom-Level AS)</strong></td><td>~0.5-2 MB / mesh</td><td>取决于 mesh 数量</td><td>每个静态网格一个 BLAS，含三角形数据</td></tr>
+<tr><td><strong>TLAS (Top-Level AS)</strong></td><td>~64-128 B / instance</td><td>~6.4 - 12.8 MB</td><td>场景级别实例索引 + 变换矩阵</td></tr>
+<tr><td><strong>Shader Binding Table</strong></td><td>~64 B / ray type / instance</td><td>~19 MB (3 types)</td><td>每个实例每种 Ray Type 一个记录</td></tr>
+<tr><td><strong>TLAS 更新带宽</strong></td><td>—</td><td>~每秒数 MB</td><td>动态场景每帧重建/Refit TLAS</td></tr>
+</tbody>
+</table></div>
+
+<blockquote class="warning">
+<strong>Nanite + Lumen 光追场景：</strong>Nanite 几何体需要构建 BLAS。虽然 Nanite 的 Cluster 级别 BVH 已内建，但在硬件光追路径下仍需生成 DXR BLAS。大世界开放场景中，BVH 内存可达数百 MB 至数 GB，必须做好流式加载和 LOD 切换。
+</blockquote>
+
+</section>
+
+<!-- ═══════════ SEC 3: AI视角 ═══════════ -->
+<section id="s3">
+<h2>3. AI 视角 — 显存带宽决定大模型生死</h2>
+
+<blockquote class="important">
+<strong>核心不等式：</strong>在 LLM 推理和训练中，瓶颈往往不是 TFLOPS（算力），而是 <strong>显存容量 + 带宽</strong>。模型能不能跑起来看容量，跑多快看带宽。
+</blockquote>
+
+<h3 id="s3-1">3.1 HBM 对 AI 训练/推理的碾压级优势</h3>
+
+<div class="table-wrap"><table>
+<thead><tr><th>指标</th><th>RTX 4090 (GDDR6X)</th><th>A100 80GB (HBM2e)</th><th>H100 80GB (HBM3)</th><th>B200 (HBM3e)</th></tr></thead>
+<tbody>
+<tr><td><strong>显存 (VRAM)</strong></td><td>24 GB</td><td>80 GB</td><td>80 GB / 188 GB</td><td>192 GB</td></tr>
+<tr><td><strong>带宽</strong></td><td>1,008 GB/s</td><td>2,039 GB/s</td><td>3,352 GB/s</td><td>8,192 GB/s</td></tr>
+<tr><td><strong>带宽 / 显存比</strong></td><td>42 s⁻¹</td><td>25.5 s⁻¹</td><td>41.9 s⁻¹</td><td>42.7 s⁻¹</td></tr>
+<tr><td><strong>能否装下 Llama-3 70B (FP16)</strong></td><td><span class="badge badge-red">否 (需 140 GB)</span></td><td><span class="badge badge-green">可 (2 &times; A100)</span></td><td><span class="badge badge-green">可 (2 &times; H100)</span></td><td><span class="badge badge-green">可 (1 &times; B200)</span></td></tr>
+<tr><td><strong>Llama-3 8B 推理吞吐</strong></td><td>~130 tok/s</td><td>~200 tok/s</td><td>~280 tok/s</td><td>~600 tok/s</td></tr>
+<tr><td><strong>NVLink / NVSwitch</strong></td><td>无 (仅 PCIe 4.0)</td><td>NVLink 600 GB/s</td><td>NVSwitch 900 GB/s</td><td>NVSwitch 1800 GB/s</td></tr>
+</tbody>
+</table></div>
+
+<blockquote class="note">
+<strong>带宽/显存比（Bandwidth / Capacity Ratio）：</strong>这个比率反映"需要多少秒才能把全部显存读一次"。比值越低，意味着显存利用率受带宽限制越严重。GDDR 和 HBM 在此指标上差异不大（都在 25~43 s⁻¹ 范围），但 HBM 胜在绝对容量 + 绝对带宽双高。
+</blockquote>
+
+<h3 id="s3-2">3.2 Batch Size × 带宽约束 — 为什么显存没满就跑不动</h3>
+
+<div class="card">
+<div class="card-title"><span class="badge badge-blue">关键公式</span> 模型推理带宽需求</div>
+<div class="formula-box" style="border-color:var(--green);">
+  <div class="eq-label">Decode 阶段带宽下限（Memory-Bound）</div>
+  <div class="eq">BW_min = model_params &times; bytes_per_param &times; tokens_per_second</div>
+  <div style="margin-top:8px;font-size:.82em;color:var(--text-muted)">
+    Decode 阶段每个 token 必须读取全部模型权重一次 → 吞吐被带宽硬限制
+  </div>
+</div>
+
+<h4>案例分析：Llama-3 8B 在 RTX 4090 上的推理</h4>
+<pre><code>模型参数:     8B (80 亿)
+精度:        FP16 (2 bytes/param)
+模型权重:     8B × 2B = 16 GB
+KV Cache:    与上下文长度成正比，32K context ≈ 4-8 GB
+总显存占用:   ~22 GB (接近 24 GB 上限)
+
+带宽需求 (每token):
+  需读取全部 16 GB 权重 → 每个 token 消耗 16 GB 内存读取
+  RTX 4090 带宽 1008 GB/s → 理论最大: 1008 / 16 = 63 tok/s
+  实际可达 50-60 tok/s (考虑 KV Cache 读写和计算开销)
+
+Batch Size 1:  50 tok/s  ✓ 内存够
+Batch Size 4:  200 tok/s 理论，但显存仅能承载   ≈ 48 GB (4 &times; 12 GB per batch)
+               → 24 GB VRAM 不够，无法跑 Batch Size 4</code></pre>
+</div>
+
+<div class="card">
+<div class="card-title"><span class="badge badge-yellow">训练阶段</span> 激活内存是批大小的杀手</div>
+<p>训练时除了模型权重（16 GB for 8B FP16），还需要存储：</p>
+<ul>
+<li><strong>优化器状态：</strong>AdamW 需 2 个 momentum buffer = 2 &times; 模型大小 → 额外 32 GB (FP32)</li>
+<li><strong>梯度：</strong>1 &times; 模型大小 → 额外 8 GB (FP16)</li>
+<li><strong>激活值：</strong>与 batch size &times; seq_len 成正比，是最大的变量</li>
+</ul>
+<pre><code>Llama-3 8B 全参数微调 (FP16 mixed precision + AdamW):
+  权重:      16 GB
+  优化器:    32 GB (momentum + variance in FP32)
+  梯度:       8 GB
+  ─────────────────
+  基础固定:   56 GB
+  激活值:     ~2-8 GB / batch &times; seq_len
+  
+  → 单卡 24 GB 完全不可训练
+  → 即使 8 &times; A100 80GB，batch size 也受激活内存限制</code></pre>
+</div>
+
+<h4>激活检查点 (Activation Checkpointing / Gradient Checkpointing)</h4>
+<blockquote class="note">
+<strong>以计算换内存：</strong>不保存所有层的中间激活，反向传播时重新计算。可将激活内存从 O(n_layers) 降至 O(sqrt(n_layers)) 或 O(1)。代价是增加约 33% 的前向计算量。这是训练大模型的标配技术。
+</blockquote>
+
+<h3 id="s3-3">3.3 模型并行与显存分布</h3>
+
+<div class="table-wrap"><table>
+<thead><tr><th>并行策略</th><th>显存影响</th><th>带宽需求</th><th>适用场景</th></tr></thead>
+<tbody>
+<tr><td><strong>数据并行 (DP)</strong></td><td>每卡持完整模型副本<br><span class="badge badge-red">× N 显存冗余</span></td><td>梯度 AllReduce 需高卡间带宽</td><td>小模型 + 多数据</td></tr>
+<tr><td><strong>张量并行 (TP)</strong></td><td>权重按层内切分到各卡<br><span class="badge badge-green">÷ N 每卡显存</span></td><td>每层输出需 AllReduce<br>对卡间带宽要求极高 (NVLink)</td><td>单层过大，一张卡放不下</td></tr>
+<tr><td><strong>流水线并行 (PP)</strong></td><td>权重按层间切分<br><span class="badge badge-green">÷ N 每卡显存</span></td><td>仅相邻层通信，带宽需求低</td><td>层数多的极深模型</td></tr>
+<tr><td><strong>ZeRO-1 (DeepSpeed)</strong></td><td>优化器状态分片<br><span class="badge badge-green">÷ N 优化器内存</span></td><td>类似 DP，梯度 Reduce-Scatter</td><td>优化器内存是瓶颈时</td></tr>
+<tr><td><strong>ZeRO-2</strong></td><td>+ 梯度分片<br><span class="badge badge-green">÷ N 梯度 + 优化器</span></td><td>同 ZeRO-1</td><td>标准训练方案</td></tr>
+<tr><td><strong>ZeRO-3</strong></td><td>+ 权重分片<br><span class="badge badge-green">÷ N 全部</span></td><td>需 AllGather 权重<br>对卡间带宽要求高</td><td>极大规模模型训练</td></tr>
+</tbody>
+</table></div>
+
+<blockquote class="important">
+<strong>张量并行的核心：</strong>把一个线性层 W (d_model &times; d_ff) 按列或按行切分到多张 GPU，每张 GPU 只存储 W/N 的权重。前向传播时各 GPU 计算局部结果，再通过 AllReduce 同步。这需要 NVLink 级别的带宽（≥300 GB/s），PCIe 带宽（64 GB/s）会成为瓶颈。
+</blockquote>
+
+</section>
+
+<!-- ═══════════ SEC 4: 优化策略 ═══════════ -->
+<section id="s4">
+<h2>4. 优化策略 — 从存储精度到内存池</h2>
+
+<h3>4.1 存储精度抉择</h3>
+
+<div class="table-wrap"><table>
+<thead><tr><th>精度</th><th>字节/值</th><th>4B 模型</th><th>8B 模型</th><th>70B 模型</th><th>405B 模型</th><th>适用场景</th></tr></thead>
+<tbody>
+<tr><td><strong>FP32</strong></td><td>4 B</td><td>16 GB</td><td>32 GB</td><td>280 GB</td><td>1620 GB</td><td>训练主副本、优化器状态</td></tr>
+<tr><td><strong>FP16 / BF16</strong></td><td>2 B</td><td>8 GB</td><td>16 GB</td><td>140 GB</td><td>810 GB</td><td>推理、前向传播、权重存储</td></tr>
+<tr><td><strong>FP8 (E4M3)</strong></td><td>1 B</td><td>4 GB</td><td>8 GB</td><td>70 GB</td><td>405 GB</td><td>H100+ 推理、部分训练 (transformer engine)</td></tr>
+<tr><td><strong>INT8</strong></td><td>1 B</td><td>4 GB</td><td>8 GB</td><td>70 GB</td><td>405 GB</td><td>量化推理（需校准）</td></tr>
+<tr><td><strong>INT4 / NF4</strong></td><td>0.5 B</td><td>2 GB</td><td>4 GB</td><td>35 GB</td><td>~203 GB</td><td>低精度推理 (GPTQ, AWQ, bitsandbytes)</td></tr>
+<tr><td><strong>FP4 (E2M1)</strong></td><td>0.5 B</td><td>2 GB</td><td>4 GB</td><td>35 GB</td><td>~203 GB</td><td>B200 原生支持，极端量化</td></tr>
+</tbody>
+</table></div>
+
+<h3>4.2 模型显存可视化 — 不同精度下各规模模型占用</h3>
+
+<div class="mem-calc">
+  <div class="row header">
+    <span class="name">模型</span>
+    <span class="val">参数</span>
+    <span class="val">FP16 (2B)</span>
+    <span class="val">FP8 (1B)</span>
+    <span class="val">FP4 (0.5B)</span>
+    <span style="flex:1;text-align:center">显存占用 (基准: 80 GB H100)</span>
+  </div>
+
+  <div class="row">
+    <span class="name">Llama-3 8B</span>
+    <span class="val">8B</span>
+    <span class="val"><strong>16 GB</strong></span>
+    <span class="val">8 GB</span>
+    <span class="val">4 GB</span>
+    <div class="bar-wrap"><div class="bar-inner fp16" style="width:20%">20%</div></div>
+  </div>
+
+  <div class="row">
+    <span class="name">Llama-3 70B</span>
+    <span class="val">70B</span>
+    <span class="val"><strong>140 GB</strong></span>
+    <span class="val">70 GB</span>
+    <span class="val">35 GB</span>
+    <div class="bar-wrap"><div class="bar-inner fp8" style="width:88%">88%</div></div>
+  </div>
+
+  <div class="row">
+    <span class="name">Llama-3 405B</span>
+    <span class="val">405B</span>
+    <span class="val"><strong>810 GB</strong></span>
+    <span class="val">405 GB</span>
+    <span class="val">~203 GB</span>
+    <div class="bar-wrap"><div class="bar-inner fp4" style="width:100%">253%</div></div>
+  </div>
+
+  <div class="row">
+    <span class="name">GPT-4 (推测)</span>
+    <span class="val">~1.8T</span>
+    <span class="val"><strong>~3.6 TB</strong></span>
+    <span class="val">~1.8 TB</span>
+    <span class="val">~900 GB</span>
+    <div class="bar-wrap"><div class="bar-inner fp4" style="width:100%">1125%</div></div>
+  </div>
+
+  <div class="row">
+    <span class="name">DeepSeek-V3</span>
+    <span class="val">671B (37B active)</span>
+    <span class="val"><strong>~1.34 TB</strong></span>
+    <span class="val">~671 GB</span>
+    <span class="val">~336 GB</span>
+    <div class="bar-wrap"><div class="bar-inner fp8" style="width:100%">839%</div></div>
+  </div>
+
+  <div class="row">
+    <span class="name">Qwen2.5 72B</span>
+    <span class="val">72B</span>
+    <span class="val"><strong>144 GB</strong></span>
+    <span class="val">72 GB</span>
+    <span class="val">36 GB</span>
+    <div class="bar-wrap"><div class="bar-inner fp8" style="width:90%">90%</div></div>
+  </div>
+</div>
+<div style="font-size:.72em;color:var(--text-muted);margin-top:-8px;margin-bottom:16px;">柱状条以 80 GB H100 为基准 (100% = 80 GB)。纯权重显存，不含 KV Cache 和激活值。</div>
+
+<h3>4.3 梯度累积 — 模拟大 Batch Size</h3>
+
+<div class="card">
+<div class="card-title"><span class="badge badge-green">技巧</span> Gradient Accumulation</div>
+<p><strong>原理：</strong>用小 batch 多次前向+反向，累积梯度但不更新权重，累积 N 步后等效于 batch_size &times; N 的效果。</p>
+<pre><code>期望:   Batch Size = 128 (显存不够)
+实际:   Micro Batch = 8, Accumulation Steps = 16
+        → 每次处理 8 个样本，梯度累加 16 次后统一优化器更新
+        → 等效 Batch Size 128，显存仅需原来的 1/16</code></pre>
+<p style="margin-top:8px;"><strong>代价：</strong>训练速度线性下降（16 次 micro-batch = 16 倍的反向传播时间），但模型质量与真实大 Batch 完全等价。这是显存受限时的标准妥协。</p>
+</div>
+
+<h3>4.4 内存池与资源别名</h3>
+
+<div class="card">
+<div class="card-title"><span class="badge badge-blue">D3D12 / Vulkan</span> 显存管理策略</div>
+<ul>
+<li><strong>资源别名 (Resource Aliasing)：</strong>两个生命周期不重叠的 Render Target 复用同一块物理显存（D3D12 CreatePlacedResource + Aliasing Barrier）。</li>
+<li><strong>Ring Buffer 分配器：</strong>按帧循环使用一块大显存区域作为临时缓冲区，避免频繁分配。</li>
+<li><strong>Texture Streaming：</strong>只加载当前可见 Mip 等级，降低 VRAM 占用（UE5 内置 Texture Streaming Pool）。</li>
+<li><strong>Nanite VisBuffer：</strong>Nanite 光栅化后的 Visibility Buffer 仅存储 Triangle ID + Depth (8 bytes/px)，远小于完整的 GBuffer，大幅降低带宽。</li>
+</ul>
+</div>
+
+<h3>4.5 FP8 训练 — H100/B200 时代的关键跃迁</h3>
+
+<div class="card">
+<div class="card-title"><span class="badge badge-purple">NVIDIA Transformer Engine</span></div>
+<p><strong>FP8 (E4M3)：</strong>指数 4 bit + 尾数 3 bit，动态范围足够覆盖神经网络99%的激活值范围。H100 引入原生 FP8 Tensor Core，理论算力是 FP16 的 2x。B200 进一步支持 FP4。</p>
+<div class="table-wrap"><table>
+<thead><tr><th>操作</th><th>精度</th><th>H100 算力</th><th>vs FP16</th></tr></thead>
+<tbody>
+<tr><td>矩阵乘累加</td><td>FP8 in, FP32 accumulate</td><td>1979 TFLOPS</td><td><span class="badge badge-green">2x</span></td></tr>
+<tr><td>矩阵乘累加</td><td>FP16 in, FP32 accumulate</td><td>989 TFLOPS</td><td>基准</td></tr>
+<tr><td>Conv / GEMM</td><td>INT8</td><td>1979 TOPS</td><td><span class="badge badge-green">2x</span></td></tr>
+<tr><td>矩阵乘累加 (B200)</td><td>FP4</td><td>~9000 TFLOPS</td><td><span class="badge badge-green">9x vs H100 FP16</span></td></tr>
+</tbody>
+</table></div>
+<p style="margin-top:10px;">FP8 训练关键在于"逐层缩放因子 (per-tensor scaling factor)"，在 GEMM 前后动态统计数值范围，将 FP16/FP32 主副本缩放映射到 FP8，前向和反向均以 FP8 计算，主权重仍以 FP16/FP32 存储。权衡：额外存储 scaling factor（占模型<0.1%），换来 2x 吞吐 + 50% 显存节省。</p>
+</div>
+
+</section>
+
+<!-- ═══════════ SEC 5: 延伸阅读 ═══════════ -->
+<section id="s5">
+<h2>5. 延伸阅读与参考来源</h2>
+
+<div class="card">
+<div class="card-title"><span class="badge badge-blue">快速自查清单</span> 团队在做项目时检查这些点</div>
+<ol>
+<li><strong>纹理压缩覆盖率</strong> — 是否所有非数据纹理都用了 BC7/BC5？</li>
+<li><strong>Render Target 格式</strong> — SceneColor 是否用 R11G11B10 而非 RGBA16F？</li>
+<li><strong>GBuffer 布局</strong> — 是否按 Nanite DBuffer / Visibility Buffer 路线减少了 GBuffer 带宽？</li>
+<li><strong>BVH 内存</strong> — 光追场景的 TLAS/BLAS 总占用是否监控并在 Budget 内？</li>
+<li><strong>模型部署精度</strong> — LLM 推理是否用了 FP8/INT4 量化？能否在目标显存下跑通？</li>
+<li><strong>卡间通信</strong> — 多卡训练是否用了 NVLink/NVSwitch？TP 方案是否匹配卡间带宽？</li>
+<li><strong>激活检查点</strong> — 训练大模型是否开启了 Gradient Checkpointing？</li>
+</ol>
+</div>
+
+<h3>关键数据速查</h3>
+
+<div class="table-wrap"><table>
+<thead><tr><th>条目</th><th>数值</th><th>来源/备注</th></tr></thead>
+<tbody>
+<tr><td>RTX 4090 带宽</td><td>1008 GB/s</td><td>21 Gbps/pin &times; 384-bit / 8</td></tr>
+<tr><td>RTX 5090 带宽</td><td>1792 GB/s</td><td>28 Gbps/pin &times; 512-bit / 8 (GDDR7)</td></tr>
+<tr><td>H100 SXM5 带宽</td><td>3352 GB/s</td><td>5.2 Gbps/pin &times; 5120-bit / 8</td></tr>
+<tr><td>B200 带宽</td><td>8192 GB/s</td><td>8.0 Gbps/pin &times; 8192-bit / 8</td></tr>
+<tr><td>NVSwitch (H100)</td><td>900 GB/s / GPU</td><td>8 GPU 全互联 (DGX H100)</td></tr>
+<tr><td>BC7 压缩比 (vs RGBA8)</td><td>4:1</td><td>8 bpp vs 32 bpp</td></tr>
+<tr><td>FP16 模型内存</td><td>2 bytes / param</td><td>BF16 等同</td></tr>
+<tr><td>FP8 模型内存</td><td>1 byte / param</td><td>E4M3，H100+</td></tr>
+<tr><td>AdamW 优化器开销</td><td>8 bytes / param</td><td>2 momentum buffers &times; FP32</td></tr>
+<tr><td>Llama-3 8B 推理 (RTX 4090)</td><td>~50 tok/s</td><td>Memory-bound，带宽限制</td></tr>
+</tbody>
+</table></div>
+
+<h3>参考来源</h3>
+<ul>
+<li>NVIDIA Ada Lovelace Whitepaper — RTX 40 系列架构与显存子系统</li>
+<li>NVIDIA H100 Tensor Core GPU Architecture Whitepaper — HBM3 规格与 SM 设计</li>
+<li>NVIDIA B200 / Blackwell Architecture Whitepaper — HBM3e 与 FP4 Transformer Engine</li>
+<li>Micron GDDR6X / GDDR7 Datasheet — 颗粒级数据速率与功耗</li>
+<li>JEDEC HBM3 / HBM3e Standard — 堆叠显存接口规范</li>
+<li>Unreal Engine 5 Documentation — GBuffer Layout, Nanite VisBuffer, Lumen</li>
+<li>Microsoft D3D12 Raytracing Spec — BVH / TLAS / BLAS 内存模型</li>
+<li>HuggingFace Transformers — Model Memory Calculator</li>
+<li>DeepSpeed ZeRO Paper — 优化器/梯度/权重分片策略</li>
+<li>vLLM / llama.cpp — LLM 推理显存优化实践</li>
+</ul>
+
+</section>
+
+</main>
+
+</body>
+</html>

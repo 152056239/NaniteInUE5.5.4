@@ -78,6 +78,6 @@ void MainCS(){
     //hierarchy node -> cluster :index
     //hierarchy node -> child node -> OutResult
     //0->1091 : 1092 uint => 
-    FHierarchyNodeSlice hierarchyNodeSlice=GetHierarchyNodeSlice(HierarchyBuffer,20,0);
+    FHierarchyNodeSlice hierarchyNodeSlice=GetHierarchyNodeSlice(HierarchyBuffer,0,1);
     OutResult.Store3(0,asuint(hierarchyNodeSlice.BoxBoundsCenter));
 }

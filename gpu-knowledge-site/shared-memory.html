@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPU Shared Memory 详解 — 共享内存 / Bank / 冲突 / 广播</title>
+<style>
+:root {
+  --bg: #f7f9f8;
+  --bg-alt: #edf2f2;
+  --bg-card: #ffffff;
+  --border: #d8e0e3;
+  --text: #17242b;
+  --text-muted: #5c6b73;
+  --accent: #087f7b;
+  --accent2: #b96f00;
+  --green: #477b3b;
+  --red: #b7433d;
+  --yellow: #b96f00;
+  --purple: #71558f;
+  --cyan: #315fa8;
+  --pink: #b7433d;
+  --code-bg: #f0f4f4;
+  --radius: 6px;
+  font-size: 15px;
+  --sidebar-w: 280px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans SC',sans-serif;background:var(--bg);color:var(--text);line-height:1.75;display:flex;min-height:100vh}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* ── Typography ── */
+h1{font-size:2em;font-weight:800;margin:0 0 4px;color:#17242b;border-bottom:2px solid var(--border);padding-bottom:12px}
+h2{font-size:1.35em;font-weight:700;margin:48px 0 14px;color:#1a2c35;border-bottom:1px solid var(--border);padding-bottom:8px}
+h3{font-size:1.1em;font-weight:600;margin:32px 0 10px;color:#1a2c35}
+h4{font-size:1em;font-weight:600;margin:22px 0 8px;color:var(--text)}
+p{margin:10px 0}
+ul,ol{padding-left:24px;margin:8px 0}
+li{margin:4px 0}
+strong{color:#17242b}
+code{font-family:'Cascadia Code','Fira Code','JetBrains Mono','Consolas',monospace;font-size:.88em;background:var(--code-bg);border:1px solid var(--border);color:var(--accent2);border-radius:4px;padding:2px 6px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:16px 20px;overflow-x:auto;margin:14px 0;line-height:1.55}
+pre code{background:none;border:none;padding:0;color:var(--text);font-size:.85em}
+blockquote{border-left:3px solid var(--accent);padding:10px 18px;margin:14px 0;background:rgba(8,127,123,.03);border-radius:0 var(--radius) var(--radius) 0;color:var(--text-muted)}
+blockquote.warning{border-left-color:var(--red);background:rgba(183,67,61,.03)}
+blockquote.important{border-left-color:var(--purple);background:rgba(113,85,143,.03)}
+blockquote.note{border-left-color:var(--green);background:rgba(71,123,59,.03)}
+blockquote.pitfall{border-left-color:var(--yellow);background:rgba(185,111,0,.03)}
+
+/* ── Tables ── */
+.table-wrap{overflow-x:auto;margin:14px 0}
+table{width:100%;border-collapse:collapse;font-size:.92em}
+thead{background:var(--bg-alt)}
+th{text-align:left;padding:10px 14px;border:1px solid var(--border);font-weight:600;color:#3b4c54;white-space:nowrap}
+td{padding:8px 14px;border:1px solid var(--border);vertical-align:top}
+tr:nth-child(even){background:rgba(0,0,0,0)}
+tr:hover{background:rgba(8,127,123,.04)}
+
+/* ── Badges ── */
+.badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:.78em;font-weight:600}
+.badge-green{background:rgba(71,123,59,.1);color:var(--green)}
+.badge-red{background:rgba(183,67,61,.1);color:var(--red)}
+.badge-yellow{background:rgba(185,111,0,.1);color:var(--yellow)}
+.badge-blue{background:rgba(49,95,168,.1);color:var(--cyan)}
+.badge-purple{background:rgba(113,85,143,.1);color:var(--purple)}
+.badge-cyan{background:rgba(49,95,168,.1);color:var(--cyan)}
+.badge-pink{background:rgba(183,67,61,.1);color:var(--pink)}
+
+/* ── Cards ── */
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:18px 22px;margin:14px 0}
+.card-title{font-weight:700;color:#17242b;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.card-success{background:rgba(71,123,59,.04);border-color:rgba(71,123,59,.2)}
+.card-danger{background:rgba(183,67,61,.04);border-color:rgba(183,67,61,.2)}
+.card-warn{background:rgba(185,111,0,.04);border-color:rgba(185,111,0,.2)}
+.card-info{background:rgba(8,127,123,.04);border-color:rgba(8,127,123,.2)}
+.card-purple{background:rgba(113,85,143,.04);border-color:rgba(113,85,143,.2)}
+
+/* ── Architecture Diagram Box ── */
+.diagram-box{
+  background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);
+  padding:22px 28px;margin:16px 0;font-family:'Cascadia Code','Fira Code','JetBrains Mono','Consolas',monospace;
+  font-size:.82em;line-height:1.85;white-space:pre;overflow-x:auto;color:var(--text);
+}
+.diagram-box .kw{color:var(--accent)}
+.diagram-box .cm{color:var(--text-muted)}
+.diagram-box .hl{color:var(--yellow);font-weight:600}
+.diagram-box .fn{color:var(--purple)}
+.diagram-box .gr{color:var(--green)}
+.diagram-box .rd{color:var(--red)}
+.diagram-box .cy{color:var(--cyan)}
+
+/* ── Comparison Grid ── */
+.compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+@media(max-width:700px){.compare-grid{grid-template-columns:1fr}}
+.compare-bad{background:rgba(183,67,61,.03);border:1px solid rgba(183,67,61,.2);border-radius:var(--radius);padding:14px 18px}
+.compare-good{background:rgba(71,123,59,.03);border:1px solid rgba(71,123,59,.2);border-radius:var(--radius);padding:14px 18px}
+.compare-bad .compare-label{color:var(--red);font-weight:700;font-size:.9em;margin-bottom:6px}
+.compare-good .compare-label{color:var(--green);font-weight:700;font-size:.9em;margin-bottom:6px}
+
+/* ── Step Flow ── */
+.step-flow{padding-left:0;list-style:none}
+.step-flow li{display:flex;align-items:flex-start;gap:12px;padding:8px 0}
+.step-flow .step-num{background:var(--accent);color:#fff;min-width:26px;height:26px;border-radius:50%;text-align:center;line-height:26px;font-size:.78em;font-weight:700;flex-shrink:0}
+.step-flow .step-num.sm-purple{background:var(--purple)}
+.step-flow .step-num.sm-green{background:var(--green)}
+.step-flow .step-num.sm-orange{background:var(--accent2)}
+
+/* ── Bank illustration ── */
+.bank-grid{display:flex;gap:3px;flex-wrap:wrap;margin:10px 0}
+.bank-cell{width:32px;height:22px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;border:1px solid}
+.bank-cell-idle{background:rgba(92,107,115,.06);border-color:rgba(92,107,115,.15);color:var(--text-muted)}
+.bank-cell-active{background:rgba(71,123,59,.1);border-color:rgba(71,123,59,.3);color:var(--green)}
+.bank-cell-conflict{background:rgba(183,67,61,.1);border-color:rgba(183,67,61,.3);color:var(--red);animation:pulse .8s ease-in-out infinite alternate}
+.bank-cell-broadcast{background:rgba(8,127,123,.1);border-color:rgba(8,127,123,.3);color:var(--accent)}
+@keyframes pulse{from{opacity:.7}to{opacity:1}}
+
+/* ── Inline highlight ── */
+.hl-green{color:var(--green)}
+.hl-red{color:var(--red)}
+.hl-blue{color:var(--accent)}
+.hl-yellow{color:var(--yellow)}
+.hl-purple{color:var(--purple)}
+.hl-cyan{color:var(--cyan)}
+
+/* ── Subtitle ── */
+.doc-subtitle{color:var(--text-muted);font-size:1em;margin:0 0 8px}
+.doc-meta{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0 4px;font-size:.82em;color:var(--text-muted)}
+.sep{color:var(--border)}
+
+/* ── Key-Concept Box ── */
+.key-concept{background:rgba(113,85,143,.04);border:1px solid rgba(113,85,143,.2);border-radius:var(--radius);padding:16px 20px;margin:14px 0}
+.key-concept-title{font-weight:700;color:var(--purple);font-size:.92em;margin-bottom:6px}
+
+/* ── Ext Links ── */
+.ext-links{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}
+.ext-link{display:flex;align-items:center;gap:6px;padding:8px 14px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);font-size:.88em;transition:border-color .2s,background .2s;text-decoration:none;color:var(--text)}
+.ext-link:hover{text-decoration:none;border-color:var(--accent);background:rgba(8,127,123,.04)}
+.ext-link-icon{font-size:1.1em}
+
+/* ── Mem Hierarchy diagram ── */
+.mem-hier{font-family:'Cascadia Code','Fira Code','JetBrains Mono','Consolas',monospace;font-size:.8em;line-height:1.7;white-space:pre;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:20px 24px;margin:14px 0;overflow-x:auto}
+
+/* ── Sidebar ── */
+.sidebar{position:fixed;top:0;left:0;bottom:0;width:var(--sidebar-w);background:var(--bg-alt);border-right:1px solid var(--border);overflow-y:auto;z-index:100;padding:16px 0}
+.sidebar-header{padding:8px 20px 16px;border-bottom:1px solid var(--border);margin-bottom:8px}
+.sidebar-header .title{font-size:14px;font-weight:700;color:var(--text);line-height:1.4}
+.sidebar-header .subtitle{font-size:11px;color:var(--text-muted);margin-top:2px}
+.sidebar nav{display:flex;flex-direction:column}
+.sidebar nav a{display:block;padding:5px 20px;font-size:13px;color:var(--text-muted);border-left:2px solid transparent;transition:all .15s;text-decoration:none}
+.sidebar nav a:hover{color:var(--text);background:rgba(0,0,0,.03);text-decoration:none}
+.sidebar nav a.active{color:var(--accent);border-left-color:var(--accent);background:rgba(8,127,123,.06)}
+.sidebar nav a.l2{padding-left:34px;font-size:12px}
+.main{margin-left:var(--sidebar-w);flex:1;max-width:960px;min-width:0;padding:40px 48px 80px}
+
+/* ── Hero ── */
+.hero{padding:16px 0 8px}
+.hero .meta{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
+
+/* ── GPU Diagram ── */
+.gpu-diagram{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:24px 24px 20px;margin:16px 0}
+.gpu-diagram-title{text-align:center;color:var(--text);font-size:14px;font-weight:700;margin:0 0 18px}
+.gpu-diagram-note{text-align:center;color:var(--text-muted);font-size:12px;margin-top:14px;padding:8px 14px;background:rgba(8,127,123,.04);border-radius:var(--radius);border:1px dashed var(--border)}
+.mem-pyr-wrap{display:flex;flex-direction:column;align-items:center;gap:0}
+.mem-pyr-layer{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border:1px solid;border-radius:var(--radius);gap:12px}
+.mem-pyr-left{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mem-pyr-name{font-size:13px;font-weight:700}
+.mem-pyr-desc{font-size:10.5px;color:var(--text-muted);line-height:1.4}
+.mem-pyr-tag{display:inline-block;font-size:9.5px;font-weight:600;padding:1px 6px;border-radius:3px;margin-top:2px;align-self:flex-start}
+.mem-pyr-size{font-size:12px;font-weight:700;text-align:right;white-space:nowrap;flex-shrink:0}
+
+/* ── Responsive ── */
+@media(max-width:900px){
+  .sidebar{display:none}
+  .main{margin-left:0;width:100%;max-width:100%;min-width:0;padding:24px 20px 60px}
+}
+</style>
+</head>
+<body>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <div class="title">GPU Shared<br>Memory 详解</div>
+    <div class="subtitle">groupshared · Bank · 冲突 · 广播</div>
+  </div>
+  <nav>
+    <a href="#s1" class="l1">1. 基础定位</a>
+    <a href="#s2" class="l1">2. Bank 架构</a>
+    <a href="#s3" class="l1">3. 三种访问状态</a>
+    <a href="#s3-1" class="l2">3.1 理想无冲突</a>
+    <a href="#s3-2" class="l2">3.2 Bank Conflict</a>
+    <a href="#s3-3" class="l2">3.3 读广播</a>
+    <a href="#s4" class="l1">4. 写入特殊性</a>
+    <a href="#s5" class="l1">5. 工程规避方案</a>
+    <a href="#s5-1" class="l2">5.1 步长=1</a>
+    <a href="#s5-2" class="l2">5.2 Padding</a>
+    <a href="#s5-3" class="l2">5.3 AoS → SoA</a>
+    <a href="#s5-4" class="l2">5.4 Broadcast</a>
+    <a href="#s5-5" class="l2">5.5 数据重排布</a>
+    <a href="#s6" class="l1">6. 跨代架构演进</a>
+    <a href="#s7" class="l1">7. 最佳实践</a>
+    <a href="#s7-1" class="l2">7.1 何时使用</a>
+    <a href="#s7-2" class="l2">7.2 何时不用</a>
+    <a href="#s7-3" class="l2">7.3 Occupancy权衡</a>
+    <a href="#s7-4" class="l2">7.4 调试工具</a>
+    <a href="#s8" class="l1">8. 延伸阅读</a>
+  </nav>
+</aside>
+
+<main class="main">
+
+<section class="hero" id="top">
+  <h1>GPU Shared Memory 详解</h1>
+  <div class="meta" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;">
+    <span class="badge badge-blue">HLSL groupshared</span>
+    <span class="badge badge-green">NVIDIA 全代</span>
+    <span class="badge badge-blue">CUDA __shared__</span>
+  </div>
+  <p class="doc-subtitle">共享内存 / Bank / 冲突 / 广播</p>
+  <div class="doc-meta">
+    <span>架构: Turing → Blackwell</span> <span class="sep">│</span>
+    <span>Bank: 32×32bit 全代统一</span> <span class="sep">│</span>
+    <span>基于 CUDA Programming Guide + Nsight</span>
+  </div>
+  <blockquote class="note">
+    <strong>定位：</strong>深入 SM 内部的 Shared Memory 硬件机制——Bank 划分、冲突公式 gcd(S,32)、广播机制、五种工程优化方案。保持与线程手册一致的 Turing 基准视角，扩展到 Blackwell。
+  </blockquote>
+</section>
+
+<!-- ============ SECTION 1: 基础定位 ============ -->
+<section id="s1">
+<h2 id="s1">1. 基础定位：在 GPU 内存体系中的位置</h2>
+
+<p>Shared Memory 是 GPU 内存中最特殊的层次——它唯一地跨越了"寄存器级速度"与"块级共享"两个维度。</p>
+
+<h3>1.1 物理位置</h3>
+<div class="gpu-diagram">
+  <div class="gpu-diagram-title">GPU 内存层级 — Memory Hierarchy</div>
+  <div class="mem-pyr-wrap">
+    <div class="mem-pyr-layer" style="width:42%;--tone:var(--green);background:rgba(71,123,59,.1);border-color:rgba(71,123,59,.35);margin-bottom:4px;">
+      <div class="mem-pyr-left"><span class="mem-pyr-name" style="color:var(--green)">Registers</span><span class="mem-pyr-desc">每 Thread 私有 · SM 片上 · ~1 cycle · 最多 255/线程</span></div>
+      <span class="mem-pyr-size" style="color:var(--green)">64K × 32-bit / SM</span>
+    </div>
+    <div class="mem-pyr-layer" style="width:52%;--tone:var(--accent);background:rgba(8,127,123,.08);border-color:rgba(8,127,123,.35);margin-bottom:4px;">
+      <div class="mem-pyr-left"><span class="mem-pyr-name" style="color:var(--accent)">Shared Memory</span><span class="mem-pyr-desc">每 Thread Block 共享 · SM 片上 SRAM · ~20-30 cycles</span><span class="mem-pyr-tag" style="background:rgba(8,127,123,.12);color:var(--accent)">groupshared</span></div>
+      <span class="mem-pyr-size" style="color:var(--accent)">Turing 64KB · Hopper 228KB</span>
+    </div>
+    <div class="mem-pyr-layer" style="width:62%;--tone:var(--yellow);background:rgba(185,111,0,.06);border-color:rgba(185,111,0,.25);margin-bottom:4px;">
+      <div class="mem-pyr-left"><span class="mem-pyr-name" style="color:var(--yellow)">L1 / Texture Cache</span><span class="mem-pyr-desc">每 SM · 硬件自动管理 · ~28 cycles (hit)</span></div>
+      <span class="mem-pyr-size" style="color:var(--yellow)">与 Shared 共用统一池</span>
+    </div>
+    <div class="mem-pyr-layer" style="width:76%;--tone:var(--accent2);background:rgba(185,111,0,.06);border-color:rgba(185,111,0,.25);margin-bottom:4px;">
+      <div class="mem-pyr-left"><span class="mem-pyr-name" style="color:var(--accent2)">L2 Cache</span><span class="mem-pyr-desc">全 GPU 共享 · 片上 · ~200 cycles</span></div>
+      <span class="mem-pyr-size" style="color:var(--accent2)">芯片面积决定</span>
+    </div>
+    <div class="mem-pyr-layer" style="width:100%;--tone:var(--red);background:rgba(183,67,61,.06);border-color:rgba(183,67,61,.25);">
+      <div class="mem-pyr-left"><span class="mem-pyr-name" style="color:var(--red)">VRAM / HBM</span><span class="mem-pyr-desc">设备显存 · 片外 · ~400-800 cycles</span></div>
+      <span class="mem-pyr-size" style="color:var(--red)">GDDR6X / HBM2e / HBM3</span>
+    </div>
+  </div>
+  <div class="gpu-diagram-note">自上而下：容量递增，速度递减。Shared Memory 是唯一由程序员显式管理的片上高速暂存区。</div>
+</div>
+
+<h3>1.2 核心属性</h3>
+
+<div class="card card-info">
+  <div class="card-title">Shared Memory 四要素</div>
+  <table>
+    <thead><tr><th>属性</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><strong>分配粒度</strong></td><td>按 <span class="hl-blue">Thread Block</span> 分配 — 同一 Block 内所有线程共享</td></tr>
+      <tr><td><strong>可见范围</strong></td><td>仅限 <span class="hl-purple">同一 Block</span> 内部 — 跨 Block 访问必须走 Global Memory</td></tr>
+      <tr><td><strong>生命周期</strong></td><td>随 Block 创建而分配，随 Block 执行完毕而销毁</td></tr>
+      <tr><td><strong>声明方式</strong></td><td>HLSL: <code>groupshared</code> &nbsp;|&nbsp; CUDA: <code>__shared__</code> &nbsp;|&nbsp; GLSL: <code>shared</code></td></tr>
+      <tr><td><strong>物理实现</strong></td><td>SM 片上 SRAM — 与 L1 Cache 共享同一物理存储池</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h3>1.3 SM 三大约束关联</h3>
+
+<blockquote class="important">
+  <strong>SM 调度 Block 时受三大约束限制：</strong> 一个 SM 能同时驻留多少个 Block，取决于 <strong class="hl-purple">寄存器数量</strong>、<strong class="hl-yellow">Shared Memory 用量</strong>、<strong class="hl-blue">最大线程数</strong> 三者中最紧的那个瓶颈。
+</blockquote>
+
+<div class="card">
+  <div class="card-title">示例：Turing SM 最大驻留上限</div>
+  <table>
+    <thead><tr><th>约束项</th><th>SM 总量</th><th>单 Block 消耗</th><th>Block 上限</th></tr></thead>
+    <tbody>
+      <tr><td style="color:var(--purple)">寄存器</td><td>65536</td><td>40 registers/thread × 256 threads = 10240</td><td>min(65536/10240) = <strong>6</strong></td></tr>
+      <tr><td style="color:var(--yellow)">Shared Memory</td><td>64 KB</td><td>16 KB</td><td>min(64/16) = <strong>4</strong> ← <span class="hl-red">瓶颈!</span></td></tr>
+      <tr><td style="color:var(--accent)">最大线程数</td><td>1024</td><td>256</td><td>min(1024/256) = <strong>4</strong></td></tr>
+    </tbody>
+  </table>
+  <p style="margin-top:8px;font-size:.9em"><span class="hl-yellow">结论：</span>本例中 Shared Memory 用量 (16 KB × 4 = 64 KB) 将 Block 数限制为 <strong>4</strong>，Occupancy = 4/6 = 66.7%。如果你将 Shared Memory 降到 10 KB/Block，则 Occupancy 可升至 100%。</p>
+</div>
+
+</section>
+
+<!-- ============ SECTION 2: Bank 架构 ============ -->
+<section id="s2">
+<h2 id="s2">2. Bank 架构</h2>
+
+<p>Shared Memory 并非一个扁平的字节数组，而是由 <strong>32 个独立的 Bank</strong> 构成的交错存储系统。理解 Bank 架构是避免性能灾难的基础。</p>
+
+<h3>2.1 物理规格</h3>
+
+<div class="card">
+  <div class="card-title">Bank 基本参数（Turing → Blackwell 一致）</div>
+  <table>
+    <thead><tr><th>参数</th><th>值</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Bank 数量</strong></td><td><span class="badge badge-blue">32 个</span></td><td>从 Maxwell 到 Blackwell 始终保持 32 个 Bank</td></tr>
+      <tr><td><strong>每 Bank 位宽</strong></td><td><span class="badge badge-purple">32-bit（4 字节）</span></td><td>每个 Bank 每个时钟周期可提供 4 字节数据</td></tr>
+      <tr><td><strong>单片设计</strong></td><td>每周期 1 次读 <strong>或</strong> 1 次写</td><td>Single-port — 不能同时对同一 Bank 读写</td></tr>
+      <tr><td><strong>总吞吐/周期</strong></td><td>32 Banks × 4 bytes = <strong>128 bytes/cycle</strong></td><td>恰好等于一个 Warp 宽度（32 threads × 4 bytes）</td></tr>
+      <tr><td><strong>Bank 计数不变性</strong></td><td>始终 32 Banks</td><td>跨代升级仅改变<em>总容量</em>和<em>每 Bank 深度</em></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h3>2.2 地址映射规则</h3>
+
+<pre><code>BankID = floor(byte_address / 4) % 32
+
+即: 每 4 字节为一个 Bank "槽位"，按 32 个 Bank 循环排列</code></pre>
+
+<div class="card">
+  <div class="card-title">实例：<code>groupshared uint data[64];</code> 的 Bank 映射</div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>data[i]</th><th>字节地址</th><th>Word 索引</th><th>Bank ID</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>data[0]</code></td><td>0-3</td><td>0</td><td><strong>Bank 0</strong></td><td></td></tr>
+        <tr><td><code>data[1]</code></td><td>4-7</td><td>1</td><td><strong>Bank 1</strong></td><td></td></tr>
+        <tr><td><code>data[2]</code></td><td>8-11</td><td>2</td><td><strong>Bank 2</strong></td><td></td></tr>
+        <tr><td>...</td><td>...</td><td>...</td><td>...</td><td></td></tr>
+        <tr><td><code>data[31]</code></td><td>124-127</td><td>31</td><td><strong>Bank 31</strong></td><td>一轮 Bank 循环结束</td></tr>
+        <tr><td><code>data[32]</code></td><td>128-131</td><td>32</td><td><strong>Bank 0</strong></td><td>← 与 data[0] 同 Bank!</td></tr>
+        <tr><td><code>data[33]</code></td><td>132-135</td><td>33</td><td><strong>Bank 1</strong></td><td>← 与 data[1] 同 Bank!</td></tr>
+        <tr><td>...</td><td>...</td><td>...</td><td>...</td><td></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<blockquote class="pitfall">
+  <strong>核心洞察：</strong><code>data[i]</code> 与 <code>data[i+32]</code> 映射到<strong>同一个 Bank</strong>。如果 32 个线程分别访问 <code>data[0..31]</code>（stride=1），则每个线程访问不同 Bank → <span class="hl-green">零冲突</span>。但如果访问 <code>data[0], data[32], data[64], ...</code>（stride=32），则所有线程撞同一 Bank → <span class="hl-red">32-way 冲突</span>。
+</blockquote>
+
+</section>
+
+<!-- ============ SECTION 3: 同一 Warp 访问的三种状态 ============ -->
+<section id="s3">
+<h2 id="s3">3. 同一 Warp 访问的三种状态</h2>
+
+<p>当 32 个线程（一个 Warp）同时访问 Shared Memory 时，根据地址分布会出现以下三种情况之一。</p>
+
+<h3 id="s3-1">3.1 State 1: Ideal — 无冲突</h3>
+<div class="card card-success">
+  <div class="card-title"><span class="badge badge-green">1 Cycle</span> 32 线程访问 32 个不同 Bank</div>
+  <p>每个线程访问的地址映射到不同的 Bank。硬件在一个时钟周期内并行完成 32 次访问。</p>
+  <pre><code>// stride = 1, 每个线程访问不同 Bank
+groupshared uint buf[64];
+uint v = buf[<span class="hl-green">SV_GroupIndex</span>];  // Thread 0→Bank0, Thread 1→Bank1, ... → 1 cycle!</code></pre>
+  <div class="bank-grid">
+    <span class="bank-cell bank-cell-active">B0</span><span class="bank-cell bank-cell-active">B1</span><span class="bank-cell bank-cell-active">B2</span><span class="bank-cell bank-cell-active">B3</span><span class="bank-cell bank-cell-active">B4</span><span class="bank-cell bank-cell-active">B5</span><span class="bank-cell bank-cell-active">B6</span><span class="bank-cell bank-cell-active">B7</span><span class="bank-cell bank-cell-active">B8</span><span class="bank-cell bank-cell-active">B9</span><span class="bank-cell bank-cell-active">B10</span><span class="bank-cell bank-cell-active">B11</span><span class="bank-cell bank-cell-active">B12</span><span class="bank-cell bank-cell-active">B13</span><span class="bank-cell bank-cell-active">B14</span><span class="bank-cell bank-cell-active">B15</span><span class="bank-cell bank-cell-active">B16</span><span class="bank-cell bank-cell-active">B17</span><span class="bank-cell bank-cell-active">B18</span><span class="bank-cell bank-cell-active">B19</span><span class="bank-cell bank-cell-active">B20</span><span class="bank-cell bank-cell-active">B21</span><span class="bank-cell bank-cell-active">B22</span><span class="bank-cell bank-cell-active">B23</span><span class="bank-cell bank-cell-active">B24</span><span class="bank-cell bank-cell-active">B25</span><span class="bank-cell bank-cell-active">B26</span><span class="bank-cell bank-cell-active">B27</span><span class="bank-cell bank-cell-active">B28</span><span class="bank-cell bank-cell-active">B29</span><span class="bank-cell bank-cell-active">B30</span><span class="bank-cell bank-cell-active">B31</span>
+  </div>
+</div>
+
+<h3 id="s3-2">3.2 State 2: Bank Conflict</h3>
+<div class="card card-danger">
+  <div class="card-title"><span class="badge badge-red">序列化</span> 多个线程访问同一 Bank 的不同地址</div>
+  <p>当 ≥2 个线程访问映射到<strong>同一 Bank 的不同地址</strong>时，硬件必须将这些访问序列化。冲突的线程数决定了性能退化倍数。</p>
+
+  <h4>冲突公式</h4>
+  <pre><code>conflict_ways = gcd(stride, 32)  // stride 是相邻线程间地址差（以 4 字节 word 为单位）</code></pre>
+
+  <h4>Stride 与性能退化对照表</h4>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Stride S</th><th>gcd(S, 32)</th><th>冲突方式</th><th>相对性能</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr style="background:rgba(71,123,59,.06)"><td><code>1</code></td><td>1</td><td><span class="badge badge-green">无冲突</span></td><td><strong>100%</strong></td><td>理想情况: 连续访问</td></tr>
+        <tr style="background:rgba(185,111,0,.04)"><td><code>2</code></td><td>2</td><td><span class="badge badge-yellow">2-way</span></td><td><strong>50%</strong></td><td>每 Bank 2 线程竞争</td></tr>
+        <tr style="background:rgba(185,111,0,.04)"><td><code>4</code></td><td>4</td><td><span class="badge badge-yellow">4-way</span></td><td><strong>25%</strong></td><td>每 Bank 4 线程竞争</td></tr>
+        <tr style="background:rgba(183,67,61,.04)"><td><code>8</code></td><td>8</td><td><span class="badge badge-red">8-way</span></td><td><strong>12.5%</strong></td><td>严重退化</td></tr>
+        <tr style="background:rgba(183,67,61,.06)"><td><code>16</code></td><td>16</td><td><span class="badge badge-red">16-way</span></td><td><strong>6.25%</strong></td><td>非常严重</td></tr>
+        <tr style="background:rgba(183,67,61,.08)"><td><code>32</code></td><td>32</td><td><span class="badge badge-red">32-way（全冲突）</span></td><td><strong>3.125%</strong></td><td>所有线程挤同一 Bank</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <pre><code>// stride = 2 → 2-way conflict
+groupshared uint buf[64];
+uint v = buf[<span class="hl-red">SV_GroupIndex * 2</span>];
+// Thread0→Bank0, Thread1→Bank2, Thread16→Bank0 ← 冲突!</code></pre>
+
+  <p style="margin-top:8px;font-size:.85em;color:var(--text-muted)">💡 注意: stride 为 <strong>奇数</strong> (1, 3, 5...) 时，gcd(odd, 32) = 1，始终无冲突。但 stride 为 3 时会有其他问题（见下文 Padding）。</p>
+</div>
+
+<h3 id="s3-3">3.3 State 3: Broadcast</h3>
+<div class="card card-info">
+  <div class="card-title"><span class="badge badge-blue">1 Cycle</span> 多线程读取<strong>完全相同</strong>的地址</div>
+  <p>当同一 Warp 中多个线程读取 <strong>完全相同的地址</strong>（同一个 4 字节 word）时，硬件广播该值给所有请求线程，<strong>仅需 1 个时钟周期</strong>。</p>
+
+  <blockquote class="important">
+    <strong>常见误区纠正：</strong>Broadcast <strong>不是</strong> Bank Conflict！许多开发者将同一地址的多线程读取误判为冲突，但硬件对此有专门的广播逻辑——它是 <strong>1-cycle 操作</strong>，不是序列化操作。
+  </blockquote>
+
+  <pre><code>// ✅ Broadcast — 所有线程读同一地址，1 cycle
+groupshared uint sharedVal;
+sharedVal = ...;
+uint v = sharedVal;  // Warp中32个线程全部读同一地址 → <span class="hl-blue">硬件广播</span></code></pre>
+
+  <div class="bank-grid">
+    <span class="bank-cell bank-cell-broadcast">B0</span><span class="bank-cell bank-cell-idle">B1</span><span class="bank-cell bank-cell-idle">B2</span><span class="bank-cell bank-cell-idle">B3</span><span class="bank-cell bank-cell-idle">B4</span><span class="bank-cell bank-cell-idle">B5</span><span class="bank-cell bank-cell-idle">B6</span><span class="bank-cell bank-cell-idle">B7</span><span class="bank-cell bank-cell-idle">B8</span><span class="bank-cell bank-cell-idle">B9</span><span class="bank-cell bank-cell-idle">B10</span><span class="bank-cell bank-cell-idle">B11</span><span class="bank-cell bank-cell-idle">B12</span><span class="bank-cell bank-cell-idle">B13</span><span class="bank-cell bank-cell-idle">B14</span><span class="bank-cell bank-cell-idle">B15</span><span class="bank-cell bank-cell-idle">B16</span><span class="bank-cell bank-cell-idle">B17</span><span class="bank-cell bank-cell-idle">B18</span><span class="bank-cell bank-cell-idle">B19</span><span class="bank-cell bank-cell-idle">B20</span><span class="bank-cell bank-cell-idle">B21</span><span class="bank-cell bank-cell-idle">B22</span><span class="bank-cell bank-cell-idle">B23</span><span class="bank-cell bank-cell-idle">B24</span><span class="bank-cell bank-cell-idle">B25</span><span class="bank-cell bank-cell-idle">B26</span><span class="bank-cell bank-cell-idle">B27</span><span class="bank-cell bank-cell-idle">B28</span><span class="bank-cell bank-cell-idle">B29</span><span class="bank-cell bank-cell-idle">B30</span><span class="bank-cell bank-cell-idle">B31</span>
+  </div>
+  <p style="margin-top:8px;font-size:.85em;color:var(--text-muted)">只有 Bank 0 被访问一次 &nbsp;→&nbsp; 硬件自动广播结果给全部 32 个线程</p>
+
+  <blockquote class="warning">
+    <strong>⚠ Broadcast 仅适用于读操作!</strong> 写入没有广播机制。多个线程写入同一地址是 <strong>数据竞争</strong>，结果未定义。
+  </blockquote>
+</div>
+
+</section>
+
+<!-- ============ SECTION 4: Write Operations ============ -->
+<section id="s4">
+<h2 id="s4">4. Write Operations — 写入的特殊性</h2>
+
+<p>写入与读取的行为有本质区别：Broadcast 只对读取有效，写入需要特殊处理。</p>
+
+<div class="compare-grid">
+  <div class="compare-bad">
+    <div class="compare-label">❌ 多线程写不同地址到同一 Bank</div>
+    <p style="font-size:.9em">即使地址不同，只要映射到同一 Bank 就会形成 <strong>写入冲突</strong>，硬件序列化执行。</p>
+    <pre><code style="font-size:.82em">// 写冲突: 32-way 序列化
+groupshared uint buf[1024];
+buf[SV_GroupIndex * 32] = val;
+// Thread0→Bank0, Thread1→Bank0 ← 写冲突!</code></pre>
+  </div>
+  <div class="compare-good">
+    <div class="compare-label">⚠ 多线程写完全相同地址</div>
+    <p style="font-size:.9em">多个线程写入<strong>同一个地址</strong>是 <strong>数据竞争</strong>，结果非确定性。必须使用原子操作。</p>
+    <pre><code style="font-size:.82em">// ⚠ 危险: 数据竞争!
+groupshared uint counter;
+counter = SV_GroupIndex; // 谁的结果?
+
+// ✅ 正确: 使用原子操作
+uint myVal;
+InterlockedAdd(counter, 1, myVal);</code></pre>
+  </div>
+</div>
+
+<div class="card card-warn">
+  <div class="card-title">Shared Memory 写入规则总结</div>
+  <table>
+    <thead><tr><th>场景</th><th>行为</th><th>性能</th></tr></thead>
+    <tbody>
+      <tr><td>写入不同 Bank</td><td>并行完成</td><td><span class="badge badge-green">1 cycle</span></td></tr>
+      <tr><td>写入同一 Bank 不同地址</td><td><span class="hl-red">写冲突</span>，硬件序列化</td><td><span class="badge badge-red">N 倍延迟</span></td></tr>
+      <tr><td>写入完全相同地址</td><td><span class="hl-red">数据竞争</span>，结果未定义</td><td><span class="badge badge-yellow">未定义</span></td></tr>
+      <tr><td>写入完全不同地址 + atomics</td><td>原子操作保证正确性</td><td><span class="badge badge-yellow">额外延迟</span></td></tr>
+    </tbody>
+  </table>
+</div>
+
+</section>
+
+<!-- ============ SECTION 5: Bank Conflict 工程规避方案 ============ -->
+<section id="s5">
+<h2 id="s5">5. Bank Conflict 工程规避方案</h2>
+
+<h3 id="s5-1">5.1 连续线程访问连续地址 (stride = 1)</h3>
+<p>最自然的写法往往就是最优的。让 Thread <em>i</em> 访问元素 <em>i</em>。</p>
+<pre><code>groupshared uint cache[128];
+// 从 Global Memory 加载: stride = 1
+cache[SV_GroupIndex] = globalBuffer[SV_DispatchThreadID.x];
+GroupMemoryBarrierWithGroupSync();
+// 使用缓存: stride = 1, zero conflict
+uint val = cache[SV_GroupIndex];</code></pre>
+
+<h3 id="s5-2">5.2 二维数组 Padding</h3>
+<p>二维数组的列访问是最常见的 Bank Conflict 来源。</p>
+
+<div class="compare-grid">
+  <div class="compare-bad">
+    <div class="compare-label">❌ 错误写法 — 32列 = 32-way 列访问冲突</div>
+    <pre><code>groupshared uint mat_bad[32][32];
+// 逐行访问: stride=1, 无冲突 ✅
+uint row = mat_bad[row_idx][SV_GroupIndex];
+// 逐列访问: stride=32, 32-way冲突 ❌
+uint col = mat_bad[SV_GroupIndex][col_idx];
+// 因为 mat[0][0]→Bank0
+//     mat[1][0]→Bank0  ← 冲突!</code></pre>
+  </div>
+  <div class="compare-good">
+    <div class="compare-label">✅ 正确写法 — 33列 = 零冲突</div>
+    <pre><code>groupshared uint mat_good[32][<span class="hl-green">33</span>];
+// 逐列访问: 地址偏移退化为 stride=33
+uint col = mat_good[SV_GroupIndex][col_idx];
+// mat[0][0]→Bank0
+// mat[1][0]→Bank1 (offset=33 words → Banks错开)
+// 仅仅浪费 32 字节!</code></pre>
+  </div>
+</div>
+
+<blockquote class="note">
+  <strong>Padding 原理：</strong>将列数从 32 改为 33，使得 <code>mat[i][j]</code> 和 <code>mat[i+1][j]</code> 之间相差 33 个 word（而非 32 个）。33 与 32 互质，因此连续行访问同一列时会循环错开到不同 Bank。
+</blockquote>
+
+<h3 id="s5-3">5.3 AoS → SoA 转换</h3>
+<p>数组结构体 (Array of Structs) 会引入 stride 不等于 1 的访问模式。</p>
+
+<div class="compare-grid">
+  <div class="compare-bad">
+    <div class="compare-label">❌ AoS — stride = 4</div>
+    <pre><code>groupshared float4 points[32];
+// 访问所有 x 分量:
+float x = points[SV_GroupIndex].x;
+// Thread0→addr0→Bank0
+// Thread1→addr16→Bank0  ← 4-way冲突!</code></pre>
+  </div>
+  <div class="compare-good">
+    <div class="compare-label">✅ SoA — stride = 1</div>
+    <pre><code>groupshared float xArr[32];
+groupshared float yArr[32];
+groupshared float zArr[32];
+groupshared float wArr[32];
+// 访问所有 x 分量:
+float x = xArr[SV_GroupIndex];
+// stride = 1 → zero conflict!</code></pre>
+  </div>
+</div>
+
+<h3 id="s5-4">5.4 Broadcast 读取公共值</h3>
+<p>对于 Block 内所有线程相同的配置/参数值，利用 Broadcast 机制高效读取。</p>
+<pre><code>groupshared uint groupOffset;
+// 仅线程 0 写入
+if (SV_GroupIndex == 0)
+    groupOffset = globalConfig.offset;
+GroupMemoryBarrierWithGroupSync();
+
+// 所有线程读取同一地址 → 硬件广播, 1 cycle
+uint offset = groupOffset;
+
+// 使用偏移
+uint val = globalBuffer[offset + SV_DispatchThreadID.x];</code></pre>
+
+<h3 id="s5-5">5.5 数据重排布</h3>
+<p>当 Global Memory 的访问模式不适合直接使用 Shared Memory 时，先在加载阶段做重排布。</p>
+<pre><code>// 场景: Global 数据以列优先存储, 但 Block 需要行优先处理
+groupshared float tile[BLOCK_ROWS][BLOCK_COLS + 1]; // +1 = padding
+
+uint loadRow = SV_GroupIndex / BLOCK_COLS;
+uint loadCol = SV_GroupIndex % BLOCK_COLS;
+
+// 加载阶段: Global列优先 → Shared按行写入(stride=1)
+tile[loadRow][loadCol] = globalColMajor[loadRow + loadCol * globalStride];
+GroupMemoryBarrierWithGroupSync();
+
+// 使用阶段: 行优先读取 → stride=1 → zero conflict
+float val = tile[processRow][processCol];</code></pre>
+
+</section>
+
+<!-- ============ SECTION 6: 跨代架构演进 ============ -->
+<section id="s6">
+<h2 id="s6">6. 跨代架构 Shared Memory 演进</h2>
+
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>架构</th><th>单 SM 总容量</th><th>单 Block 最大</th><th>核心变化</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>Turing</strong><br><span style="font-size:.78em;color:var(--text-muted)">RTX 20 / GTX 16</span></td>
+        <td><span class="badge badge-blue">64 KB</span></td>
+        <td>48 KB<br><span style="font-size:.78em;color:var(--text-muted)">(DX12 限 32 KB)</span></td>
+        <td>基准设计，32 Banks。L1 与 Shared 共用片上 SRAM 池</td>
+      </tr>
+      <tr>
+        <td><strong>Ampere 消费级</strong><br><span style="font-size:.78em;color:var(--text-muted)">RTX 30（非数据中心）</span></td>
+        <td><span class="badge badge-purple">100 KB</span></td>
+        <td>99 KB</td>
+        <td>统一 SRAM 池扩展至 128 KB，Shared 可配更大比例</td>
+      </tr>
+      <tr>
+        <td><strong>Ampere DC</strong><br><span style="font-size:.78em;color:var(--text-muted)">A100</span></td>
+        <td><span class="badge badge-purple">164 KB</span></td>
+        <td>163 KB</td>
+        <td>容量翻倍，引入 <code>cp.async</code> 异步 Global→Shared 拷贝</td>
+      </tr>
+      <tr>
+        <td><strong>Ada Lovelace</strong><br><span style="font-size:.78em;color:var(--text-muted)">RTX 40</span></td>
+        <td><span class="badge badge-purple">100 KB</span></td>
+        <td>99 KB</td>
+        <td>与 Ampere 消费级一致，无显著 Shared Memory 架构变化</td>
+      </tr>
+      <tr>
+        <td><strong>Hopper</strong><br><span style="font-size:.78em;color:var(--text-muted)">H100</span></td>
+        <td><span class="badge badge-cyan">228 KB</span></td>
+        <td>227 KB</td>
+        <td>支持 <strong>TBC</strong> (Thread Block Cluster) 跨 SM 访问 DS<em>MEM；引入 TMA</em></td>
+      </tr>
+      <tr>
+        <td><strong>Blackwell 消费级</strong><br><span style="font-size:.78em;color:var(--text-muted)">RTX 50</span></td>
+        <td><span class="badge badge-yellow">99 KB</span></td>
+        <td>99 KB</td>
+        <td>默认仅 49 KB，需通过 <code>cudaFuncSetAttribute</code> 手动提升上限</td>
+      </tr>
+      <tr>
+        <td><strong>Blackwell DC</strong><br><span style="font-size:.78em;color:var(--text-muted)">B100 / B200</span></td>
+        <td><span class="badge badge-cyan">228 KB</span></td>
+        <td>227 KB</td>
+        <td>与 Hopper 持平，TBC 与 TMA 能力继承</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<blockquote class="important">
+  <strong>历史纠正：</strong>"L1 与 Shared Memory 统一池"并非 Ampere 引入。这一设计最早出现于 <strong>Kepler (2012)</strong>，在 Maxwell 和 Pascal 中持续使用。Ampere 所做的是<strong>扩大了统一池的物理容量</strong>（从 96 KB 到 128 KB），而非引入该概念本身。
+</blockquote>
+
+<div class="card">
+  <div class="card-title">DX12 硬限制提醒</div>
+  <p>在 DirectX 12 中，<strong>每个 Thread Group 的 Shared Memory 上限为 <span class="hl-red">32 KB</span></strong>（Tier 1 为 16 KB）。这是 API 层面的硬限制，即使硬件支持更多也无法突破。CUDA 没有此限制，可用满硬件容量。</p>
+</div>
+
+</section>
+
+<!-- ============ SECTION 7: 引擎开发最佳实践 ============ -->
+<section id="s7">
+<h2 id="s7">7. 引擎开发最佳实践</h2>
+
+<h3 id="s7-1">7.1 何时应该使用 Shared Memory</h3>
+<div class="card card-success">
+  <ol>
+    <li><strong>数据复用：</strong>同一 Block 内多个线程需要多次访问同一数据区域。将数据载入 Shared Memory 后批量处理。</li>
+    <li><strong>邻域访问（Stencil / 卷积 / Tiling）：</strong>如图像滤波、矩阵分块乘法，加载 tile + halo 到 Shared Memory，减少重复 Global Memory 读取。</li>
+    <li><strong>Block 内归约 (Reduction)：</strong>直方图、求和、求最大最小值。先在 Shared Memory 中完成 Warp 级和 Block 级归约，再将最终结果写回 Global Memory。</li>
+    <li><strong>随机访问优化：</strong>当 Global Memory 访问模式不连续而 Block 内可以重组为连续访问时。</li>
+    <li><strong>Block 级中间结果：</strong>多趟 (multi-pass) 算法中，中间数据无需离开 SM。如排序算法的中间状态。</li>
+  </ol>
+</div>
+
+<h3 id="s7-2">7.2 何时不应使用 Shared Memory</h3>
+<div class="card card-danger">
+  <ol>
+    <li><strong>每个线程只访问一次：</strong>从 Global Memory 加载后仅消费一次——Shared Memory 没有减少总 IO，反而增加延迟。</li>
+    <li><strong>数据量极小：</strong>几个标量直接用寄存器传递，不需要 Shared Memory。</li>
+    <li><strong>Warp 内 Shuffle 足够：</strong>如果仅需同一 Warp 内数据交换，使用 <code>WaveReadLaneAt</code> / <code>__shfl_sync</code> 比 Shared Memory 更快。</li>
+    <li><strong>Occupancy 已经严重不足：</strong>如果 Block 数已经被 Shared Memory 限制到很低，继续增大每 Block Shared Memory 用量会进一步降低 Occupancy。</li>
+  </ol>
+</div>
+
+<h3 id="s7-3">7.3 Occupancy 权衡</h3>
+
+<pre><code>Occupancy = Active_Warps_per_SM / Max_Warps_per_SM
+
+每 Block Shared Memory 用量 ↑ → 每 SM Block 数 ↓ → Occupancy ↓</code></pre>
+
+<div class="card card-warn">
+  <div class="card-title">量化决策示例（Turing, 64 KB/SM）</div>
+  <table>
+    <thead><tr><th>每 Block SMEM</th><th>每 SM 最大 Block 数</th><th>Occupancy 影响</th><th>适用场景</th></tr></thead>
+    <tbody>
+      <tr><td>8 KB</td><td>8 (受限于寄存器/线程)</td><td>通常足够高</td><td>计算密集型（寄存器瓶颈）</td></tr>
+      <tr><td>16 KB</td><td>4 (受限于 SMEM)</td><td>可能不足</td><td>内存密集型，需更多 Tiling</td></tr>
+      <tr><td>32 KB</td><td>2 (受限于 SMEM)</td><td><span class="hl-red">显著降低</span></td><td>大量数据复用场景</td></tr>
+      <tr><td>48 KB</td><td>1 (受限于 SMEM)</td><td><span class="hl-red">极低 Occupancy</span></td><td>仅大 Tiling 算法</td></tr>
+    </tbody>
+  </table>
+  <p style="margin-top:10px;font-size:.9em">
+    <span class="hl-yellow">经验法则：</span>内存密集型 Kernel（大量 Global I/O）对 Occupancy 更敏感——需要更高 Occupancy 来隐藏延迟。计算密集型 Kernel（每线程大量 ALU 运算）可接受较低 Occupancy，因为 Warp Scheduler 通过 ILP 隐藏延迟。
+  </p>
+</div>
+
+<h3 id="s7-4">7.4 调试工具</h3>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>工具</th><th>平台</th><th>Bank Conflict 检测能力</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>NVIDIA Nsight Compute</strong></td>
+        <td>CUDA / Vulkan / OpenGL</td>
+        <td>
+          ✅ <code>shared_load_transactions</code> vs <code>shared_load_requests</code> 比值 &gt; 1 表示冲突<br>
+          ✅ <code>shared_efficiency</code> 直接显示 Shared Memory 效率<br>
+          ✅ <strong>Bank Conflict</strong> section 显示冲突详情
+        </td>
+      </tr>
+      <tr>
+        <td><strong>PIX for Windows</strong></td>
+        <td>DirectX 12</td>
+        <td>
+          查看 <code>SMEM Bank Conflict</code> 计数器和波形图<br>
+          支持 DX12 下的 Occupancy 分析
+        </td>
+      </tr>
+      <tr>
+        <td><strong>RenderDoc</strong></td>
+        <td>Vulkan / D3D11 / D3D12</td>
+        <td>基础 GPU 计数器，Bank Conflict 检测有限</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<pre><code>// Nsight Compute 典型分析输出
+Section: Memory Workload Analysis
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Shared Memory:
+  shared_load_transactions:  128   ← 实际执行的事务数
+  shared_load_throughput:    64    ← 理想情况下的事务数
+  shared_efficiency:         50%   ← 效率 = 64/128
+  Bank Conflicts:            Detected (2-way) ← 存在2-way冲突!</code></pre>
+
+</section>
+
+<!-- ============ SECTION 8: 延伸阅读 ============ -->
+<section id="s8">
+<h2 id="s8">8. 📖 延伸阅读</h2>
+
+<div class="ext-links">
+  <a class="ext-link" href="./index.html">
+    <span class="ext-link-icon">🗺️</span>
+    <span>GPU 架构 / 渲染 / AI 知识地图（全局总入口）</span>
+  </a>
+  <a class="ext-link" href="./thread-architecture.html">
+    <span class="ext-link-icon">🧵</span>
+    <span>GPU Compute 线程架构手册（Thread / Warp / Register / Occupancy）</span>
+  </a>
+</div>
+
+</section>
+
+<!-- ============ FOOTER ============ -->
+<div style="margin-top:60px;padding-top:20px;border-top:1px solid var(--border);text-align:center;color:var(--text-muted);font-size:.8em">
+  <p>GPU Shared Memory 详解 · 基于 NVIDIA CUDA Programming Guide & Nsight Compute 实测数据</p>
+  <p style="margin-top:4px">Turing / Ampere / Ada / Hopper / Blackwell · 2024</p>
+</div>
+
+</main>
+
+<script>
+(function(){
+  const navLinks = document.querySelectorAll('.sidebar nav a');
+  const sections = [];
+  navLinks.forEach(a => {
+    const id = a.getAttribute('href').slice(1);
+    const el = document.getElementById(id);
+    if (el) sections.push({ id, el, link: a });
+  });
+  function highlight() {
+    let current = '';
+    const top = window.scrollY + 100;
+    for (let i = sections.length - 1; i >= 0; i--) {
+      if (sections[i].el.offsetTop <= top) { current = sections[i].id; break; }
+    }
+    navLinks.forEach(a => {
+      const id = a.getAttribute('href').slice(1);
+      a.classList.toggle('active', id === current);
+    });
+  }
+  window.addEventListener('scroll', highlight, { passive: true });
+  highlight();
+})();
+</script>
+
+</body>
+</html>
