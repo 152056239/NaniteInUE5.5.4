@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>阶段 10 - 035-038 | ClusterCull、硬件光栅内存与自动 LOD · Nanite Learning Notes</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="reading-progress"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <strong>Nanite Learning Notes</strong>
+        <span>阶段讲解 · 证据归档 · 面试表达</span>
+      </a>
+      <nav class="nav"><a href="index.html">总目录</a>
+<a href="readme.html">README</a>
+<a href="learning-state.html">进度</a>
+<a href="ai-context-card.html">AI 卡</a>
+<a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="index.html#stages">阶段 0–10</a></nav>
+      <button class="nav-toggle" aria-label="菜单">☰</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="toc-side">
+      <h4>本页目录</h4>
+      <ul>
+<li class="toc-h2"><a href="#模块定位">模块定位</a></li>
+<li class="toc-h2"><a href="#为什么需要它">为什么需要它</a></li>
+<li class="toc-h2"><a href="#输入">输入</a></li>
+<li class="toc-h2"><a href="#输出">输出</a></li>
+<li class="toc-h2"><a href="#项目实现">项目实现</a></li>
+<li class="toc-h2"><a href="#小架构图">小架构图</a></li>
+<li class="toc-h2"><a href="#renderdoc-验证">RenderDoc 验证</a></li>
+<li class="toc-h2"><a href="#1-分钟面试表达">1 分钟面试表达</a></li>
+<li class="toc-h2"><a href="#常见追问">常见追问</a></li>
+</ul>
+    </aside>
+    <article class="article">
+      <div class="article-header">
+        <p class="eyebrow">阶段 10 笔记</p>
+        <h1>阶段 10 - 035-038 | ClusterCull、硬件光栅内存与自动 LOD</h1>
+        <div class="article-meta">
+          <span class="status-badge todo">待讲解。</span>
+          <a class="src-link" href="../stage_10_clustercull_hwraster_auto_lod.md" target="_blank">↗ 查看源码 .md</a>
+        </div>
+      </div>
+      <div class="article-body">
+        <h2 id="模块定位">模块定位</h2>
+<div class="codehilite"><pre><span></span><code>完成从自动层级选择到可见 Cluster 绘制的运行时主链路。
+</code></pre></div>
+
+<h2 id="为什么需要它">为什么需要它</h2>
+<p><code>NodeAndClusterCull</code> 输出候选 Cluster，但候选不等于真正可见。<code>ClusterCull</code> 需要进一步筛选当前视角下真正要交给光栅化的 Cluster。随后 <code>HWRasterize</code> 读取 <code>VisibleClustersSWHW</code> 并写入 <code>VisBuffer64</code>。</p>
+<h2 id="输入">输入</h2>
+<div class="codehilite"><pre><span></span><code>NodeAndClusterCull 输出的候选 Cluster
+ClusterPageData
+camera / view / projection
+自动 LOD 参数和误差信息
+</code></pre></div>
+
+<h2 id="输出">输出</h2>
+<div class="codehilite"><pre><span></span><code>VisibleClustersSWHW
+VisBuffer64
+Visualization / final debug output
+</code></pre></div>
+
+<h2 id="项目实现">项目实现</h2>
+<div class="codehilite"><pre><span></span><code>035构建新的硬件光栅化内存
+036插入ClusterCull的渲染节点
+037新的ClusterPageData数据结构
+038实现虚幻的LOD自动切换逻辑/App.cpp
+038实现虚幻的LOD自动切换逻辑/NodeAndClusterCull.cpp
+038实现虚幻的LOD自动切换逻辑/ClusterCull.cpp
+038实现虚幻的LOD自动切换逻辑/HardwareRasterization.cpp
+038实现虚幻的LOD自动切换逻辑/Res/Shader/NodeAndClusterCull.hlsl
+038实现虚幻的LOD自动切换逻辑/Res/Shader/ClusterCull.hlsl
+038实现虚幻的LOD自动切换逻辑/Res/Shader/HWRasterize.hlsl
+</code></pre></div>
+
+<h2 id="小架构图">小架构图</h2>
+<div class="codehilite"><pre><span></span><code>RasterClear
+   -&gt;
+NodeAndClusterCull_0..N
+   -&gt;
+candidate clusters
+   -&gt;
+ClusterCull
+   -&gt;
+VisibleClustersSWHW
+   -&gt;
+HWRasterize
+   -&gt;
+VisBuffer64
+   -&gt;
+Visualization
+</code></pre></div>
+
+<h2 id="renderdoc-验证">RenderDoc 验证</h2>
+<p>待补充：</p>
+<div class="codehilite"><pre><span></span><code>抓一帧确认事件顺序：
+RasterClear -&gt; NodeAndClusterCull_0..3 -&gt; ClusterCull -&gt; HWRasterize -&gt; Visualization
+
+在 ClusterCull 后查看 VisibleClustersSWHW。
+在 HWRasterize 后查看 VisBuffer64。
+</code></pre></div>
+
+<p>已有抓帧：</p>
+<div class="codehilite"><pre><span></span><code>038实现虚幻的LOD自动切换逻辑/_renderdoc_test/Nanite38_keyevent_frame643.rdc
+</code></pre></div>
+
+<h2 id="1-分钟面试表达">1 分钟面试表达</h2>
+<div class="codehilite"><pre><span></span><code>完整运行时链路会先清空帧级可见性资源，再分层遍历 Hierarchy 生成候选 Cluster，然后通过 ClusterCull 得到真正需要绘制的 Cluster，最后由 Rasterization 读取可见 Cluster 列表和 ClusterPageData，把几何可见性结果写入 Visibility Buffer。自动 LOD 依赖相机、投影、误差阈值和层级结构，而不是简单距离切换。
+</code></pre></div>
+
+<h2 id="常见追问">常见追问</h2>
+<ol>
+<li>候选 Cluster 和可见 Cluster 有什么区别？</li>
+<li>ClusterCull 为什么不能省略？</li>
+<li>HWRasterize 从哪里读取要画的 Cluster？</li>
+<li><code>VisibleClustersSWHW</code> 在主链路中的位置是什么？</li>
+<li>自动 LOD 的判断依赖哪些输入？</li>
+<li>简化实现和完整 UE5 Nanite 相比通常会少哪些部分？</li>
+</ol>
+      </div>
+      <div class="article-footer">
+        <a class="btn primary" href="index.html">← 返回总目录</a>
+        <a class="btn" href="../stage_10_clustercull_hwraster_auto_lod.md" target="_blank">编辑源 .md</a>
+      </div>
+    </article>
+  </div>
+
+  <script src="assets/nav.js"></script>
+</body>
+</html>

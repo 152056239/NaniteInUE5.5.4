@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>阶段 5 - 018 | 硬件光栅化第一个三角形 · Nanite Learning Notes</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="reading-progress"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <strong>Nanite Learning Notes</strong>
+        <span>阶段讲解 · 证据归档 · 面试表达</span>
+      </a>
+      <nav class="nav"><a href="index.html">总目录</a>
+<a href="readme.html">README</a>
+<a href="learning-state.html">进度</a>
+<a href="ai-context-card.html">AI 卡</a>
+<a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="index.html#stages">阶段 0–10</a></nav>
+      <button class="nav-toggle" aria-label="菜单">☰</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="toc-side">
+      <h4>本页目录</h4>
+      <ul>
+<li class="toc-h2"><a href="#模块定位">模块定位</a></li>
+<li class="toc-h2"><a href="#为什么需要它">为什么需要它</a></li>
+<li class="toc-h2"><a href="#输入">输入</a></li>
+<li class="toc-h2"><a href="#输出">输出</a></li>
+<li class="toc-h2"><a href="#项目实现">项目实现</a></li>
+<li class="toc-h2"><a href="#小架构图">小架构图</a></li>
+<li class="toc-h2"><a href="#renderdoc-验证">RenderDoc 验证</a></li>
+<li class="toc-h2"><a href="#1-分钟面试表达">1 分钟面试表达</a></li>
+<li class="toc-h2"><a href="#常见追问">常见追问</a></li>
+</ul>
+    </aside>
+    <article class="article">
+      <div class="article-header">
+        <p class="eyebrow">阶段 5 笔记</p>
+        <h1>阶段 5 - 018 | 硬件光栅化第一个三角形</h1>
+        <div class="article-meta">
+          <span class="status-badge todo">待讲解。</span>
+          <a class="src-link" href="../stage_05_first_hardware_raster_triangle.md" target="_blank">↗ 查看源码 .md</a>
+        </div>
+      </div>
+      <div class="article-body">
+        <h2 id="模块定位">模块定位</h2>
+<div class="codehilite"><pre><span></span><code>验证从 Cluster 数据到 GPU 绘制的最小闭环。
+</code></pre></div>
+
+<h2 id="为什么需要它">为什么需要它</h2>
+<p>筛选出 Cluster 只是前半段，最终还要把三角形画出来。先画一个三角形，是为了证明硬件光栅化链路、shader、pipeline state 和输出目标都能正常工作。</p>
+<h2 id="输入">输入</h2>
+<div class="codehilite"><pre><span></span><code>最小三角形数据
+HardwareRasterizationPass
+HWRasterize.hlsl
+</code></pre></div>
+
+<h2 id="输出">输出</h2>
+<div class="codehilite"><pre><span></span><code>屏幕或中间目标上的第一个硬件光栅化结果
+</code></pre></div>
+
+<h2 id="项目实现">项目实现</h2>
+<div class="codehilite"><pre><span></span><code>018使用硬件光栅化渲染第一个三角形/HardwareRasterization.cpp
+018使用硬件光栅化渲染第一个三角形/Res/Shader/HWRasterize.hlsl
+</code></pre></div>
+
+<h2 id="小架构图">小架构图</h2>
+<div class="codehilite"><pre><span></span><code>Draw call / minimal geometry
+   -&gt;
+HWRasterize VS / PS
+   -&gt;
+Render target / output buffer
+</code></pre></div>
+
+<h2 id="renderdoc-验证">RenderDoc 验证</h2>
+<p>待补充：</p>
+<div class="codehilite"><pre><span></span><code>抓 HWRasterize draw event。
+在 Mesh Viewer 或 Pipeline State 中确认 VS/PS、primitive topology 和输出目标。
+</code></pre></div>
+
+<h2 id="1-分钟面试表达">1 分钟面试表达</h2>
+<div class="codehilite"><pre><span></span><code>这个模块证明运行时已经具备从 GPU 数据读取几何并进入硬件光栅管线的能力。它还不是 Nanite 完整运行时，只是一个最小绘制闭环。后面的多 Cluster 渲染、ClusterPageData 读取和间接绘制都建立在这个硬件光栅化基础上。
+</code></pre></div>
+
+<h2 id="常见追问">常见追问</h2>
+<ol>
+<li>为什么画一个三角形还不算 Nanite 完成？</li>
+<li>最小硬件光栅闭环验证了图形管线中的哪些部分？</li>
+<li>HWRasterize 的输入输出是什么？</li>
+<li>后续 Cluster 渲染和这个最小三角形有什么关系？</li>
+<li>RenderDoc 中 Mesh Viewer 可以证明什么？</li>
+</ol>
+      </div>
+      <div class="article-footer">
+        <a class="btn primary" href="index.html">← 返回总目录</a>
+        <a class="btn" href="../stage_05_first_hardware_raster_triangle.md" target="_blank">编辑源 .md</a>
+      </div>
+    </article>
+  </div>
+
+  <script src="assets/nav.js"></script>
+</body>
+</html>

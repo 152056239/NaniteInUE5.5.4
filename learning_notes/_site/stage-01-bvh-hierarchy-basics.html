@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>阶段 1 - 006-008 | BVH / Hierarchy 基础 · Nanite Learning Notes</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="reading-progress"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <strong>Nanite Learning Notes</strong>
+        <span>阶段讲解 · 证据归档 · 面试表达</span>
+      </a>
+      <nav class="nav"><a href="index.html">总目录</a>
+<a href="readme.html">README</a>
+<a href="learning-state.html">进度</a>
+<a href="ai-context-card.html">AI 卡</a>
+<a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="index.html#stages">阶段 0–10</a></nav>
+      <button class="nav-toggle" aria-label="菜单">☰</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="toc-side">
+      <h4>本页目录</h4>
+      <ul>
+<li class="toc-h2"><a href="#结论卡">结论卡</a></li>
+<li class="toc-h2"><a href="#模块位置">模块位置</a></li>
+<li class="toc-h2"><a href="#为什么需要它">为什么需要它</a></li>
+<li class="toc-h2"><a href="#输入">输入</a></li>
+<li class="toc-h2"><a href="#输出">输出</a></li>
+<li class="toc-h2"><a href="#mitsubabvh-是怎么来的">mitsuba.bvh 是怎么来的</a></li>
+<li class="toc-h2 toc-h3"><a href="#report-info-dumpnanitemesh-旁路导出原理">Report Info / DumpNaniteMesh 旁路导出原理</a></li>
+<li class="toc-h2"><a href="#mitsubabvh-文件结构">mitsuba.bvh 文件结构</a></li>
+<li class="toc-h2"><a href="#child-slice-解包结构">child slice 解包结构</a></li>
+<li class="toc-h2"><a href="#rawdata-到字段的映射">RawData 到字段的映射</a></li>
+<li class="toc-h2"><a href="#misc2-位域">Misc2 位域</a></li>
+<li class="toc-h2"><a href="#childstartreference-的两种解释">ChildStartReference 的两种解释</a></li>
+<li class="toc-h2 toc-h3"><a href="#internal-child">internal child</a></li>
+<li class="toc-h2 toc-h3"><a href="#leaf-child">leaf child</a></li>
+<li class="toc-h2"><a href="#本地-mitsubabvh-的树形关系">本地 mitsuba.bvh 的树形关系</a></li>
+<li class="toc-h2"><a href="#038-运行时如何使用它">038 运行时如何使用它</a></li>
+<li class="toc-h2 toc-h3"><a href="#1-加载">1. 加载</a></li>
+<li class="toc-h2 toc-h3"><a href="#2-绑定到-nodeandclustercull">2. 绑定到 NodeAndClusterCull</a></li>
+<li class="toc-h2 toc-h3"><a href="#3-每帧分层执行">3. 每帧分层执行</a></li>
+<li class="toc-h2 toc-h3"><a href="#4-shader-中访问-4-个-child">4. Shader 中访问 4 个 child</a></li>
+<li class="toc-h2 toc-h3"><a href="#5-visitbvhnode-的决策">5. VisitBVHNode 的决策</a></li>
+<li class="toc-h2"><a href="#shouldvisitchild-的位置">ShouldVisitChild 的位置</a></li>
+<li class="toc-h2"><a href="#与-006-008-的关系">与 006-008 的关系</a></li>
+<li class="toc-h2"><a href="#证据">证据</a></li>
+<li class="toc-h2"><a href="#调试抓手">调试抓手</a></li>
+<li class="toc-h2"><a href="#易错点">易错点</a></li>
+<li class="toc-h2 toc-h3"><a href="#1-把-mitsubabvh-当成几何数据">1. 把 mitsuba.bvh 当成几何数据</a></li>
+<li class="toc-h2 toc-h3"><a href="#2-把-childstartreference-固定理解为-node-index">2. 把 ChildStartReference 固定理解为 node index</a></li>
+<li class="toc-h2 toc-h3"><a href="#3-以为一个-leaf-child-只对应一个-cluster">3. 以为一个 leaf child 只对应一个 Cluster</a></li>
+<li class="toc-h2 toc-h3"><a href="#4-只看-benabled">4. 只看 bEnabled</a></li>
+<li class="toc-h2 toc-h3"><a href="#5-把阶段-1-当成完整自动-lod">5. 把阶段 1 当成完整自动 LOD</a></li>
+<li class="toc-h2"><a href="#面试表达">面试表达</a></li>
+<li class="toc-h2 toc-h3"><a href="#10-秒">10 秒</a></li>
+<li class="toc-h2 toc-h3"><a href="#1-分钟">1 分钟</a></li>
+<li class="toc-h2 toc-h3"><a href="#3-分钟">3 分钟</a></li>
+<li class="toc-h2"><a href="#代码-调试追问">代码 / 调试追问</a></li>
+<li class="toc-h2"><a href="#小测">小测</a></li>
+</ul>
+    </aside>
+    <article class="article">
+      <div class="article-header">
+        <p class="eyebrow">阶段 1 笔记</p>
+        <h1>阶段 1 - 006-008 | BVH / Hierarchy 基础</h1>
+        <div class="article-meta">
+          <span class="status-badge done">已归档首版。代码讲解主线以 `038实现虚幻的LOD自动切换逻辑` 为准；`006-008` 只作为功能演化对照。</span>
+          <a class="src-link" href="../stage_01_bvh_hierarchy_basics.md" target="_blank">↗ 查看源码 .md</a>
+        </div>
+      </div>
+      <div class="article-body">
+        <h2 id="结论卡">结论卡</h2>
+<div class="codehilite"><pre><span></span><code>Nanite 的 BVH / Hierarchy 不是最终几何正文，而是运行时选择 Cluster 的层级目录。
+
+038 工程中：
+Res/Data/mitsuba.bvh
+   -&gt; 加载成 Nanite.HierarchyBuffer
+   -&gt; 绑定给 NodeAndClusterCull.hlsl
+   -&gt; 按 node index + child index 解包为 FHierarchyNodeSlice
+   -&gt; 根据 LODBounds / MaxParentLODError 判断是否继续访问
+   -&gt; internal child 写入下一层 node 队列
+   -&gt; leaf child 输出一段 cluster(pageIndex, clusterIndex)
+</code></pre></div>
+
+<p>阶段 1 要真正建立的不是“BVH 是树”这么一句话，而是下面这条链：</p>
+<div class="codehilite"><pre><span></span><code>038 NaniteEncode Build / Export 后的数据
+   -&gt; BuildHierarchies 生成 Resources.HierarchyNodes
+   -&gt; clonedBVHData 中的 FPackedHierarchyNode 顺序写出
+   -&gt; 038/Res/Data/mitsuba.bvh
+   -&gt; InitHierarchyBuffer 上传 GPU
+   -&gt; NodeAndClusterCull 分层遍历
+   -&gt; 输出候选 Cluster
+</code></pre></div>
+
+<h2 id="模块位置">模块位置</h2>
+<p>阶段 1 位于 Nanite 运行时渲染的最前段，是后续自动 LOD、ClusterCull 和硬件光栅化的基础。</p>
+<div class="codehilite"><pre><span></span><code>Offline / UE Nanite Build
+   -&gt;
+HierarchyNodes / ClusterPageData
+   -&gt;
+038 运行时加载:
+   mitsuba.bvh          -&gt; Nanite.HierarchyBuffer
+   mitsuba.nanitemesh   -&gt; Nanite.ClusterPageData
+   -&gt;
+RasterClear
+   -&gt;
+NodeAndClusterCull    &lt;- 阶段 1 重点
+   -&gt;
+ClusterCull
+   -&gt;
+HWRasterize
+   -&gt;
+VisBuffer64
+   -&gt;
+Visualization / SwapChain
+</code></pre></div>
+
+<p><code>HierarchyBuffer</code> 更像“目录”。它告诉运行时：</p>
+<div class="codehilite"><pre><span></span><code>当前这个 child 覆盖哪片空间？
+当前层级误差是否还能接受？
+如果要继续细分，下一个 node index 是谁？
+如果已经到叶子，对应的是哪个 page 里的哪一段 Cluster？
+</code></pre></div>
+
+<p>真正的顶点、索引和 Cluster 几何正文不在 <code>mitsuba.bvh</code>，而在 <code>mitsuba.nanitemesh</code> / <code>ClusterPageData</code>。</p>
+<h2 id="为什么需要它">为什么需要它</h2>
+<p>高模被 Nanite 切成大量 Cluster 后，最笨的运行时选择方式是：</p>
+<div class="codehilite"><pre><span></span><code>for each cluster:
+    判断可见性
+    判断 LOD 是否合适
+    合适就输出/绘制
+</code></pre></div>
+
+<p>这个做法的问题是：Cluster 数越多，每帧全扫的成本越不可接受。Nanite 的思路是把选择问题改成层级问题：</p>
+<div class="codehilite"><pre><span></span><code>先看粗层级的一大片几何是否需要展开；
+只有需要更多细节时，才进入更细 child；
+如果不需要继续展开，就停在当前层级或输出当前 leaf 覆盖的 Cluster。
+</code></pre></div>
+
+<p>因此 BVH / Hierarchy 的作用是：</p>
+<div class="codehilite"><pre><span></span><code>把“遍历所有 Cluster”
+变成
+“从根节点开始，只沿着必要分支从粗到细访问”。
+</code></pre></div>
+
+<p>这也是为什么 Nanite 不能只理解成自动 LOD。自动 LOD 是结果，背后的关键是离线构建出可被运行时快速选择的 Cluster 层级结构。</p>
+<h2 id="输入">输入</h2>
+<p>038 最终工程中，本阶段的关键输入是：</p>
+<div class="codehilite"><pre><span></span><code>038实现虚幻的LOD自动切换逻辑/Res/Data/mitsuba.bvh
+038实现虚幻的LOD自动切换逻辑/Res/Data/mitsuba.nanitemesh
+</code></pre></div>
+
+<p>本阶段主要看 <code>mitsuba.bvh</code>。</p>
+<div class="codehilite"><pre><span></span><code>mitsuba.bvh
+   -&gt; Hierarchy / BVH 目录数据
+   -&gt; 被加载为 Nanite.HierarchyBuffer
+
+mitsuba.nanitemesh
+   -&gt; ClusterPageData / 几何正文
+   -&gt; 阶段 2 之后重点展开
+</code></pre></div>
+
+<h2 id="输出">输出</h2>
+<p>阶段 1 的输出不是颜色，也不是最终绘制三角形，而是运行时选择出的中间工作数据：</p>
+<div class="codehilite"><pre><span></span><code>下一层待访问 node 队列
+候选 Cluster 列表
+QueueState 中的 cluster 写入偏移 / 总数
+</code></pre></div>
+
+<p>在 038 里，<code>NodeAndClusterCull</code> 会把结果写入：</p>
+<div class="codehilite"><pre><span></span><code>OutResult
+QueueState
+OutMainAndPostNodeAndClusterBatches
+</code></pre></div>
+
+<p>后续 <code>ClusterCull</code> 和 <code>HWRasterize</code> 会继续消费这些候选 Cluster。</p>
+<h2 id="mitsubabvh-是怎么来的">mitsuba.bvh 是怎么来的</h2>
+<p><code>mitsuba.bvh</code> 不是由 <code>AssetDefinition_StaticMesh.cpp</code> 里的 <code>Report Info</code> 菜单直接写出的那个 <code>HierarchyBuffer.data</code>。这两个文件长度相同、结构同类，但在 038 目录中哈希不同，不能把它们说成同一个文件。</p>
+<p>038 当前运行时加载的 <code>mitsuba.bvh</code>，代码来源应以 <code>NaniteEncode.cpp</code> 为准：</p>
+<div class="codehilite"><pre><span></span><code>038实现虚幻的LOD自动切换逻辑/Res/Data/NaniteEncode.cpp
+</code></pre></div>
+
+<p>更准确的主链路是：</p>
+<div class="codehilite"><pre><span></span><code>NaniteEncode / Build 流程
+   -&gt;
+AssignClustersToPages(...)
+   -&gt;
+BuildHierarchies(Resources, Pages, Groups, GroupParts, NumMeshes)
+   -&gt;
+Resources.HierarchyNodes
+   -&gt;
+TArray&lt;FPackedHierarchyNode&gt; clonedBVHData(Resources.HierarchyNodes)
+   -&gt;
+naniteMeshBVHPath = outputPath + &quot;/mitsuba.bvh&quot;
+   -&gt;
+逐个 fwrite clonedBVHData[i]
+</code></pre></div>
+
+<p>关键代码：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">BuildHierarchies</span><span class="p">(</span><span class="n">Resources</span><span class="p">,</span><span class="w"> </span><span class="n">Pages</span><span class="p">,</span><span class="w"> </span><span class="n">Groups</span><span class="p">,</span><span class="w"> </span><span class="n">GroupParts</span><span class="p">,</span><span class="w"> </span><span class="n">NumMeshes</span><span class="p">);</span>
+
+<span class="n">TArray</span><span class="o">&lt;</span><span class="n">FPackedHierarchyNode</span><span class="o">&gt;</span><span class="w"> </span><span class="n">clonedBVHData</span><span class="p">(</span><span class="n">Resources</span><span class="p">.</span><span class="n">HierarchyNodes</span><span class="p">);</span>
+<span class="n">std</span><span class="o">::</span><span class="n">string</span><span class="w"> </span><span class="n">naniteMeshBVHPath</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">outputPath</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s">&quot;/mitsuba.bvh&quot;</span><span class="p">;</span>
+
+<span class="kt">FILE</span><span class="o">*</span><span class="w"> </span><span class="n">pFile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fopen</span><span class="p">(</span><span class="n">naniteMeshBVHPath</span><span class="p">.</span><span class="n">c_str</span><span class="p">(),</span><span class="w"> </span><span class="s">&quot;wb&quot;</span><span class="p">);</span>
+<span class="k">for</span><span class="p">(</span><span class="n">uint32</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">hierarchyNodesNum</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="n">Nanite</span><span class="o">::</span><span class="n">FPackedHierarchyNode</span><span class="o">&amp;</span><span class="w"> </span><span class="n">packedHierarchyNode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clonedBVHData</span><span class="p">[</span><span class="n">i</span><span class="p">];</span>
+<span class="w">    </span><span class="n">fwrite</span><span class="p">(</span><span class="o">&amp;</span><span class="n">packedHierarchyNode</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">packedHierarchyNode</span><span class="p">),</span><span class="w"> </span><span class="n">pFile</span><span class="p">);</span>
+<span class="p">}</span>
+<span class="n">fclose</span><span class="p">(</span><span class="n">pFile</span><span class="p">);</span>
+</code></pre></div>
+
+<p>旁路证据：</p>
+<div class="codehilite"><pre><span></span><code>AssetDefinition_StaticMesh.cpp 里确实有一条 Report Info -&gt; ExecuteReportMeshInfo -&gt; StaticMesh-&gt;GetRenderData()
+-&gt; RenderData-&gt;NaniteResourcesPtr -&gt; DumpNaniteMesh(...) -&gt; fwrite HierarchyNodes 的链路。
+
+但这条链路写出的目标文件名是 HierarchyBuffer.data，不是 038 运行时加载的 mitsuba.bvh。
+它可以作为“HierarchyNodes 可以被直接 dump 成 packed hierarchy buffer”的证据，
+不能作为“mitsuba.bvh 就是 Report Info 直接写出的文件”的证据。
+</code></pre></div>
+
+<h3 id="report-info-dumpnanitemesh-旁路导出原理">Report Info / DumpNaniteMesh 旁路导出原理</h3>
+<p>这段代码的本质不是“构建 BVH”，而是：</p>
+<div class="codehilite"><pre><span></span><code>UE 已经完成 Nanite Build
+   -&gt;
+StaticMesh 的 RenderData 中已经有 NaniteResourcesPtr
+   -&gt;
+NaniteResourcesPtr 里已经有 packed 好的 HierarchyNodes
+   -&gt;
+DumpNaniteMesh 逐个把 FPackedHierarchyNode 原样写出
+   -&gt;
+得到一个可被 ByteAddressBuffer 按相同 layout 读取的 HierarchyBuffer.data
+</code></pre></div>
+
+<p>也就是说，它是“旁路导出 / dump 已构建数据”，不是重新执行 Nanite builder。</p>
+<p>调用链：</p>
+<div class="codehilite"><pre><span></span><code>UE 编辑器选中 StaticMesh
+   -&gt;
+右键菜单 / 工具菜单 Report Info
+   -&gt;
+ExecuteReportMeshInfo
+   -&gt;
+UContentBrowserAssetContextMenuContext::LoadSingleSelectedAsset&lt;UStaticMesh&gt;
+   -&gt;
+StaticMesh-&gt;IsNaniteEnabled()
+StaticMesh-&gt;HasValidNaniteData()
+   -&gt;
+StaticMesh-&gt;GetRenderData()
+   -&gt;
+RenderData-&gt;NaniteResourcesPtr
+   -&gt;
+DumpNaniteMesh(RenderData-&gt;NaniteResourcesPtr.Get())
+</code></pre></div>
+
+<p><code>DumpNaniteMesh</code> 里真正写文件的是：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">uint32</span><span class="w"> </span><span class="n">hierarchyNodesNum</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">inNaniteMesh</span><span class="o">-&gt;</span><span class="n">HierarchyNodes</span><span class="p">.</span><span class="n">Num</span><span class="p">();</span>
+<span class="kt">FILE</span><span class="o">*</span><span class="w"> </span><span class="n">pFile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fopen</span><span class="p">(</span><span class="s">&quot;.../Res/Data/HierarchyBuffer.data&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;wb&quot;</span><span class="p">);</span>
+
+<span class="k">for</span><span class="p">(</span><span class="n">uint32</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">hierarchyNodesNum</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="n">Nanite</span><span class="o">::</span><span class="n">FPackedHierarchyNode</span><span class="o">&amp;</span><span class="w"> </span><span class="n">packedHierarchyNode</span><span class="w"> </span><span class="o">=</span>
+<span class="w">        </span><span class="n">inNaniteMesh</span><span class="o">-&gt;</span><span class="n">HierarchyNodes</span><span class="p">[</span><span class="n">i</span><span class="p">];</span>
+
+<span class="w">    </span><span class="n">fwrite</span><span class="p">(</span><span class="o">&amp;</span><span class="n">packedHierarchyNode</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">packedHierarchyNode</span><span class="p">),</span><span class="w"> </span><span class="n">pFile</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="n">fclose</span><span class="p">(</span><span class="n">pFile</span><span class="p">);</span>
+</code></pre></div>
+
+<p>这里能直接 <code>fwrite</code> 的原因是：</p>
+<div class="codehilite"><pre><span></span><code>Nanite::FPackedHierarchyNode 本身就是 UE 为运行时 / GPU 侧准备的 packed hierarchy node。
+它不是普通编辑器对象，也不包含 UObject 指针语义。
+shader 侧可以按同样的 packed layout 从 ByteAddressBuffer 中解包。
+</code></pre></div>
+
+<p>因此这个导出是“零转换”：</p>
+<div class="codehilite"><pre><span></span><code>不重新计算 BVH
+不重排 child
+不重新编码 LODBounds
+不重新编码 ChildStartReference
+只把内存里的 FPackedHierarchyNode 顺序落盘
+</code></pre></div>
+
+<p>这要求 C++ 端和 shader 端 layout 完全一致：</p>
+<div class="codehilite"><pre><span></span><code>sizeof(FPackedHierarchyNode) == HIERARCHY_NODE_SLICE_SIZE
+FPackedHierarchyNode 内部 4 个 child 的排列方式 == GetHierarchyNodeSlice 的偏移计算
+Misc2 位域 == shader 中 BitFieldExtractU32 的解码方式
+ChildStartReference 的语义 == NodeAndClusterCull / ClusterCull 的使用方式
+</code></pre></div>
+
+<p>如果这些不一致，文件虽然能写出来，但 shader 会按错误偏移读取，结果就是 node / child / cluster 全部错位。</p>
+<p><code>BitFieldExtractU32</code> 的作用是把 <code>Misc2</code> 里的压缩字段拆出来：</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">NumChildren</span><span class="w">    </span><span class="o">=</span><span class="w"> </span><span class="n">BitFieldExtractU32</span><span class="p">(</span><span class="n">Misc2</span><span class="p">,</span><span class="w"> </span><span class="mi">9</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+<span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">NumPages</span><span class="w">       </span><span class="o">=</span><span class="w"> </span><span class="n">BitFieldExtractU32</span><span class="p">(</span><span class="n">Misc2</span><span class="p">,</span><span class="w"> </span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="mi">9</span><span class="p">);</span>
+<span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">StartPageIndex</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BitFieldExtractU32</span><span class="p">(</span><span class="n">Misc2</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">9</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">5</span><span class="p">);</span>
+</code></pre></div>
+
+<p>对应位域：</p>
+<div class="codehilite"><pre><span></span><code>bits 0  - 8   : NumChildren
+bits 9  - 13  : NumPages
+bits 14 - 29  : StartPageIndex
+</code></pre></div>
+
+<p>日志中的：</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">bool</span><span class="w"> </span><span class="n">isLeaf</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="n">Misc2</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="mh">0xFFFFFFFFu</span><span class="p">;</span>
+<span class="kt">bool</span><span class="w"> </span><span class="n">isLoaded</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">packedHierarchyNode</span><span class="p">.</span><span class="n">Misc1</span><span class="p">[</span><span class="n">j</span><span class="p">].</span><span class="n">ChildStartReference</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="mh">0xFFFFFFFFu</span><span class="p">;</span>
+</code></pre></div>
+
+<p>用于观察每个 node 的 4 个 child：</p>
+<div class="codehilite"><pre><span></span><code>isLeaf == false
+   -&gt; Misc2 是 0xffffffff
+   -&gt; 这个 child 更像 internal child
+   -&gt; ChildStartReference 应理解为下一个 hierarchy node index
+
+isLeaf == true
+   -&gt; Misc2 中有 NumChildren / NumPages / StartPageIndex
+   -&gt; 这个 child 更像 leaf cluster group
+   -&gt; ChildStartReference 应结合 page / local cluster offset 解读
+</code></pre></div>
+
+<p><code>PageStreamingStates</code> 这段不写入 <code>HierarchyBuffer.data</code>：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">for</span><span class="p">(</span><span class="n">uint32</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">pageStreamingStatesNum</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="n">Nanite</span><span class="o">::</span><span class="n">FPageStreamingState</span><span class="o">&amp;</span><span class="w"> </span><span class="n">pageStreamingState</span><span class="w"> </span><span class="o">=</span>
+<span class="w">        </span><span class="n">inNaniteMesh</span><span class="o">-&gt;</span><span class="n">PageStreamingStates</span><span class="p">[</span><span class="n">i</span><span class="p">];</span>
+
+<span class="w">    </span><span class="n">maxBVHDepth</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">max</span><span class="p">(</span><span class="n">maxBVHDepth</span><span class="p">,</span><span class="w"> </span><span class="n">pageStreamingState</span><span class="p">.</span><span class="n">MaxHierarchyDepth</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>它只是做日志观察：</p>
+<div class="codehilite"><pre><span></span><code>这个 Nanite mesh 的 streaming page 状态里记录了多深的 hierarchy。
+</code></pre></div>
+
+<p>所以 <code>DumpNaniteMesh</code> 这个旁路导出文件只包含：</p>
+<div class="codehilite"><pre><span></span><code>HierarchyNodes / FPackedHierarchyNode[]
+</code></pre></div>
+
+<p>它不包含：</p>
+<div class="codehilite"><pre><span></span><code>ClusterPageData
+Cluster 顶点 / 索引
+PageStreamingStates
+RootPages
+PageDependencies
+Material / Raster bin / Skinning / Assembly / Voxel 相关数据
+</code></pre></div>
+
+<p>因此只靠 <code>HierarchyBuffer.data</code> 不能完成渲染。它只能让简化实践工程先验证：</p>
+<div class="codehilite"><pre><span></span><code>能不能按 UE 的 packed hierarchy layout 读取 BVH node？
+能不能区分 internal child / leaf child？
+能不能从 child 里拿到 ChildStartReference / NumChildren / NumPages？
+</code></pre></div>
+
+<p>这段代码还有几个工程风险：</p>
+<div class="codehilite"><pre><span></span><code>1. 输出路径是硬编码绝对路径。
+2. 没有检查 fopen 是否成功。
+3. fwrite 写法是 size=1,count=sizeof(node)，可以工作，但不如 fwrite(&amp;node, sizeof(node), 1, pFile) 清楚。
+4. 直接 fwrite 内部结构体，强依赖当前 UE 版本的 FPackedHierarchyNode layout。
+5. UE5.4 / UE5.7.4 不能假设 layout 不变，必须重新校验 sizeof 和 shader decode。
+</code></pre></div>
+
+<p>一句话归档：</p>
+<div class="codehilite"><pre><span></span><code>Report Info / DumpNaniteMesh 是从 UE 已构建好的 NaniteResourcesPtr 中旁路导出 HierarchyNodes。
+它直接把 FPackedHierarchyNode 原样写成 HierarchyBuffer.data，用来验证/复用 UE 的 packed hierarchy layout。
+它不构建 BVH，也不导出 Cluster 几何正文。
+</code></pre></div>
+
+<p>归档理解：</p>
+<div class="codehilite"><pre><span></span><code>038 运行时使用的 mitsuba.bvh
+   = NaniteEncode.cpp 中 BuildHierarchies 后的 Resources.HierarchyNodes / clonedBVHData
+   = 按 FPackedHierarchyNode 顺序 fwrite 的二进制结果
+
+HierarchyBuffer.data
+   = AssetDefinition_StaticMesh.cpp 的 Report Info / DumpNaniteMesh 旁路导出文件
+   = 结构同类，但不是当前 038 代码加载的文件名
+</code></pre></div>
+
+<h2 id="mitsubabvh-文件结构">mitsuba.bvh 文件结构</h2>
+<p>本地文件：</p>
+<div class="codehilite"><pre><span></span><code>038实现虚幻的LOD自动切换逻辑/Res/Data/mitsuba.bvh
+文件大小：4368 bytes
+</code></pre></div>
+
+<p>038 shader 中定义：</p>
+<div class="codehilite"><pre><span></span><code><span class="cp">#define NANITE_MAX_BVH_NODE_FANOUT_BITS 2</span>
+<span class="cp">#define NANITE_MAX_BVH_NODE_FANOUT      (1 &lt;&lt; NANITE_MAX_BVH_NODE_FANOUT_BITS)</span>
+<span class="cp">#define HIERARCHY_NODE_SLICE_SIZE       ((4 + 4 + 4 + 1) * 4 * NANITE_MAX_BVH_NODE_FANOUT)</span>
+</code></pre></div>
+
+<p>计算：</p>
+<div class="codehilite"><pre><span></span><code>NANITE_MAX_BVH_NODE_FANOUT = 1 &lt;&lt; 2 = 4
+HIERARCHY_NODE_SLICE_SIZE = (4 + 4 + 4 + 1) * 4 * 4 = 208 bytes
+4368 / 208 = 21
+</code></pre></div>
+
+<p>所以本地 <code>mitsuba.bvh</code> 是：</p>
+<div class="codehilite"><pre><span></span><code>21 个 FPackedHierarchyNode 顺序排列
+每个 node 208 bytes
+每个 node 有 4 个 child slice
+</code></pre></div>
+
+<p>整体排布：</p>
+<div class="codehilite"><pre><span></span><code>mitsuba.bvh
+|
+|-- node 0   208 bytes
+|-- node 1   208 bytes
+|-- node 2   208 bytes
+|-- ...
+|-- node 20  208 bytes
+</code></pre></div>
+
+<p>一个 node 内部不是简单的 <code>child0 全字段 / child1 全字段</code> 线性结构，而是更接近 GPU 友好的 packed layout：</p>
+<div class="codehilite"><pre><span></span><code>node base
+|
+|-- RawData0[child 0] 16 bytes
+|-- RawData0[child 1] 16 bytes
+|-- RawData0[child 2] 16 bytes
+|-- RawData0[child 3] 16 bytes
+|
+|-- RawData1[child 0] 16 bytes
+|-- RawData1[child 1] 16 bytes
+|-- RawData1[child 2] 16 bytes
+|-- RawData1[child 3] 16 bytes
+|
+|-- RawData2[child 0] 16 bytes
+|-- RawData2[child 1] 16 bytes
+|-- RawData2[child 2] 16 bytes
+|-- RawData2[child 3] 16 bytes
+|
+|-- RawData3[child 0] 4 bytes
+|-- RawData3[child 1] 4 bytes
+|-- RawData3[child 2] 4 bytes
+|-- RawData3[child 3] 4 bytes
+</code></pre></div>
+
+<p>也就是：</p>
+<div class="codehilite"><pre><span></span><code>64 bytes  RawData0 group
+64 bytes  RawData1 group
+64 bytes  RawData2 group
+16 bytes  RawData3 group
+--------------------------------
+208 bytes per hierarchy node
+</code></pre></div>
+
+<h2 id="child-slice-解包结构">child slice 解包结构</h2>
+<p>运行时不是在 C++ 中直接解释 <code>mitsuba.bvh</code>，而是在 HLSL 里从 <code>ByteAddressBuffer</code> 手动解包。</p>
+<p>入口：</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">ByteAddressBuffer</span><span class="w"> </span><span class="n">HierarchyBuffer</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="k">register</span><span class="p">(</span><span class="n">t0</span><span class="p">);</span>
+</code></pre></div>
+
+<p>解包后的语义结构：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">struct</span><span class="w"> </span><span class="n">FHierarchyNodeSlice</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kt">float4</span><span class="w"> </span><span class="n">LODBounds</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">float3</span><span class="w"> </span><span class="n">BoxBoundsCenter</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">float3</span><span class="w"> </span><span class="n">BoxBoundsExtent</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">float</span><span class="w">  </span><span class="n">MinLODError</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">float</span><span class="w">  </span><span class="n">MaxParentLODError</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">uint</span><span class="w">   </span><span class="n">ChildStartReference</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">uint</span><span class="w">   </span><span class="n">NumChildren</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">uint</span><span class="w">   </span><span class="n">StartPageIndex</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">uint</span><span class="w">   </span><span class="n">NumPages</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">bool</span><span class="w">   </span><span class="n">bEnabled</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">bool</span><span class="w">   </span><span class="n">bLoaded</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">bool</span><span class="w">   </span><span class="n">bLeaf</span><span class="p">;</span>
+<span class="p">};</span>
+</code></pre></div>
+
+<p>字段分组理解：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>作用</th>
+<th>阶段 1 要会说的话</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LODBounds</code></td>
+<td>LOD bounding sphere</td>
+<td>用于估算屏幕投影尺度和 LOD 误差</td>
+</tr>
+<tr>
+<td><code>BoxBoundsCenter</code> / <code>BoxBoundsExtent</code></td>
+<td>空间包围盒</td>
+<td>说明 child 覆盖哪片空间</td>
+</tr>
+<tr>
+<td><code>MinLODError</code> / <code>MaxParentLODError</code></td>
+<td>层级误差</td>
+<td>支撑是否继续展开的判断</td>
+</tr>
+<tr>
+<td><code>ChildStartReference</code></td>
+<td>跳转/Cluster 引用</td>
+<td>internal 时是 node index；leaf 时编码 page + local cluster offset</td>
+</tr>
+<tr>
+<td><code>NumChildren</code></td>
+<td>子项数量</td>
+<td>leaf 时通常可理解为 cluster count</td>
+</tr>
+<tr>
+<td><code>StartPageIndex</code> / <code>NumPages</code></td>
+<td>分页信息</td>
+<td>与 streaming/page 相关，阶段 2 继续展开</td>
+</tr>
+<tr>
+<td><code>bEnabled</code></td>
+<td>child 是否有效</td>
+<td><code>Misc2 != 0</code></td>
+</tr>
+<tr>
+<td><code>bLoaded</code></td>
+<td>child 引用是否加载</td>
+<td><code>ChildStartReference != 0xffffffff</code></td>
+</tr>
+<tr>
+<td><code>bLeaf</code></td>
+<td>是否 leaf cluster group</td>
+<td><code>Misc2 != 0xffffffff</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="rawdata-到字段的映射">RawData 到字段的映射</h2>
+<p><code>GetHierarchyNodeSlice</code> 根据 <code>NodeIndex</code> 和 <code>ChildIndex</code> 找到一个 child slice：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">FHierarchyNodeSlice</span><span class="w"> </span><span class="n">GetHierarchyNodeSlice</span><span class="p">(</span><span class="kt">ByteAddressBuffer</span><span class="w"> </span><span class="n">InputBuffer</span><span class="p">,</span><span class="w"> </span><span class="kt">uint</span><span class="w"> </span><span class="n">NodeIndex</span><span class="p">,</span><span class="w"> </span><span class="kt">uint</span><span class="w"> </span><span class="n">ChildIndex</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="kt">uint</span><span class="w"> </span><span class="n">BaseAddress</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">NodeIndex</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">HIERARCHY_NODE_SLICE_SIZE</span><span class="p">;</span>
+
+<span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="kt">uint4</span><span class="w"> </span><span class="n">RawData0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">InputBuffer</span><span class="p">.</span><span class="n">Load4</span><span class="p">(</span><span class="n">BaseAddress</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">16</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">ChildIndex</span><span class="p">);</span>
+<span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="kt">uint4</span><span class="w"> </span><span class="n">RawData1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">InputBuffer</span><span class="p">.</span><span class="n">Load4</span><span class="p">(</span><span class="n">BaseAddress</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">NANITE_MAX_BVH_NODE_FANOUT</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">16</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">16</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">ChildIndex</span><span class="p">);</span>
+<span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="kt">uint4</span><span class="w"> </span><span class="n">RawData2</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">InputBuffer</span><span class="p">.</span><span class="n">Load4</span><span class="p">(</span><span class="n">BaseAddress</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">NANITE_MAX_BVH_NODE_FANOUT</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">32</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">16</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">ChildIndex</span><span class="p">);</span>
+<span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="kt">uint</span><span class="w">  </span><span class="n">RawData3</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">InputBuffer</span><span class="p">.</span><span class="n">Load</span><span class="p">(</span><span class="w"> </span><span class="n">BaseAddress</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">NANITE_MAX_BVH_NODE_FANOUT</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">48</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w">  </span><span class="mi">4</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">ChildIndex</span><span class="p">);</span>
+
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">UnpackHierarchyNodeSlice</span><span class="p">(</span><span class="n">RawData0</span><span class="p">,</span><span class="w"> </span><span class="n">RawData1</span><span class="p">,</span><span class="w"> </span><span class="n">RawData2</span><span class="p">,</span><span class="w"> </span><span class="n">RawData3</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>映射关系：</p>
+<div class="codehilite"><pre><span></span><code>RawData0
+   -&gt; LODBounds
+
+RawData1.xyz
+   -&gt; BoxBoundsCenter
+
+RawData1.w
+   -&gt; MinLODError + MaxParentLODError，两个 half float 打包在一个 uint 中
+
+RawData2.xyz
+   -&gt; BoxBoundsExtent
+
+RawData2.w
+   -&gt; ChildStartReference
+
+RawData3 / Misc2
+   -&gt; NumChildren / NumPages / StartPageIndex / leaf/internal/empty 信息
+</code></pre></div>
+
+<p>一句话：</p>
+<div class="codehilite"><pre><span></span><code>GetHierarchyNodeSlice(HierarchyBuffer, nodeIndex, childIndex)
+就是从 mitsuba.bvh 里取出某个 node 的某个 child，并把 packed uint 数据翻译成有语义的 FHierarchyNodeSlice。
+</code></pre></div>
+
+<h2 id="misc2-位域">Misc2 位域</h2>
+<p>UE 导出端和 shader 端对 <code>Misc2</code> 的解码一致：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">NumChildren</span><span class="w">    </span><span class="o">=</span><span class="w"> </span><span class="n">BitFieldExtractU32</span><span class="p">(</span><span class="n">Misc2</span><span class="p">,</span><span class="w"> </span><span class="mi">9</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+<span class="n">NumPages</span><span class="w">       </span><span class="o">=</span><span class="w"> </span><span class="n">BitFieldExtractU32</span><span class="p">(</span><span class="n">Misc2</span><span class="p">,</span><span class="w"> </span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="mi">9</span><span class="p">);</span>
+<span class="n">StartPageIndex</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BitFieldExtractU32</span><span class="p">(</span><span class="n">Misc2</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">9</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">5</span><span class="p">);</span>
+</code></pre></div>
+
+<p>位布局：</p>
+<div class="codehilite"><pre><span></span><code>Misc2 uint32
+┌──────────────┬────────────────┬──────────────┬──────────────┐
+│ unused/high  │ StartPageIndex │ NumPages     │ NumChildren  │
+│ bits 30-31   │ bits 14-29     │ bits 9-13    │ bits 0-8     │
+└──────────────┴────────────────┴──────────────┴──────────────┘
+</code></pre></div>
+
+<p>在本地 <code>mitsuba.bvh</code> 中可按下面规则理解：</p>
+<div class="codehilite"><pre><span></span><code>Misc2 == 0xffffffff
+   -&gt; internal child，ChildStartReference 指向下一个 hierarchy node index
+
+Misc2 == 0
+   -&gt; disabled / empty child
+
+其它 Misc2
+   -&gt; leaf cluster group，Misc2 中包含 NumChildren / NumPages / StartPageIndex
+</code></pre></div>
+
+<p>注意：</p>
+<div class="codehilite"><pre><span></span><code>bEnabled = Misc2 != 0
+bLeaf    = Misc2 != 0xffffffff
+</code></pre></div>
+
+<p>所以 internal child 也是 enabled，但不是 leaf。调试时不要只看 <code>bEnabled</code>，要结合 <code>bLeaf</code> 和 <code>ChildStartReference</code>。</p>
+<h2 id="childstartreference-的两种解释">ChildStartReference 的两种解释</h2>
+<p><code>ChildStartReference</code> 是阶段 1 最重要的字段。</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">uint</span><span class="w"> </span><span class="n">ChildStartReference</span><span class="p">;</span><span class="w"> </span><span class="c1">// Can be node (index) or cluster (page:cluster)</span>
+</code></pre></div>
+
+<h3 id="internal-child">internal child</h3>
+<p>当：</p>
+<div class="codehilite"><pre><span></span><code>Misc2 == 0xffffffff
+bLeaf == false
+</code></pre></div>
+
+<p>解释为：</p>
+<div class="codehilite"><pre><span></span><code>ChildStartReference = 下一个 hierarchy node index
+</code></pre></div>
+
+<p>运行时会把这个 index 写入下一层待访问 node 队列。</p>
+<h3 id="leaf-child">leaf child</h3>
+<p>当：</p>
+<div class="codehilite"><pre><span></span><code>Misc2 不是 0xffffffff，也不是 0
+bLeaf == true
+</code></pre></div>
+
+<p>解释为：</p>
+<div class="codehilite"><pre><span></span><code>ChildStartReference 高位 -&gt; pageIndex
+ChildStartReference 低 8 位 -&gt; localClusterOffset
+NumChildren -&gt; clusterCount
+</code></pre></div>
+
+<p>代码：</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">uint</span><span class="w"> </span><span class="n">clusterCount</span><span class="w">        </span><span class="o">=</span><span class="w"> </span><span class="n">inHierarchyNodeSlice</span><span class="p">.</span><span class="n">NumChildren</span><span class="p">;</span>
+<span class="kt">uint</span><span class="w"> </span><span class="n">pageIndex</span><span class="w">           </span><span class="o">=</span><span class="w"> </span><span class="n">inHierarchyNodeSlice</span><span class="p">.</span><span class="n">ChildStartReference</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">8</span><span class="p">;</span>
+<span class="kt">uint</span><span class="w"> </span><span class="n">localClusterOffset</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="n">inHierarchyNodeSlice</span><span class="p">.</span><span class="n">ChildStartReference</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="mh">0xFF</span><span class="n">u</span><span class="p">;</span>
+</code></pre></div>
+
+<p>例子：</p>
+<div class="codehilite"><pre><span></span><code>ChildStartReference = 1608
+NumChildren = 20
+
+pageIndex = 1608 &gt;&gt; 8 = 6
+localClusterOffset = 1608 &amp; 0xff = 72
+cluster range = page 6, cluster 72-91
+</code></pre></div>
+
+<p>因此一个 leaf child 通常不是一个 Cluster，而是一段 Cluster 范围。</p>
+<h2 id="本地-mitsubabvh-的树形关系">本地 mitsuba.bvh 的树形关系</h2>
+<p>本地 <code>mitsuba.bvh</code> 解出来有 21 个 node。粗略树形关系如下：</p>
+<div class="codehilite"><pre><span></span><code>node 0
+├── node 1
+│   ├── node 2
+│   ├── node 3
+│   ├── node 4
+│   └── node 5
+│       ├── node 6
+│       ├── node 7
+│       ├── node 8
+│       └── node 9
+├── node 10
+│   ├── node 11
+│   │   ├── node 12
+│   │   ├── node 13
+│   │   ├── node 14
+│   │   └── node 15
+│   └── node 16
+│       └── node 17
+├── node 18
+│   └── node 19
+└── node 20
+</code></pre></div>
+
+<p>例子：</p>
+<div class="codehilite"><pre><span></span><code>node 0 child 0: ChildStartReference = 1
+node 0 child 1: ChildStartReference = 10
+node 0 child 2: ChildStartReference = 18
+node 0 child 3: ChildStartReference = 20
+</code></pre></div>
+
+<p>这些 child 的 <code>Misc2 == 0xffffffff</code>，所以它们是 internal child，<code>ChildStartReference</code> 应解释为 node index。</p>
+<p>另一个例子：</p>
+<div class="codehilite"><pre><span></span><code>node 2 child 0:
+ChildStartReference = 1608
+Misc2 = 0x00000014
+NumChildren = 20
+</code></pre></div>
+
+<p>因为 <code>Misc2</code> 不是 <code>0xffffffff</code>，所以它是 leaf cluster group：</p>
+<div class="codehilite"><pre><span></span><code>pageIndex = 1608 &gt;&gt; 8 = 6
+localClusterOffset = 1608 &amp; 0xff = 72
+clusterCount = 20
+输出 page 6 的 cluster 72-91
+</code></pre></div>
+
+<h2 id="038-运行时如何使用它">038 运行时如何使用它</h2>
+<h3 id="1-加载">1. 加载</h3>
+<div class="codehilite"><pre><span></span><code>038实现虚幻的LOD自动切换逻辑/Nanite.cpp
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code><span class="n">D3DResource</span><span class="o">*</span><span class="w"> </span><span class="nf">InitHierarchyBuffer</span><span class="p">(</span><span class="n">D3D12Context</span><span class="o">&amp;</span><span class="w"> </span><span class="n">inContext</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="n">D3DResource</span><span class="o">*</span><span class="w"> </span><span class="n">resourceWrapper</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">inContext</span><span class="p">.</span><span class="n">InitBufferResource</span><span class="p">(</span><span class="n">_4MB</span><span class="p">);</span>
+<span class="w">    </span><span class="n">resourceWrapper</span><span class="o">-&gt;</span><span class="n">mResource</span><span class="o">-&gt;</span><span class="n">SetName</span><span class="p">(</span><span class="sa">L</span><span class="s">&quot;Nanite.HierarchyBuffer&quot;</span><span class="p">);</span>
+<span class="w">    </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="o">*</span><span class="w"> </span><span class="n">fileContent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">LoadFileContent</span><span class="p">(</span><span class="s">&quot;Res/Data/mitsuba.bvh&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">fileSize</span><span class="p">);</span>
+<span class="w">    </span><span class="n">inContext</span><span class="p">.</span><span class="n">UploadDataToGPUBuffer</span><span class="p">(</span><span class="n">resourceWrapper</span><span class="p">,</span><span class="w"> </span><span class="n">fileContent</span><span class="p">,</span><span class="w"> </span><span class="n">fileSize</span><span class="p">);</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">resourceWrapper</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<h3 id="2-绑定到-nodeandclustercull">2. 绑定到 NodeAndClusterCull</h3>
+<div class="codehilite"><pre><span></span><code>038实现虚幻的LOD自动切换逻辑/App.cpp
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code><span class="n">sHierarchyBuffer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">InitHierarchyBuffer</span><span class="p">(</span><span class="n">mD3D12Context</span><span class="p">);</span>
+<span class="n">InitNodeAndClusterCullPass</span><span class="p">(</span>
+<span class="w">    </span><span class="n">mD3D12Context</span><span class="p">,</span>
+<span class="w">    </span><span class="n">sQueueState</span><span class="p">,</span>
+<span class="w">    </span><span class="n">sHierarchyBuffer</span><span class="p">,</span>
+<span class="w">    </span><span class="n">sMainAndPostNodeAndClusterBatches</span>
+<span class="p">);</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>038实现虚幻的LOD自动切换逻辑/NodeAndClusterCull.cpp
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code><span class="n">inContext</span><span class="p">.</span><span class="n">CreateRWByteAddressBufferUAV</span><span class="p">(</span>
+<span class="w">    </span><span class="n">descriptorHandle</span><span class="p">,</span>
+<span class="w">    </span><span class="n">inHierarchyBuffer</span><span class="o">-&gt;</span><span class="n">mResource</span><span class="p">,</span>
+<span class="w">    </span><span class="n">DXGI_FORMAT_R32_TYPELESS</span>
+<span class="p">);</span>
+</code></pre></div>
+
+<h3 id="3-每帧分层执行">3. 每帧分层执行</h3>
+<div class="codehilite"><pre><span></span><code><span class="n">ExecuteRasterClearPass</span><span class="p">(...);</span>
+
+<span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">4</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="n">ExecuteNodeAndClusterCullPass</span><span class="p">(...);</span>
+<span class="p">}</span>
+
+<span class="n">ExecuteClusterCullPass</span><span class="p">(...);</span>
+<span class="n">ExecuteHWRasterizePass</span><span class="p">(...);</span>
+<span class="n">ExecuteVisualizationPass</span><span class="p">(...);</span>
+</code></pre></div>
+
+<p>038 用多 pass 分层遍历：</p>
+<div class="codehilite"><pre><span></span><code>第 0 层 pass：从 root work arg 开始
+第 1 层 pass：消费上一轮输出的 node 队列
+第 2 层 pass：继续消费下一层 node 队列
+第 3 层 pass：继续输出候选 cluster
+</code></pre></div>
+
+<p>这比在一个 shader 中无限 while 遍历整棵树更容易教学和调试。</p>
+<h3 id="4-shader-中访问-4-个-child">4. Shader 中访问 4 个 child</h3>
+<div class="codehilite"><pre><span></span><code><span class="k">for</span><span class="p">(</span><span class="kt">uint</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mo">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">currentArgCount</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kt">uint</span><span class="w"> </span><span class="n">currentNodeIndex</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">OutMainAndPostNodeAndClusterBatches</span><span class="p">.</span><span class="n">Load</span><span class="p">(...);</span>
+
+<span class="w">    </span><span class="n">FHierarchyNodeSlice</span><span class="w"> </span><span class="n">s0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">GetHierarchyNodeSlice</span><span class="p">(</span><span class="n">HierarchyBuffer</span><span class="p">,</span><span class="w"> </span><span class="n">currentNodeIndex</span><span class="p">,</span><span class="w"> </span><span class="mo">0</span><span class="n">u</span><span class="p">);</span>
+<span class="w">    </span><span class="n">totalClusterCount</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="n">VisitBVHNode</span><span class="p">(</span><span class="n">s0</span><span class="p">,</span><span class="w"> </span><span class="p">...);</span>
+
+<span class="w">    </span><span class="n">FHierarchyNodeSlice</span><span class="w"> </span><span class="n">s1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">GetHierarchyNodeSlice</span><span class="p">(</span><span class="n">HierarchyBuffer</span><span class="p">,</span><span class="w"> </span><span class="n">currentNodeIndex</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="n">u</span><span class="p">);</span>
+<span class="w">    </span><span class="n">totalClusterCount</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="n">VisitBVHNode</span><span class="p">(</span><span class="n">s1</span><span class="p">,</span><span class="w"> </span><span class="p">...);</span>
+
+<span class="w">    </span><span class="n">FHierarchyNodeSlice</span><span class="w"> </span><span class="n">s2</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">GetHierarchyNodeSlice</span><span class="p">(</span><span class="n">HierarchyBuffer</span><span class="p">,</span><span class="w"> </span><span class="n">currentNodeIndex</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="n">u</span><span class="p">);</span>
+<span class="w">    </span><span class="n">totalClusterCount</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="n">VisitBVHNode</span><span class="p">(</span><span class="n">s2</span><span class="p">,</span><span class="w"> </span><span class="p">...);</span>
+
+<span class="w">    </span><span class="n">FHierarchyNodeSlice</span><span class="w"> </span><span class="n">s3</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">GetHierarchyNodeSlice</span><span class="p">(</span><span class="n">HierarchyBuffer</span><span class="p">,</span><span class="w"> </span><span class="n">currentNodeIndex</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="n">u</span><span class="p">);</span>
+<span class="w">    </span><span class="n">totalClusterCount</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="n">VisitBVHNode</span><span class="p">(</span><span class="n">s3</span><span class="p">,</span><span class="w"> </span><span class="p">...);</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<h3 id="5-visitbvhnode-的决策">5. VisitBVHNode 的决策</h3>
+<div class="codehilite"><pre><span></span><code><span class="kt">bool</span><span class="w"> </span><span class="n">bShouldVisitChild</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ShouldVisitChild</span><span class="p">(</span><span class="n">inHierarchyNodeSlice</span><span class="p">);</span>
+
+<span class="k">if</span><span class="p">(</span><span class="n">bShouldVisitChild</span><span class="w"> </span><span class="o">&amp;&amp;</span>
+<span class="w">   </span><span class="o">!</span><span class="n">inHierarchyNodeSlice</span><span class="p">.</span><span class="n">bLeaf</span><span class="w"> </span><span class="o">&amp;&amp;</span>
+<span class="w">   </span><span class="n">inHierarchyNodeSlice</span><span class="p">.</span><span class="n">ChildStartReference</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="mo">0</span><span class="n">u</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="c1">// internal child:</span>
+<span class="w">    </span><span class="c1">// ChildStartReference 是下一个 hierarchy node index</span>
+<span class="w">    </span><span class="n">OutMainAndPostNodeAndClusterBatches</span><span class="p">.</span><span class="n">Store</span><span class="p">(...,</span><span class="w"> </span><span class="n">inHierarchyNodeSlice</span><span class="p">.</span><span class="n">ChildStartReference</span><span class="p">);</span>
+<span class="p">}</span>
+<span class="k">else</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">if</span><span class="p">(</span><span class="n">bShouldVisitChild</span><span class="p">)</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">        </span><span class="c1">// leaf child:</span>
+<span class="w">        </span><span class="c1">// ChildStartReference 编码 page + local cluster offset</span>
+<span class="w">        </span><span class="n">StoreCluster</span><span class="p">(</span><span class="n">inClusterOffset</span><span class="p">,</span><span class="w"> </span><span class="n">inHierarchyNodeSlice</span><span class="p">);</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>这就是阶段 1 的运行时核心。</p>
+<h2 id="shouldvisitchild-的位置">ShouldVisitChild 的位置</h2>
+<p>阶段 1 不要求推完整屏幕误差公式，但要知道它在整体架构中负责什么。</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">bool</span><span class="w"> </span><span class="n">ShouldVisitChild</span><span class="p">(</span><span class="n">FHierarchyNodeSlice</span><span class="w"> </span><span class="n">inHierarchyNodeSlice</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kt">float3</span><span class="w"> </span><span class="n">boundingSphere</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">inHierarchyNodeSlice</span><span class="p">.</span><span class="n">LODBounds</span><span class="p">.</span><span class="n">xyz</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">float4</span><span class="w"> </span><span class="n">boundingSpherePositionWS</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">mul</span><span class="p">(</span><span class="n">ModelMatrix</span><span class="p">,</span><span class="w"> </span><span class="kt">float4</span><span class="p">(</span><span class="n">boundingSphere</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0f</span><span class="p">));</span>
+<span class="w">    </span><span class="n">boundingSpherePositionWS</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kt">float4</span><span class="p">(</span><span class="n">boundingSpherePositionWS</span><span class="p">.</span><span class="n">xyz</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">Nanite_ViewOrigin</span><span class="p">.</span><span class="n">xyz</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0f</span><span class="p">);</span>
+
+<span class="w">    </span><span class="kt">float2</span><span class="w"> </span><span class="n">projectionScales</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">GetProjectionScales</span><span class="p">(</span>
+<span class="w">        </span><span class="kt">float4</span><span class="p">(</span><span class="n">boundingSpherePositionWS</span><span class="p">.</span><span class="n">xyz</span><span class="p">,</span><span class="w"> </span><span class="n">inHierarchyNodeSlice</span><span class="p">.</span><span class="n">LODBounds</span><span class="p">.</span><span class="n">w</span><span class="p">)</span>
+<span class="w">    </span><span class="p">);</span>
+
+<span class="w">    </span><span class="kt">float</span><span class="w"> </span><span class="n">lodScale</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Nanite_ViewOrigin</span><span class="p">.</span><span class="n">w</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">float</span><span class="w"> </span><span class="n">threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">lodScale</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">inHierarchyNodeSlice</span><span class="p">.</span><span class="n">MaxParentLODError</span><span class="p">;</span>
+
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">projectionScales</span><span class="p">.</span><span class="n">x</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">threshold</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>概念解释：</p>
+<div class="codehilite"><pre><span></span><code>LODBounds 提供当前 child 的 bounding sphere；
+GetProjectionScales 估计它在屏幕上的投影尺度；
+MaxParentLODError 提供该层级的误差信息；
+lodScale 来自视角 / 调试参数；
+最终判断这个 child 是否值得继续处理。
+</code></pre></div>
+
+<p>这说明 Nanite 的 LOD 不是简单按距离切换，而是把层级误差和屏幕投影关联起来。</p>
+<h2 id="与-006-008-的关系">与 006-008 的关系</h2>
+<p>虽然代码讲解以 038 为主，但阶段编号仍叫 <code>006-008</code>，因为早期工程的学习目标是一步步认识这个数据结构：</p>
+<div class="codehilite"><pre><span></span><code>006
+   -&gt; 把 hierarchy 数据加载成 GPU buffer
+
+007
+   -&gt; 目标是单线程遍历 BVH 所有节点
+
+008
+   -&gt; 通过数据画出 NaniteMesh 的 BVH 树
+
+038
+   -&gt; 把同一类 hierarchy 数据接入 NodeAndClusterCull，参与最终自动 LOD
+</code></pre></div>
+
+<p>归档理解：</p>
+<div class="codehilite"><pre><span></span><code>006-008 是“看懂树长什么样”；
+038 是“这棵树如何参与最终运行时选择”。
+</code></pre></div>
+
+<h2 id="证据">证据</h2>
+<table>
+<thead>
+<tr>
+<th>证据</th>
+<th>位置</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>[代码证据] <code>mitsuba.bvh</code> 生成</td>
+<td><code>038.../Res/Data/NaniteEncode.cpp</code></td>
+<td><code>BuildHierarchies</code> 生成 <code>Resources.HierarchyNodes</code>，随后 clone 为 <code>clonedBVHData</code> 并写入 <code>mitsuba.bvh</code></td>
+</tr>
+<tr>
+<td>[代码证据] <code>HierarchyBuffer.data</code> 旁路导出</td>
+<td><code>038.../Res/Data/AssetDefinition_StaticMesh.cpp</code></td>
+<td><code>Report Info</code> 可从 <code>RenderData-&gt;NaniteResourcesPtr</code> dump <code>HierarchyNodes</code> 到 <code>HierarchyBuffer.data</code>；它和 <code>mitsuba.bvh</code> 结构同类，但不是 038 加载文件</td>
+</tr>
+<tr>
+<td>[代码证据] 038 加载 BVH</td>
+<td><code>038.../Nanite.cpp</code></td>
+<td><code>InitHierarchyBuffer</code> 加载 <code>Res/Data/mitsuba.bvh</code> 并命名为 <code>Nanite.HierarchyBuffer</code></td>
+</tr>
+<tr>
+<td>[代码证据] BVH 绑定给 NodeAndClusterCull</td>
+<td><code>038.../App.cpp</code> / <code>NodeAndClusterCull.cpp</code></td>
+<td><code>InitNodeAndClusterCullPass</code> 接收 <code>sHierarchyBuffer</code>，shader 侧为 <code>HierarchyBuffer:t0</code></td>
+</tr>
+<tr>
+<td>[代码证据] node fanout 为 4</td>
+<td><code>038.../Res/Shader/NodeAndClusterCull.hlsl</code></td>
+<td><code>NANITE_MAX_BVH_NODE_FANOUT_BITS = 2</code>，所以 fanout 为 4</td>
+</tr>
+<tr>
+<td>[代码证据] node 大小为 208 bytes</td>
+<td><code>NodeAndClusterCull.hlsl</code></td>
+<td><code>HIERARCHY_NODE_SLICE_SIZE = 208</code></td>
+</tr>
+<tr>
+<td>[代码证据] 本地文件有 21 个 node</td>
+<td>文件大小计算</td>
+<td><code>4368 / 208 = 21</code></td>
+</tr>
+<tr>
+<td>[代码证据] child 解包</td>
+<td><code>GetHierarchyNodeSlice</code> / <code>UnpackHierarchyNodeSlice</code></td>
+<td>从 <code>ByteAddressBuffer</code> 读取 raw data 并转成 <code>FHierarchyNodeSlice</code></td>
+</tr>
+<tr>
+<td>[代码证据] internal/leaf 决策</td>
+<td><code>VisitBVHNode</code></td>
+<td>internal child 写入 node 队列，leaf child 调 <code>StoreCluster</code></td>
+</tr>
+<tr>
+<td>[文章证据] BattleFire 2-4 页</td>
+<td>BattleFire 文章</td>
+<td>描述 NaniteMesh 对应 BVH、BVH node 有 4 个 child、child 可能指向 node 或 Cluster</td>
+</tr>
+</tbody>
+</table>
+<h2 id="调试抓手">调试抓手</h2>
+<p>调试 038 时优先沿这条线看：</p>
+<div class="codehilite"><pre><span></span><code>1. Nanite.cpp
+   InitHierarchyBuffer
+   确认 mitsuba.bvh 文件大小和上传 buffer
+
+2. App.cpp
+   InitNodeAndClusterCullPass
+   确认 sHierarchyBuffer 被传入
+
+3. RasterClear.hlsl
+   WorkArg0 / WorkArg1 初始化
+   确认第一轮 node 队列如何种下 root work
+
+4. NodeAndClusterCull.hlsl
+   GetHierarchyNodeSlice
+   UnpackHierarchyNodeSlice
+   ShouldVisitChild
+   VisitBVHNode
+   StoreCluster
+
+5. RenderDoc
+   看 NodeAndClusterCull_0 / 1 / 2 / 3
+   看 HierarchyBuffer / OutMainAndPostNodeAndClusterBatches / QueueState
+</code></pre></div>
+
+<p>关键观察变量：</p>
+<div class="codehilite"><pre><span></span><code>currentNodeIndex
+ChildIndex
+Misc2
+bLeaf
+ChildStartReference
+NumChildren
+QueueState[0].mClusterWriteOffset
+OutMainAndPostNodeAndClusterBatches
+</code></pre></div>
+
+<h2 id="易错点">易错点</h2>
+<h3 id="1-把-mitsubabvh-当成几何数据">1. 把 <code>mitsuba.bvh</code> 当成几何数据</h3>
+<p>错。<code>mitsuba.bvh</code> 是 hierarchy 目录；几何正文在 <code>mitsuba.nanitemesh</code>。</p>
+<h3 id="2-把-childstartreference-固定理解为-node-index">2. 把 <code>ChildStartReference</code> 固定理解为 node index</h3>
+<p>错。它必须结合 <code>bLeaf / Misc2</code> 判断：</p>
+<div class="codehilite"><pre><span></span><code>internal child -&gt; node index
+leaf child     -&gt; pageIndex + localClusterOffset
+</code></pre></div>
+
+<h3 id="3-以为一个-leaf-child-只对应一个-cluster">3. 以为一个 leaf child 只对应一个 Cluster</h3>
+<p>错。<code>NumChildren</code> 表示这个 leaf child 覆盖多少个 Cluster。<code>StoreCluster</code> 会输出一段 cluster range。</p>
+<h3 id="4-只看-benabled">4. 只看 <code>bEnabled</code></h3>
+<p>不够。internal child 的 <code>bEnabled</code> 也为 true。区分 internal 和 leaf 要看：</p>
+<div class="codehilite"><pre><span></span><code>bLeaf = Misc2 != 0xffffffff
+</code></pre></div>
+
+<h3 id="5-把阶段-1-当成完整自动-lod">5. 把阶段 1 当成完整自动 LOD</h3>
+<p>阶段 1 只建立 hierarchy 数据结构和遍历基础。完整自动 LOD 还要结合：</p>
+<div class="codehilite"><pre><span></span><code>ShouldVisitChild
+多 pass 分层遍历
+ClusterCull
+HWRasterize
+VisBuffer64
+</code></pre></div>
+
+<h2 id="面试表达">面试表达</h2>
+<h3 id="10-秒">10 秒</h3>
+<div class="codehilite"><pre><span></span><code>Nanite 的 Hierarchy 是运行时选择 Cluster 的目录结构。遍历时会从粗层级开始，根据节点的 child 信息和误差判断决定继续展开，还是输出当前层级对应的候选 Cluster。
+</code></pre></div>
+
+<h3 id="1-分钟">1 分钟</h3>
+<div class="codehilite"><pre><span></span><code>Nanite 的 BVH / Hierarchy 是运行时选择 Cluster 的目录结构，而不是最终顶点和索引数据。每个 hierarchy node 会包含多个 child，每个 child 记录包围信息、误差信息以及下一步访问引用。运行时遍历时，如果 child 代表更细层级，就继续访问下一级 node；如果 child 已经可以作为当前精度使用，就输出它关联的一段 Cluster。这样运行时不需要遍历所有最细粒度 Cluster，而是通过从粗到细的层级选择，快速得到当前视角真正需要的候选 Cluster。
+</code></pre></div>
+
+<h3 id="3-分钟">3 分钟</h3>
+<div class="codehilite"><pre><span></span><code>我会把 Nanite 的 Hierarchy 理解成带有空间包围和误差信息的 Cluster 层级目录。它不是最终顶点和索引数据，而是运行时选择几何细节的导航结构。
+
+离线构建阶段会把高模切成 Cluster，并根据多分辨率组织关系生成层级节点。运行时加载这些层级节点后，并不会直接拿它们画三角形，而是把它们作为选择路径。也就是说，Hierarchy 的职责是告诉运行时“接下来应该继续深入，还是当前精度已经足够，可以输出一段 Cluster”。
+
+Hierarchy node 的 child 通常会包含包围信息、LOD 误差信息、是否叶子的标记，以及指向下一级 node 或 Cluster 范围的引用。internal child 表示还可以继续展开；leaf child 表示这里已经关联到可输出的 Cluster 范围。运行时 shader 会解包这些 child 信息，结合相机和屏幕误差判断是否继续访问。
+
+这个机制的价值是把原本可能非常大的 Cluster 集合，变成按需展开的层级选择过程。每帧只处理当前视角下有意义的节点，输出候选 Cluster 后，再交给后续 ClusterCull 和 Rasterization 继续处理。面试里我会强调它是 Nanite 运行时 LOD selection 和 GPU-driven culling 的基础，而不是把它说成普通碰撞 BVH 或单纯空间加速结构。
+</code></pre></div>
+
+<h2 id="代码-调试追问">代码 / 调试追问</h2>
+<p>这些问题用于学习和调试，不作为通用面试表达原文。</p>
+<ol>
+<li><code>mitsuba.bvh</code> 是怎么生成的？</li>
+</ol>
+<div class="codehilite"><pre><span></span><code>不是运行时临时构建，而是在离线 build / encode 流程中生成 hierarchy nodes，再写出成运行时加载的数据文件。另有旁路 dump 文件可辅助分析，但调试时要分清当前运行时真正加载的是哪一个文件。
+</code></pre></div>
+
+<ol start="2">
+<li>为什么 <code>mitsuba.bvh</code> 是 21 个 node？</li>
+</ol>
+<div class="codehilite"><pre><span></span><code>本地文件大小是 4368 bytes；shader 中一个 hierarchy node 是 208 bytes；4368 / 208 = 21。
+</code></pre></div>
+
+<ol start="3">
+<li>一个 node 为什么是 4 叉？</li>
+</ol>
+<div class="codehilite"><pre><span></span><code>shader 中 NANITE_MAX_BVH_NODE_FANOUT_BITS = 2，所以 fanout = 1 &lt;&lt; 2 = 4。每个 packed hierarchy node 有 4 个 child slice。
+</code></pre></div>
+
+<ol start="4">
+<li><code>ChildStartReference</code> 到底是什么？</li>
+</ol>
+<div class="codehilite"><pre><span></span><code>它有双重含义。internal child 中它是下一个 node index；leaf child 中它编码 pageIndex 和 localClusterOffset。
+</code></pre></div>
+
+<ol start="5">
+<li>怎么判断 internal child 和 leaf child？</li>
+</ol>
+<div class="codehilite"><pre><span></span><code>当前调试数据中，`Misc2 == 0xffffffff` 表示 internal child，`Misc2 == 0` 表示 empty child，其它值表示 leaf cluster group。shader 中可通过 `bLeaf = Misc2 != 0xffffffff` 这类逻辑区分。
+</code></pre></div>
+
+<ol start="6">
+<li>leaf child 为什么可能输出多个 Cluster？</li>
+</ol>
+<div class="codehilite"><pre><span></span><code>因为 leaf child 表示一段 Cluster group。ChildStartReference 给出 page 和起始 cluster offset，NumChildren 给出 clusterCount。
+</code></pre></div>
+
+<ol start="7">
+<li><code>HierarchyBuffer</code> 和 <code>ClusterPageData</code> 的区别是什么？</li>
+</ol>
+<div class="codehilite"><pre><span></span><code>HierarchyBuffer 是目录，回答从哪里继续访问或输出哪个 cluster range；ClusterPageData 是几何正文，保存真正的 Cluster 顶点/索引/编码数据。
+</code></pre></div>
+
+<ol start="8">
+<li>为什么运行时可能需要多次执行层级遍历 pass？</li>
+</ol>
+<div class="codehilite"><pre><span></span><code>多 pass 分层遍历可以让每一轮消费当前 node 队列，产生下一层 node 队列和候选 Cluster。执行多轮才能从 root 向下展开多层。
+</code></pre></div>
+
+<h2 id="小测">小测</h2>
+<ol>
+<li><code>mitsuba.bvh</code> 在 038 中是由 <code>NaniteEncode.cpp</code> 的哪条 Build / Export 链路生成的？</li>
+<li>为什么可以从 <code>4368 bytes</code> 推出本地 BVH 有 21 个 node？</li>
+<li>一个 hierarchy node 内部为什么是 4 个 child slice？</li>
+<li><code>RawData0 / RawData1 / RawData2 / RawData3</code> 分别主要对应哪些语义？</li>
+<li><code>Misc2 == 0xffffffff</code>、<code>Misc2 == 0</code>、其它 <code>Misc2</code> 分别表示什么？</li>
+<li>为什么 <code>ChildStartReference</code> 不能单独解释，必须结合 <code>bLeaf / Misc2</code>？</li>
+<li>leaf child 的 <code>ChildStartReference = 1608</code>、<code>NumChildren = 20</code> 时，输出的 page 和 cluster 范围是什么？</li>
+<li><code>HierarchyBuffer</code> 为什么不是最终几何正文？</li>
+<li><code>ShouldVisitChild</code> 在整体自动 LOD 中承担什么职责？</li>
+<li>006-008 和 038 在阶段 1 学习中的关系是什么？</li>
+</ol>
+      </div>
+      <div class="article-footer">
+        <a class="btn primary" href="index.html">← 返回总目录</a>
+        <a class="btn" href="../stage_01_bvh_hierarchy_basics.md" target="_blank">编辑源 .md</a>
+      </div>
+    </article>
+  </div>
+
+  <script src="assets/nav.js"></script>
+</body>
+</html>

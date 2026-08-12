@@ -41,5 +41,3 @@ __pdf_probe.py
 tmp/
 output/
 
-# learning_notes 静态站点是 build_site.py 生成的产物，源 md 更新后重跑脚本即可
-learning_notes/_site/

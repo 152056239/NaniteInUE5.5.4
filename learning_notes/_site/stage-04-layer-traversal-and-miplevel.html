@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>阶段 4 - 016-017 | 按层遍历与 MipLevel · Nanite Learning Notes</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="reading-progress"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <strong>Nanite Learning Notes</strong>
+        <span>阶段讲解 · 证据归档 · 面试表达</span>
+      </a>
+      <nav class="nav"><a href="index.html">总目录</a>
+<a href="readme.html">README</a>
+<a href="learning-state.html">进度</a>
+<a href="ai-context-card.html">AI 卡</a>
+<a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="index.html#stages">阶段 0–10</a></nav>
+      <button class="nav-toggle" aria-label="菜单">☰</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="toc-side">
+      <h4>本页目录</h4>
+      <ul>
+<li class="toc-h2"><a href="#模块定位">模块定位</a></li>
+<li class="toc-h2"><a href="#为什么需要它">为什么需要它</a></li>
+<li class="toc-h2"><a href="#输入">输入</a></li>
+<li class="toc-h2"><a href="#输出">输出</a></li>
+<li class="toc-h2"><a href="#项目实现">项目实现</a></li>
+<li class="toc-h2"><a href="#小架构图">小架构图</a></li>
+<li class="toc-h2"><a href="#renderdoc-验证">RenderDoc 验证</a></li>
+<li class="toc-h2"><a href="#1-分钟面试表达">1 分钟面试表达</a></li>
+<li class="toc-h2"><a href="#常见追问">常见追问</a></li>
+</ul>
+    </aside>
+    <article class="article">
+      <div class="article-header">
+        <p class="eyebrow">阶段 4 笔记</p>
+        <h1>阶段 4 - 016-017 | 按层遍历与 MipLevel</h1>
+        <div class="article-meta">
+          <span class="status-badge todo">待讲解。</span>
+          <a class="src-link" href="../stage_04_layer_traversal_and_miplevel.md" target="_blank">↗ 查看源码 .md</a>
+        </div>
+      </div>
+      <div class="article-body">
+        <h2 id="模块定位">模块定位</h2>
+<div class="codehilite"><pre><span></span><code>开始把层级结构用于运行时分层选择。
+</code></pre></div>
+
+<h2 id="为什么需要它">为什么需要它</h2>
+<p>Nanite 不是一次性把层级全部展开，而是从粗到细逐步推进。<code>MipLevel</code> 可以作为理解几何粗细层级的调试入口，为后续自动 LOD 判断打基础。</p>
+<h2 id="输入">输入</h2>
+<div class="codehilite"><pre><span></span><code>NaniteMesh / Hierarchy
+层级节点的 MipLevel 或粗细信息
+</code></pre></div>
+
+<h2 id="输出">输出</h2>
+<div class="codehilite"><pre><span></span><code>按层观察或遍历 NaniteMesh 的能力
+</code></pre></div>
+
+<h2 id="项目实现">项目实现</h2>
+<div class="codehilite"><pre><span></span><code>016按层遍历NaniteMesh/Nanite.cpp
+017打印出所有叶子节点的MipLevel/Nanite.cpp
+</code></pre></div>
+
+<p>后续对照：</p>
+<div class="codehilite"><pre><span></span><code>038实现虚幻的LOD自动切换逻辑/App.cpp
+</code></pre></div>
+
+<h2 id="小架构图">小架构图</h2>
+<div class="codehilite"><pre><span></span><code>Root
+ |
+Level 0 粗层
+ |
+Level 1
+ |
+Level N 细层 / leaf
+</code></pre></div>
+
+<h2 id="renderdoc-验证">RenderDoc 验证</h2>
+<p>待补充：</p>
+<div class="codehilite"><pre><span></span><code>抓帧看是否有多轮 dispatch 或层级遍历相关 pass。
+对照 CPU 日志输出确认当前层级或 MipLevel 信息。
+</code></pre></div>
+
+<h2 id="1-分钟面试表达">1 分钟面试表达</h2>
+<div class="codehilite"><pre><span></span><code>按层遍历的意义是把 Nanite 的选择过程拆成从粗到细的多轮处理。自动 LOD 可以理解为把手动或调试式的层级观察，变成基于相机、投影和屏幕误差的自动判断。这里的 MipLevel 更适合理解为几何层级粗细的调试概念，不应该简单等同于贴图 mip。
+</code></pre></div>
+
+<h2 id="常见追问">常见追问</h2>
+<ol>
+<li>为什么 Nanite 要从粗到细选择？</li>
+<li>几何层级中的 MipLevel 和贴图 mip 有什么区别？</li>
+<li>按层遍历和自动 LOD 的关系是什么？</li>
+<li>为什么不能直接选择最细层？</li>
+<li>早期按层遍历和后续 GPU 分层遍历有什么关系？</li>
+</ol>
+      </div>
+      <div class="article-footer">
+        <a class="btn primary" href="index.html">← 返回总目录</a>
+        <a class="btn" href="../stage_04_layer_traversal_and_miplevel.md" target="_blank">编辑源 .md</a>
+      </div>
+    </article>
+  </div>
+
+  <script src="assets/nav.js"></script>
+</body>
+</html>

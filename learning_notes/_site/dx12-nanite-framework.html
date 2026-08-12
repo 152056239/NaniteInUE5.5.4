@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>DX12 / Nanite Framework Flow · Nanite Learning Notes</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="reading-progress"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <strong>Nanite Learning Notes</strong>
+        <span>阶段讲解 · 证据归档 · 面试表达</span>
+      </a>
+      <nav class="nav"><a href="index.html">总目录</a>
+<a href="readme.html">README</a>
+<a href="learning-state.html">进度</a>
+<a href="ai-context-card.html">AI 卡</a>
+<a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="index.html#stages">阶段 0–10</a></nav>
+      <button class="nav-toggle" aria-label="菜单">☰</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="toc-side">
+      <h4>本页目录</h4>
+      <ul>
+<li class="toc-h2"><a href="#总体判断">总体判断</a></li>
+<li class="toc-h2"><a href="#类比模型">类比模型</a></li>
+<li class="toc-h2"><a href="#dx12-帧循环">DX12 帧循环</a></li>
+<li class="toc-h2 toc-h3"><a href="#初始化期">初始化期</a></li>
+<li class="toc-h2 toc-h3"><a href="#appinit-全局调用理解流程">App::Init 全局调用理解流程</a></li>
+<li class="toc-h2 toc-h3"><a href="#每帧执行期">每帧执行期</a></li>
+<li class="toc-h2"><a href="#nanite-到-dx12-的映射">Nanite 到 DX12 的映射</a></li>
+<li class="toc-h2 toc-h3"><a href="#数据结构映射">数据结构映射</a></li>
+<li class="toc-h2 toc-h3"><a href="#pass-契约映射">Pass 契约映射</a></li>
+<li class="toc-h2"><a href="#gpu-硬件执行流程">GPU 硬件执行流程</a></li>
+<li class="toc-h2 toc-h3"><a href="#cpu-侧发生了什么">CPU 侧发生了什么</a></li>
+<li class="toc-h2 toc-h3"><a href="#gpu-前端发生了什么">GPU 前端发生了什么</a></li>
+<li class="toc-h2 toc-h3"><a href="#compute-pass-在硬件上怎么跑">Compute pass 在硬件上怎么跑</a></li>
+<li class="toc-h2 toc-h3"><a href="#graphics-pass-在硬件上怎么跑">Graphics pass 在硬件上怎么跑</a></li>
+<li class="toc-h2 toc-h3"><a href="#内存和同步">内存和同步</a></li>
+<li class="toc-h2"><a href="#renderdoc-观察方式">RenderDoc 观察方式</a></li>
+<li class="toc-h2"><a href="#常见误区">常见误区</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-1command-list-录制时-shader-已经执行">误区 1：Command list 录制时 shader 已经执行</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-2descriptor-就是资源">误区 2：Descriptor 就是资源</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-3root-signature-存数据">误区 3：Root signature 存数据</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-4barrier-是可有可无的样板代码">误区 4：Barrier 是可有可无的样板代码</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-5fence-和-resourcebarrier-是一回事">误区 5：Fence 和 ResourceBarrier 是一回事</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-6compute-pass-一定比-graphics-pass-更高级">误区 6：Compute pass 一定比 graphics pass 更高级</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-7visbuffer64-是最终颜色">误区 7：VisBuffer64 是最终颜色</a></li>
+<li class="toc-h2"><a href="#内部代码定位">内部代码定位</a></li>
+<li class="toc-h2"><a href="#面试表达">面试表达</a></li>
+<li class="toc-h2 toc-h3"><a href="#10-秒版">10 秒版</a></li>
+<li class="toc-h2 toc-h3"><a href="#1-分钟版">1 分钟版</a></li>
+<li class="toc-h2 toc-h3"><a href="#3-分钟版">3 分钟版</a></li>
+<li class="toc-h2"><a href="#学习使用方式">学习使用方式</a></li>
+</ul>
+    </aside>
+    <article class="article">
+      <div class="article-header">
+        <p class="eyebrow">DX12 框架参考</p>
+        <h1>DX12 / Nanite Framework Flow</h1>
+        <div class="article-meta">
+          
+          <a class="src-link" href="../DX12_NANITE_FRAMEWORK.md" target="_blank">↗ 查看源码 .md</a>
+        </div>
+      </div>
+      <div class="article-body">
+        <p>这个文档用于补齐 DX12 基础认知：DX12 不是 Nanite 算法的一部分，而是 Nanite 运行时把数据、shader、pass 和 GPU 硬件串起来的执行底座。</p>
+<p>阅读目标不是背 API，而是建立三层映射：</p>
+<div class="codehilite"><pre><span></span><code>Nanite 数据流
+   -&gt; DX12 资源 / descriptor / pipeline / command
+   -&gt; GPU 硬件上的实际执行
+</code></pre></div>
+
+<p>后续看任何代码或 RenderDoc 抓帧时，都按这个顺序问：</p>
+<div class="codehilite"><pre><span></span><code>这个 pass 要解决什么 Nanite 问题？
+它读哪些 GPU resource，写哪些 GPU resource？
+这些 resource 以 SRV / UAV / RTV / DSV / CBV 的哪种 view 绑定？
+它是 compute dispatch、graphics draw，还是 indirect draw？
+它和前后 pass 之间靠哪些 barrier / fence / present 边界衔接？
+</code></pre></div>
+
+<h2 id="总体判断">总体判断</h2>
+<p>从引擎架构角度看，DX12 的价值不是“帮你画三角形”，而是把 GPU 工作显式化：</p>
+<div class="codehilite"><pre><span></span><code>CPU 负责组织数据、录制命令、声明资源状态和绑定关系。
+GPU 负责按命令流异步执行 compute / graphics 工作。
+Nanite 负责定义哪些几何数据该被选择、剔除、光栅化，并写入 Visibility Buffer。
+</code></pre></div>
+
+<p>所以学习时不要把 DX12 和 Nanite 混成一件事：</p>
+<ul>
+<li>DX12 解决“如何让 GPU 正确执行这些工作”。</li>
+<li>Nanite 解决“应该选择哪些几何、如何控制细节、如何输出可见性”。</li>
+<li>GPU 硬件解决“这些命令最终如何在线程组、SIMD、缓存、光栅单元和内存系统里跑起来”。</li>
+</ul>
+<h2 id="类比模型">类比模型</h2>
+<p>类比只用于建立直觉，不能替代真实概念。</p>
+<table>
+<thead>
+<tr>
+<th>DX12 / GPU 概念</th>
+<th>类比</th>
+<th>真实含义</th>
+<th>在 Nanite 流程中的位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Adapter / Device</td>
+<td>工厂和机器型号</td>
+<td>选择物理 GPU，创建设备对象，查询能力</td>
+<td>决定能用哪些 D3D12 功能、shader model、资源格式</td>
+</tr>
+<tr>
+<td>Resource</td>
+<td>仓库里的货物</td>
+<td>GPU buffer / texture 的真实内存对象</td>
+<td><code>HierarchyBuffer</code>、<code>ClusterPageData</code>、<code>VisBuffer64</code>、<code>VisibleClustersSWHW</code></td>
+</tr>
+<tr>
+<td>Descriptor</td>
+<td>货物地址标签</td>
+<td>资源视图，告诉 shader 以什么方式访问 resource</td>
+<td>SRV 读 hierarchy / cluster 数据，UAV 写 work queue / VisBuffer</td>
+</tr>
+<tr>
+<td>Descriptor Heap</td>
+<td>标签货架</td>
+<td>一批 CPU/GPU 可见 descriptor 的连续存储</td>
+<td>全局 CBV/SRV/UAV heap 承载每个 pass 的资源表</td>
+</tr>
+<tr>
+<td>Root Signature</td>
+<td>插座布局</td>
+<td>定义 shader 可见的 root 参数、descriptor table、CBV/SRV/UAV 入口</td>
+<td>每个 pass 声明自己需要哪些常量和资源</td>
+</tr>
+<tr>
+<td>Pipeline State Object</td>
+<td>机器调试参数</td>
+<td>固化 shader、raster state、blend/depth state、输入布局等</td>
+<td>Compute PSO 跑 culling，Graphics PSO 跑 HWRasterize / SwapChain</td>
+</tr>
+<tr>
+<td>Command List</td>
+<td>工作单</td>
+<td>CPU 录制 GPU 命令，录制时不会立即执行</td>
+<td><code>SetPipelineState</code>、<code>Dispatch</code>、<code>ExecuteIndirect</code>、<code>ResourceBarrier</code></td>
+</tr>
+<tr>
+<td>Command Queue</td>
+<td>生产线</td>
+<td>GPU 消费已经关闭的 command list</td>
+<td>把一串 Nanite pass 提交给 GPU</td>
+</tr>
+<tr>
+<td>Resource Barrier</td>
+<td>交通灯和交接单</td>
+<td>声明资源使用状态变化，并处理必要的 GPU 访问顺序和可见性</td>
+<td>UAV 写完后转回可读，SwapChain back buffer 在 render/present 间转换</td>
+</tr>
+<tr>
+<td>Fence</td>
+<td>完工回执</td>
+<td>CPU 等 GPU 完成某个提交点</td>
+<td>学习工程里常用于每个 pass 后等待，方便调试</td>
+</tr>
+<tr>
+<td>Swap Chain</td>
+<td>展示窗口</td>
+<td>把最终 back buffer 交给窗口系统显示</td>
+<td><code>VisualizationBuffer</code> 画到 back buffer 后 <code>Present</code></td>
+</tr>
+</tbody>
+</table>
+<p>关键区别：</p>
+<div class="codehilite"><pre><span></span><code>Resource 是真实内存。
+Descriptor 是访问这块内存的视图。
+Root Signature 是 shader 能看到哪些入口的契约。
+PSO 是这次工作使用哪套 shader 和固定功能状态。
+Command List 是把这些对象串起来的命令记录。
+</code></pre></div>
+
+<h2 id="dx12-帧循环">DX12 帧循环</h2>
+<p>一个 Nanite frame 可以分成初始化期和每帧执行期。</p>
+<h3 id="初始化期">初始化期</h3>
+<div class="codehilite"><pre><span></span><code>1. 创建 DXGI Factory，枚举 Adapter。
+2. 创建 ID3D12Device。
+3. 创建 CommandQueue / CommandAllocator / GraphicsCommandList。
+4. 创建 Fence 和 FenceEvent。
+5. 创建 SwapChain、RTV heap、DSV heap。
+6. 创建全局 CBV/SRV/UAV descriptor heap。
+7. 创建 Global Constant Buffer，写入 view / projection / model / camera / LOD 参数。
+8. 创建 Nanite runtime resources：
+   HierarchyBuffer
+   ClusterPageData
+   QueueState
+   WorkArgs
+   MainAndPostNodeAndClusterBatches
+   VisibleClustersSWHW
+   VisBuffer64
+   VisualizeBuffer
+9. 初始化每个 pass：
+   编译 shader
+   创建 root signature
+   创建 PSO
+   创建 descriptor views
+   必要时创建 command signature
+10. 提交初始化命令，等待资源上传完成。
+</code></pre></div>
+
+<p>架构意义：</p>
+<div class="codehilite"><pre><span></span><code>初始化期不是 Nanite 算法选择本身。
+它是在给运行时 pass 准备 GPU 可访问的数据、访问视图和执行状态。
+</code></pre></div>
+
+<h3 id="appinit-全局调用理解流程"><code>App::Init</code> 全局调用理解流程</h3>
+<p>代码讲解以最终工程的 <code>App.cpp::App::Init</code> 为入口。不要只记住“创建 Device、创建资源、初始化 Pass”三个结论；要沿每个调用继续追到内部实现，并确认它最终为哪一个运行时 Pass 服务。</p>
+<p>统一按下面五个问题阅读每次调用：</p>
+<div class="codehilite"><pre><span></span><code>1. 调用发生在 CPU 还是 GPU？
+2. 创建或修改了哪个 DX12 对象？
+3. Resource、Descriptor、Root Signature、PSO 分别在哪里建立？
+4. 初始化阶段有没有向 Command List 录制 Barrier / Copy？
+5. 这个结果在 RenderOneFrame 的哪个 Pass 中被消费？
+</code></pre></div>
+
+<p>完整调用树：</p>
+<div class="codehilite"><pre><span></span><code>App::Init(width, height)
+|
++-- A. 建立 DX12 基础环境
+|   +-- D3D12GetDebugInterface -&gt; EnableDebugLayer
+|   +-- CreateDXGIFactory2
+|   +-- EnumAdapters1 -&gt; GetDesc1 -&gt; D3D12CreateDevice(能力探测)
+|   +-- D3D12CreateDevice(创建正式 Device)
+|   +-- QueryInterface(ID3D12Device2)
+|   +-- CreateCommandQueue
+|   +-- CheckFeatureSupport(D3D12_OPTIONS19)
+|
++-- B. 建立窗口输出资源
+|   +-- CreateSwapChain
+|   +-- CreateCommittedResource x3 -&gt; Depth Buffer
+|   +-- CreateDescriptorHeap -&gt; RTV Heap / DSV Heap
+|   +-- GetBuffer x3 -&gt; CreateRenderTargetView
+|   +-- CreateDepthStencilView x3
+|
++-- C. 建立命令提交和同步系统
+|   +-- CreateCommandAllocator
+|   +-- CreateCommandList
+|   +-- CreateFence
+|   +-- CreateEvent
+|
++-- D. 建立全局 Shader 资源入口
+|   +-- CreateDescriptorHeap(CBV_SRV_UAV, shader visible)
+|   +-- CreateCPUGPUBufferObject -&gt; Global Constant Buffer
+|   +-- SetProjectionMatrix / SetViewMatrix / SetModelMatrix
+|   +-- SetMisc0 / SetCameraPositionWS / SetCameraViewDirectionWS
+|   +-- UpdateCPUGPUBuffer -&gt; Map / memcpy / Unmap
+|
++-- E. 建立 Nanite 运行时 Resource
+|   +-- InitHierarchyBuffer
+|   +-- InitNaniteMeshBuffer
+|   +-- InitVisualizeBuffer
+|   +-- InitVisBuffer64
+|   +-- InitRasterBinMeta / InitRasterBinData
+|   +-- InitQueueState
+|   +-- InitMainAndPostNodeAndClusterBatches
+|   +-- InitVisbleClusters
+|   +-- InitBufferResource x2 -&gt; WorkArgs ping-pong buffer
+|
++-- F. 建立每个 Pass 的执行契约
+|   +-- InitRasterClearPass
+|   +-- InitNodeAndClusterCullPass
+|   +-- InitClusterCullPass
+|   +-- InitHWRasterizePass
+|   +-- InitVisualizationPass
+|   +-- InitSwapChainPass
+|
++-- G. 提交初始化命令
+    +-- SubmitCommandList
+        +-- EndCommandList
+        |   +-- Close
+        |   +-- ExecuteCommandLists
+        |   +-- Signal Fence
+        +-- WaitForCommandListCompletion
+        +-- Reset CommandAllocator / CommandList
+</code></pre></div>
+
+<h4 id="a-dx12-基础对象调用链">A. DX12 基础对象调用链</h4>
+<table>
+<thead>
+<tr>
+<th><code>App::Init</code> 调用</th>
+<th>内部具体行为</th>
+<th>得到的对象</th>
+<th>为什么后面需要</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>D3D12GetDebugInterface</code></td>
+<td>获取 Debug Controller 并启用 Debug Layer</td>
+<td>DX12 验证层</td>
+<td>检查资源状态、描述符和命令错误</td>
+</tr>
+<tr>
+<td><code>CreateDXGIFactory2</code></td>
+<td>创建 DXGI 对象工厂</td>
+<td><code>IDXGIFactory4</code></td>
+<td>枚举 GPU、创建 SwapChain</td>
+</tr>
+<tr>
+<td><code>EnumAdapters1</code></td>
+<td>遍历 Adapter，跳过 Software Adapter</td>
+<td><code>IDXGIAdapter1</code></td>
+<td>选择真实硬件 GPU</td>
+</tr>
+<tr>
+<td>第一次 <code>D3D12CreateDevice</code></td>
+<td><code>ppDevice=nullptr</code>，只探测 Feature Level 12.1</td>
+<td>能力判断结果</td>
+<td>筛掉不支持的 Adapter</td>
+</tr>
+<tr>
+<td>第二次 <code>D3D12CreateDevice</code></td>
+<td>真正创建 D3D12 Device</td>
+<td><code>ID3D12Device</code></td>
+<td>后续所有 DX12 对象的工厂</td>
+</tr>
+<tr>
+<td><code>CreateCommandQueue</code></td>
+<td>零初始化描述等价于创建 DIRECT Queue</td>
+<td><code>ID3D12CommandQueue</code></td>
+<td>同时承载 Compute、Graphics、Copy 命令</td>
+</tr>
+<tr>
+<td><code>CheckFeatureSupport</code></td>
+<td>查询 Options19 并保存结果</td>
+<td>能力结构体</td>
+<td>当前代码保存但尚未继续使用</td>
+</tr>
+</tbody>
+</table>
+<p>这里仍然只有 CPU 在创建和查询对象，没有任何 Shader 开始执行。</p>
+<h4 id="b-swapchainrtv-和-dsv-调用链">B. SwapChain、RTV 和 DSV 调用链</h4>
+<div class="codehilite"><pre><span></span><code>CreateSwapChain
+   -&gt; 3 个 R8G8B8A8_UNORM Back Buffer
+   -&gt; Flip Discard
+   -&gt; 最终由 Present 交给窗口系统
+
+CreateCommittedResource x3
+   -&gt; D24_UNORM_S8_UINT Depth Texture
+   -&gt; 初始状态 DEPTH_READ
+
+CreateDescriptorHeap(RTV / DSV)
+   -&gt; GetBuffer + CreateRenderTargetView
+   -&gt; CreateDepthStencilView
+</code></pre></div>
+
+<p>Resource 是 Back Buffer / Depth Texture 的真实显存；RTV 和 DSV 是输出合并阶段访问这些资源的 CPU Descriptor。SwapChain 的三个 Back Buffer 由 DXGI 创建，应用只取得引用并为它们建立 RTV。</p>
+<p>每帧由 <code>D3D12SwapChain::BeginRenderToSwapChain</code> 完成：</p>
+<div class="codehilite"><pre><span></span><code>Back Buffer: PRESENT -&gt; RENDER_TARGET
+Depth Buffer: DEPTH_READ -&gt; DEPTH_WRITE
+OMSetRenderTargets
+设置 Viewport / Scissor
+清理 Color / Depth
+</code></pre></div>
+
+<p><code>EndRenderToSwapChain</code> 再把状态转回 <code>PRESENT</code> 和 <code>DEPTH_READ</code>。</p>
+<h4 id="c-command-list-和-fence-调用链">C. Command List 和 Fence 调用链</h4>
+<p><code>CreateCommandList</code> 返回时 Command List 已经处于打开状态。因此 <code>App::Init</code> 后半段的数据上传和全屏三角形拷贝会先记录进这条命令流，而不是立刻执行。</p>
+<div class="codehilite"><pre><span></span><code>CommandAllocator = 命令记录的底层内存
+CommandList      = CPU 录制 Barrier / Copy / Dispatch / Draw 的工作单
+CommandQueue     = GPU 消费已关闭 Command List 的执行队列
+Fence            = CPU 判断 GPU 是否完成某次提交的时间点
+</code></pre></div>
+
+<p><code>SubmitCommandList</code> 的内部顺序必须整体理解：</p>
+<div class="codehilite"><pre><span></span><code>mFenceValue++
+-&gt; CommandList.Close
+-&gt; CommandQueue.ExecuteCommandLists
+-&gt; CommandQueue.Signal(Fence, FenceValue)
+-&gt; CPU WaitForCommandListCompletion
+-&gt; 释放已经用完的临时 Upload Buffer
+-&gt; CommandAllocator.Reset
+-&gt; CommandList.Reset
+-&gt; SetDescriptorHeaps(GlobalResourceHeap)
+</code></pre></div>
+
+<p>这套实现每次提交都会等待 GPU，适合教学和逐 Pass 调试；生产引擎一般会批量录制和异步推进，减少 CPU/GPU 串行等待。</p>
+<h4 id="d-globalconstants-内部调用链">D. GlobalConstants 内部调用链</h4>
+<div class="codehilite"><pre><span></span><code>CreateCPUGPUBufferObject(_4MB)
+   -&gt; CreateCommittedResource
+   -&gt; HeapType = UPLOAD
+   -&gt; InitialState = GENERIC_READ
+   -&gt; CPU 可 Map，GPU 可作为 Root CBV 读取
+</code></pre></div>
+
+<p>各 Setter 不是独立 GPU 操作，只是在 CPU 端填写 <code>GlobalConstants</code>：</p>
+<table>
+<thead>
+<tr>
+<th>Setter</th>
+<th>写入内容</th>
+<th>后续消费者</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SetProjectionMatrix</code></td>
+<td>水平 FOV、宽高比、Near/Far 对应的透视矩阵</td>
+<td>Cull Shader 和 HWRasterize VS</td>
+</tr>
+<tr>
+<td><code>SetViewMatrix</code></td>
+<td>去掉平移后的观察旋转矩阵</td>
+<td>HWRasterize VS</td>
+</tr>
+<tr>
+<td><code>SetModelMatrix</code></td>
+<td>模型空间到世界空间变换</td>
+<td>Cull Shader 和 HWRasterize VS</td>
+</tr>
+<tr>
+<td><code>SetMisc0</code></td>
+<td>手动 LOD 调试参数</td>
+<td>手动 LOD 路径；自动模式下不作为核心决策</td>
+</tr>
+<tr>
+<td><code>SetCameraPositionWS</code></td>
+<td><code>xyz=ViewOrigin</code>，<code>w=lodScale</code></td>
+<td>Hierarchy / Cluster LOD 判断</td>
+</tr>
+<tr>
+<td><code>SetCameraViewDirectionWS</code></td>
+<td><code>xyz=ViewForward</code>，<code>w=lodScaleHW</code></td>
+<td>投影尺度和 HW/SW 路径判断</td>
+</tr>
+</tbody>
+</table>
+<p><code>UpdateCPUGPUBuffer</code> 最终只是 <code>Map -&gt; memcpy -&gt; Unmap</code>。因为资源位于 UPLOAD Heap，这一步不需要 Copy Command，也不需要单独提交 Command List。</p>
+<h4 id="e-nanite-resource-函数内部链路">E. Nanite Resource 函数内部链路</h4>
+<p><code>InitBufferResource</code> 是多数 Nanite Buffer 的底层创建函数：</p>
+<div class="codehilite"><pre><span></span><code>InitBufferResource(size)
+   -&gt; CreateCommittedResource
+   -&gt; HeapType = DEFAULT
+   -&gt; Dimension = BUFFER
+   -&gt; Layout = ROW_MAJOR
+   -&gt; Flags = ALLOW_UNORDERED_ACCESS
+   -&gt; 返回 D3DResource(Resource + 当前 State)
+</code></pre></div>
+
+<p>DEFAULT Heap 适合 GPU 访问，但 CPU 不能直接写。带文件数据的资源继续调用：</p>
+<div class="codehilite"><pre><span></span><code>LoadFileContent
+-&gt; UploadDataToGPUBuffer
+   -&gt; 创建临时 UPLOAD Buffer
+   -&gt; Map / memcpy / Unmap
+   -&gt; 目标 Buffer: COMMON -&gt; COPY_DEST
+   -&gt; CopyBufferRegion
+   -&gt; 目标 Buffer: COPY_DEST -&gt; COMMON
+   -&gt; AddUploadBuffer，等 Fence 完成后释放
+</code></pre></div>
+
+<p>每个资源函数的具体结果：</p>
+<table>
+<thead>
+<tr>
+<th>初始化函数</th>
+<th>资源具体形式</th>
+<th>初始数据</th>
+<th>RenderOneFrame 消费者</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>InitHierarchyBuffer</code></td>
+<td>4 MB DEFAULT Buffer</td>
+<td><code>mitsuba.bvh</code></td>
+<td><code>NodeAndClusterCull</code> 的 <code>t0</code></td>
+</tr>
+<tr>
+<td><code>InitNaniteMeshBuffer</code></td>
+<td>4 MB DEFAULT Buffer</td>
+<td><code>mitsuba.nanitemesh</code></td>
+<td><code>ClusterCull t1</code>、<code>HWRasterize t0</code></td>
+</tr>
+<tr>
+<td><code>InitVisualizeBuffer</code></td>
+<td><code>1399x479 R32G32B32A32_FLOAT</code> UAV Texture</td>
+<td>无</td>
+<td><code>Visualization u0</code> 写，<code>SwapChain t0</code> 读</td>
+</tr>
+<tr>
+<td><code>InitVisBuffer64</code></td>
+<td><code>1400x480 R32G32_UINT</code> UAV Texture</td>
+<td>每帧清理</td>
+<td><code>RasterClear u0</code>、<code>HWRasterize u0</code>、<code>Visualization t0</code></td>
+</tr>
+<tr>
+<td><code>InitQueueState</code></td>
+<td>8 Byte DEFAULT Buffer</td>
+<td>每帧清零</td>
+<td>Cull Pass 的计数和写偏移</td>
+</tr>
+<tr>
+<td><code>InitMainAndPostNodeAndClusterBatches</code></td>
+<td>4 MB DEFAULT Buffer</td>
+<td>运行时生成</td>
+<td>节点队列、候选 Cluster 列表</td>
+</tr>
+<tr>
+<td><code>InitVisbleClusters</code></td>
+<td>4 MB DEFAULT Buffer</td>
+<td>运行时生成</td>
+<td><code>ClusterCull u2</code> 写，<code>HWRasterize t1</code> 读</td>
+</tr>
+<tr>
+<td><code>InitRasterBinMeta/Data</code></td>
+<td>两个 4 MB DEFAULT Buffer</td>
+<td>无</td>
+<td>当前最终流程没有消费者</td>
+</tr>
+<tr>
+<td><code>InitBufferResource</code> x2</td>
+<td>两个 4 MB DEFAULT Buffer</td>
+<td>RasterClear 初始化</td>
+<td>四轮 Hierarchy 遍历的输入输出乒乓 Buffer</td>
+</tr>
+</tbody>
+</table>
+<p><code>WorkArgs</code> 不只是普通临时 Buffer。它同时跨越三个阶段：</p>
+<div class="codehilite"><pre><span></span><code>RasterClear:
+   初始化 WorkArgs[0] / WorkArgs[1] 的遍历入口和空 Draw Args
+
+NodeAndClusterCull:
+   从 offset 20 读取当前层节点 offset/count
+   向另一块 WorkArgs 写下一层 offset/count
+   在 offset 0 写 D3D12_DRAW_ARGUMENTS
+
+ClusterCull:
+   把 offset 4 的 InstanceCount 改成最终可见 Cluster 数
+
+HWRasterize:
+   ExecuteIndirect 从 offset 0 读取 D3D12_DRAW_ARGUMENTS
+</code></pre></div>
+
+<p>因此它体现了 GPU-driven 的关键闭环：前面的 Compute Shader 生成后续 Graphics Pass 的绘制参数，CPU 不需要读回可见 Cluster 数量。</p>
+<h4 id="f-pass-初始化函数内部链路">F. Pass 初始化函数内部链路</h4>
+<p>所有 <code>InitXxxPass</code> 都遵循同一个模板：</p>
+<div class="codehilite"><pre><span></span><code>CreateShaderFromFileSM6
+   -&gt; 初始化 DXC Utils / Compiler / IncludeHandler
+   -&gt; 加载 HLSL
+   -&gt; 指定 Entry 和 Shader Model
+   -&gt; 编译为 Shader Bytecode
+
+构造 D3D12_ROOT_SIGNATURE_DESC
+   -&gt; Root CBV
+   -&gt; Descriptor Ranges
+   -&gt; Descriptor Table
+   -&gt; 必要时 Static Sampler
+   -&gt; CreateRootSignature
+
+构造 Compute / Graphics PSO Desc
+   -&gt; 绑定 Root Signature 和 Shader Bytecode
+   -&gt; Graphics Pass 再补 Raster / Depth / Blend / RT Format
+   -&gt; CreateComputePipelineState 或 CreateGraphicsPipelineState
+
+AllocResourceBlock
+   -&gt; 从全局 Shader-visible Heap 分配 32 个 Descriptor 的区域
+   -&gt; 创建 SRV / UAV
+</code></pre></div>
+
+<p>各 Pass 的具体初始化契约：</p>
+<table>
+<thead>
+<tr>
+<th>初始化函数</th>
+<th>Shader / PSO</th>
+<th>Root 资源契约</th>
+<th>初始化结果如何被执行</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>InitRasterClearPass</code></td>
+<td><code>RasterClear.hlsl MainCS cs_6_0</code>，Compute PSO</td>
+<td><code>b0</code>；<code>u0=VisBuffer64</code>、<code>u1=QueueState</code>、<code>u2/u3=WorkArgs</code></td>
+<td><code>ExecuteRasterClearPass -&gt; Dispatch(175,60,1)</code></td>
+</tr>
+<tr>
+<td><code>InitNodeAndClusterCullPass</code></td>
+<td><code>NodeAndClusterCull.hlsl MainCS cs_6_0</code>，Compute PSO</td>
+<td><code>b0</code>；<code>t0=Hierarchy</code>、<code>t1=CurrentArgs</code>、<code>u0=NextArgs</code>、<code>u1=QueueState</code>、<code>u2=Batches</code></td>
+<td>每层执行前动态改写 Current/Next WorkArgs Descriptor</td>
+</tr>
+<tr>
+<td><code>InitClusterCullPass</code></td>
+<td><code>ClusterCull.hlsl MainCS cs_6_0</code>，Compute PSO</td>
+<td><code>b0</code>；<code>t0=Batches</code>、<code>t1=ClusterPageData</code>、<code>u0=WorkArgs</code>、<code>u1=QueueState</code>、<code>u2=VisibleClusters</code></td>
+<td><code>ExecuteClusterCullPass -&gt; Dispatch(1,1,1)</code></td>
+</tr>
+<tr>
+<td><code>InitHWRasterizePass</code></td>
+<td><code>MainVS/MainPS vs_6_6/ps_6_6</code>，Graphics PSO</td>
+<td><code>b0</code>；声明 <code>t0-t6</code>，当前只使用 <code>t0=ClusterPageData</code>、<code>t1=VisibleClusters</code>；<code>u0=VisBuffer64</code></td>
+<td>创建 DRAW Command Signature；运行时 <code>ExecuteIndirect</code></td>
+</tr>
+<tr>
+<td><code>InitVisualizationPass</code></td>
+<td><code>Visualization.hlsl MainCS cs_6_0</code>，Compute PSO</td>
+<td>Root Signature 声明 <code>b0</code>、<code>t0-t2</code>、<code>u0</code>；Shader 当前只使用 <code>t0=VisBuffer64</code>、<code>u0=VisualizeBuffer</code></td>
+<td><code>Dispatch(175,60,1)</code> 生成调试颜色</td>
+</tr>
+<tr>
+<td><code>InitSwapChainPass</code></td>
+<td><code>SwapChainPresent.hlsl MainVS/MainPS</code>，Graphics PSO</td>
+<td><code>t0=VisualizeBuffer</code>、<code>s0=LinearClamp</code></td>
+<td><code>DrawInstanced(3,1,0,0)</code> 输出到 Back Buffer</td>
+</tr>
+</tbody>
+</table>
+<p><code>InitHWRasterizePass</code> 的第四个形参名仍叫 <code>inMainAndPostNodeAndClusterBatches</code>，但 <code>App::Init</code> 实际传入的是 <code>sVisibleClustersSWHW</code>，HLSL 的 <code>t1</code> 也声明为 <code>VisibleClustersSWHW</code>。这里应按真实数据流理解，形参名只是历史重构后没有同步更新。</p>
+<p><code>InitHWRasterizePass</code> 额外创建 <code>D3D12CommandSignature</code>：</p>
+<div class="codehilite"><pre><span></span><code>ArgumentType = DRAW
+ByteStride   = 16 Byte
+对应结构     = D3D12_DRAW_ARGUMENTS
+</code></pre></div>
+
+<p><code>InitSwapChainPass</code> 额外调用内部 <code>CreateBufferObject</code>：</p>
+<div class="codehilite"><pre><span></span><code>创建 DEFAULT Heap 全屏三角形 Vertex Buffer
+-&gt; 创建临时 UPLOAD Buffer
+-&gt; Map / memcpy
+-&gt; CopyBufferRegion 录入当前 Command List
+-&gt; 转换到 VERTEX_AND_CONSTANT_BUFFER
+-&gt; 建立 D3D12_VERTEX_BUFFER_VIEW
+</code></pre></div>
+
+<p>三个顶点组成覆盖屏幕的超大全屏三角形，Pixel Shader 采样 <code>VisualizeBuffer</code>，把结果写入 SwapChain RTV。</p>
+<h4 id="g-初始化与运行时的交接">G. 初始化与运行时的交接</h4>
+<p><code>App::Init</code> 最后一次 <code>SubmitCommandList</code> 真正需要 GPU 执行的主要是资源上传和顶点拷贝。Root Signature、PSO、Descriptor、Command Signature 是 CPU/驱动侧已经创建好的对象。</p>
+<p>初始化完成后的交接关系：</p>
+<table>
+<thead>
+<tr>
+<th>Init 阶段准备</th>
+<th>RenderOneFrame 使用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Device / Queue / CommandList / Fence</td>
+<td>所有 Pass 的命令录制、提交和等待</td>
+</tr>
+<tr>
+<td>GlobalConstants Root CBV</td>
+<td>Cull 和 HWRasterize 读取相机、矩阵、LOD 参数</td>
+</tr>
+<tr>
+<td>HierarchyBuffer</td>
+<td>NodeAndClusterCull 层级遍历</td>
+</tr>
+<tr>
+<td>ClusterPageData</td>
+<td>ClusterCull 判断和 HWRasterize 顶点拉取</td>
+</tr>
+<tr>
+<td>QueueState / WorkArgs / Batches</td>
+<td>GPU 端节点队列、候选列表和间接参数传递</td>
+</tr>
+<tr>
+<td>VisibleClustersSWHW</td>
+<td>ClusterCull 输出到 HWRasterize 输入</td>
+</tr>
+<tr>
+<td>VisBuffer64</td>
+<td>RasterClear 清理、HWRasterize 写、Visualization 读</td>
+</tr>
+<tr>
+<td>VisualizeBuffer</td>
+<td>Visualization 写、SwapChain 读</td>
+</tr>
+<tr>
+<td>各 Pass Root Signature / PSO / Descriptor</td>
+<td>Execute 函数直接绑定，不再重复创建</td>
+</tr>
+<tr>
+<td>Command Signature</td>
+<td>HWRasterize 用 GPU 生成的参数触发间接绘制</td>
+</tr>
+</tbody>
+</table>
+<p>最终要形成一条连续因果链：</p>
+<div class="codehilite"><pre><span></span><code>App::Init 创建数据和执行契约
+-&gt; RenderOneFrame 绑定这些对象并录制命令
+-&gt; Command Queue 让 GPU 执行
+-&gt; 前一个 Pass 的 Resource 输出成为下一个 Pass 的输入
+-&gt; ExecuteIndirect 让 GPU 筛选结果直接驱动绘制
+-&gt; VisBuffer64 转为可视化纹理并 Present
+</code></pre></div>
+
+<p>代码阅读时还要区分“设计契约”和“当前实现细节”：Shader 中声明为 <code>ByteAddressBuffer</code> / <code>Texture2D</code> 的只读输入，Root Signature 对应 SRV Range；当前部分初始化代码却调用了 UAV 创建函数。严谨实现应保证 HLSL 寄存器、Root Signature Range 和实际 Descriptor 类型三者一致。固定 <code>1400x480</code>、未初始化的 descriptor block offset、未使用的 RasterBin 资源等，也属于实践工程需要单独识别的实现问题，不能当成 DX12 或 Nanite 的通用规则。</p>
+<h3 id="每帧执行期">每帧执行期</h3>
+<p>当前实践工程的主链路可以理解为：</p>
+<div class="codehilite"><pre><span></span><code>CPU 更新相机 / 常量
+   -&gt;
+RasterClear
+   清空 VisBuffer64 和工作队列
+   -&gt;
+NodeAndClusterCull
+   多轮分层遍历 Hierarchy，输出候选 Cluster / 工作参数
+   -&gt;
+ClusterCull
+   对候选 Cluster 做进一步筛选，输出可绘制 Cluster
+   -&gt;
+HWRasterize
+   根据 GPU 生成的 draw args 执行硬件光栅，写 VisBuffer64
+   -&gt;
+Visualization
+   读取 VisBuffer64，生成可显示的调试颜色图
+   -&gt;
+SwapChain
+   把 VisualizationBuffer 画到 back buffer
+   -&gt;
+Present
+</code></pre></div>
+
+<p>对应到 DX12 命令形态：</p>
+<table>
+<thead>
+<tr>
+<th>Nanite pass</th>
+<th>DX12 命令形态</th>
+<th>主要硬件路径</th>
+<th>主要输入</th>
+<th>主要输出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RasterClear</code></td>
+<td>Compute <code>Dispatch</code></td>
+<td>Compute units</td>
+<td><code>VisBuffer64</code>、work args</td>
+<td>清空后的 <code>VisBuffer64</code> / work args</td>
+</tr>
+<tr>
+<td><code>NodeAndClusterCull</code></td>
+<td>Compute <code>Dispatch</code></td>
+<td>Compute units</td>
+<td><code>HierarchyBuffer</code>、queue/work args、view constants</td>
+<td>候选节点 / 候选 Cluster / indirect args</td>
+</tr>
+<tr>
+<td><code>ClusterCull</code></td>
+<td>Compute <code>Dispatch</code></td>
+<td>Compute units</td>
+<td>候选 Cluster、<code>ClusterPageData</code>、view constants</td>
+<td><code>VisibleClustersSWHW</code></td>
+</tr>
+<tr>
+<td><code>HWRasterize</code></td>
+<td>Graphics <code>ExecuteIndirect</code></td>
+<td>IA/VS/rasterizer/PS + UAV write</td>
+<td>draw args、<code>ClusterPageData</code>、visible cluster buffer</td>
+<td><code>VisBuffer64</code></td>
+</tr>
+<tr>
+<td><code>Visualization</code></td>
+<td>Compute <code>Dispatch</code></td>
+<td>Compute units</td>
+<td><code>VisBuffer64</code></td>
+<td><code>VisualizeBuffer</code></td>
+</tr>
+<tr>
+<td><code>SwapChain</code></td>
+<td>Graphics <code>DrawInstanced</code></td>
+<td>Graphics pipeline</td>
+<td><code>VisualizeBuffer</code></td>
+<td>back buffer</td>
+</tr>
+</tbody>
+</table>
+<p>注意当前实践工程为了调试清晰，多个 pass 内部会提交 command list 并等待 fence。生产引擎通常会尽量把更多 pass 录进一条或少数几条 command list，减少 CPU/GPU 同步等待；但资源状态、pass 依赖和数据流判断方式不变。</p>
+<h2 id="nanite-到-dx12-的映射">Nanite 到 DX12 的映射</h2>
+<h3 id="数据结构映射">数据结构映射</h3>
+<table>
+<thead>
+<tr>
+<th>Nanite 概念</th>
+<th>DX12 载体</th>
+<th>Shader 访问方式</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hierarchy / BVH</td>
+<td>Buffer resource</td>
+<td>SRV / raw buffer 读取</td>
+<td>用于运行时层级遍历和 LOD 决策</td>
+</tr>
+<tr>
+<td>ClusterPageData</td>
+<td>Buffer resource</td>
+<td>SRV / raw buffer 读取</td>
+<td>存放 cluster 几何数据、索引、顶点、边界等</td>
+</tr>
+<tr>
+<td>WorkArgs</td>
+<td>Buffer resource</td>
+<td>UAV 写、SRV/indirect 参数读</td>
+<td>pass 间传递工作数量、offset、draw 参数</td>
+</tr>
+<tr>
+<td>QueueState</td>
+<td>Buffer resource</td>
+<td>UAV 写读</td>
+<td>管理运行时队列状态</td>
+</tr>
+<tr>
+<td>VisibleClustersSWHW</td>
+<td>Buffer resource</td>
+<td>UAV 写，后续 SRV 读</td>
+<td>ClusterCull 输出的可见 cluster 列表</td>
+</tr>
+<tr>
+<td>VisBuffer64</td>
+<td>Texture2D / UAV</td>
+<td>UAV 写读</td>
+<td>每像素可见性结果，通常打包 depth 和 cluster id</td>
+</tr>
+<tr>
+<td>VisualizeBuffer</td>
+<td>Texture2D / UAV/SRV</td>
+<td>UAV 写，SwapChain pass 读</td>
+<td>调试显示用的颜色结果</td>
+</tr>
+<tr>
+<td>GlobalConstants</td>
+<td>Upload buffer / CBV</td>
+<td>Root CBV</td>
+<td>view/projection/model/camera/LOD 参数</td>
+</tr>
+</tbody>
+</table>
+<h3 id="pass-契约映射">Pass 契约映射</h3>
+<p>每个 pass 都可以拆成同一套 DX12 契约：</p>
+<div class="codehilite"><pre><span></span><code>Init pass:
+   shader bytecode
+   root signature
+   descriptor table
+   PSO
+   resource views
+
+Execute pass:
+   resource barriers
+   bind root signature
+   bind PSO
+   bind CBV / descriptor table
+   Dispatch / Draw / ExecuteIndirect
+   resource barriers
+</code></pre></div>
+
+<p>用这个模板看 Nanite pass，会比逐行追 API 更稳定。</p>
+<h2 id="gpu-硬件执行流程">GPU 硬件执行流程</h2>
+<h3 id="cpu-侧发生了什么">CPU 侧发生了什么</h3>
+<p>CPU 不直接执行 shader。CPU 做的是：</p>
+<div class="codehilite"><pre><span></span><code>准备常量和资源
+创建或更新 descriptor
+把命令录进 command list
+关闭 command list
+提交到 command queue
+必要时通过 fence 等 GPU 完成
+</code></pre></div>
+
+<p><code>Dispatch</code>、<code>DrawInstanced</code>、<code>ExecuteIndirect</code> 在 CPU 侧只是命令记录。真正执行发生在 GPU 消费 command queue 之后。</p>
+<h3 id="gpu-前端发生了什么">GPU 前端发生了什么</h3>
+<p>GPU command processor 从 command queue 取命令，大致做这些事：</p>
+<div class="codehilite"><pre><span></span><code>解析 command list
+切换 root signature / PSO
+设置 descriptor heap 和 root descriptor table
+根据 Dispatch / Draw / ExecuteIndirect 生成硬件工作
+把工作分发给 compute units 或 graphics pipeline
+</code></pre></div>
+
+<p><code>ExecuteIndirect</code> 的关键是：draw 参数不由 CPU 逐个生成，而是来自 GPU buffer。Nanite 这种 GPU-driven 几何管线依赖这一点，因为前面 culling pass 的结果可以直接驱动后面的绘制。</p>
+<h3 id="compute-pass-在硬件上怎么跑">Compute pass 在硬件上怎么跑</h3>
+<p><code>RasterClear</code>、<code>NodeAndClusterCull</code>、<code>ClusterCull</code>、<code>Visualization</code> 都属于 compute 路径。</p>
+<p>硬件层面可以理解为：</p>
+<div class="codehilite"><pre><span></span><code>Dispatch 产生 thread groups
+thread group 被调度到 compute units
+线程以 wave / warp 形式在 SIMD lanes 上执行
+shader 通过 descriptor 访问 SRV / UAV
+读取数据经过 L1 / L2 / VRAM
+UAV 写入 work queue、visible list、VisBuffer 或 visualize buffer
+</code></pre></div>
+
+<p>在 Nanite 中，compute pass 适合做这些事：</p>
+<ul>
+<li>层级遍历：大量节点判断并行执行。</li>
+<li>Cluster 筛选：大量 cluster 的 bounds / error / visibility 判断并行执行。</li>
+<li>参数生成：把可见结果写成后续 indirect draw 可消费的数据。</li>
+<li>可视化转换：把可见性 buffer 转成颜色 buffer。</li>
+</ul>
+<h3 id="graphics-pass-在硬件上怎么跑">Graphics pass 在硬件上怎么跑</h3>
+<p><code>HWRasterize</code> 和 <code>SwapChain</code> 属于 graphics 路径，但它们的目的不同：</p>
+<div class="codehilite"><pre><span></span><code>HWRasterize:
+   目标是把可见 Cluster 变成像素级可见性记录，写 VisBuffer64。
+
+SwapChain:
+   目标是把已经生成的显示图画到 back buffer，交给 Present。
+</code></pre></div>
+
+<p><code>HWRasterize</code> 的硬件路径可以理解为：</p>
+<div class="codehilite"><pre><span></span><code>ExecuteIndirect 读取 GPU 生成的 draw args
+   -&gt;
+Input Assembler / vertex stage 启动绘制
+   -&gt;
+Vertex Shader 根据 cluster id 读取 ClusterPageData
+   -&gt;
+Primitive assembly 组装三角形
+   -&gt;
+Rasterizer 生成像素覆盖
+   -&gt;
+Pixel Shader 计算或打包像素可见性信息
+   -&gt;
+UAV 写入 VisBuffer64
+</code></pre></div>
+
+<p>这和传统 forward/deferred pass 的差异在于：</p>
+<div class="codehilite"><pre><span></span><code>传统渲染经常输出颜色或 GBuffer。
+Nanite 几何阶段优先输出 Visibility Buffer。
+Visibility Buffer 先回答“这个像素看到哪个几何元素”，后续再做 visualization 或 material resolve。
+</code></pre></div>
+
+<h3 id="内存和同步">内存和同步</h3>
+<p>Nanite 的性能瓶颈经常不只是 ALU，而是数据组织和内存访问：</p>
+<ul>
+<li><code>HierarchyBuffer</code> 需要适合层级遍历，避免无意义的大范围随机读取。</li>
+<li><code>ClusterPageData</code> 要让 shader 能快速定位 cluster 的顶点和索引。</li>
+<li><code>VisibleClustersSWHW</code> 和 work args 属于 pass 间通信资源，写读顺序必须明确。</li>
+<li><code>VisBuffer64</code> 是全屏像素级 UAV，写入量和分辨率强相关。</li>
+</ul>
+<p>同步要分两类：</p>
+<table>
+<thead>
+<tr>
+<th>同步类型</th>
+<th>解决的问题</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Resource barrier</td>
+<td>GPU 命令之间资源使用状态和访问顺序</td>
+<td>UAV 写完后切回 <code>GENERIC_READ</code>，back buffer 在 <code>RENDER_TARGET</code> 和 <code>PRESENT</code> 间切换</td>
+</tr>
+<tr>
+<td>Fence</td>
+<td>CPU 和 GPU 之间的完成点</td>
+<td>CPU 等待当前 command list 执行完成后 reset allocator 或释放 upload buffer</td>
+</tr>
+</tbody>
+</table>
+<p>常见错误是把 fence 当成 barrier，或者把 barrier 当成 CPU 等待。它们不是一类东西。</p>
+<div class="codehilite"><pre><span></span><code>Barrier 主要约束 GPU 命令流里的资源使用。
+Fence 主要让 CPU 知道 GPU 是否已经执行到某个提交点。
+</code></pre></div>
+
+<h2 id="renderdoc-观察方式">RenderDoc 观察方式</h2>
+<p>抓帧时不要只看最终图。按这个顺序看：</p>
+<div class="codehilite"><pre><span></span><code>1. Event Browser
+   确认 pass 顺序：
+   RasterClear -&gt; NodeAndClusterCull -&gt; ClusterCull -&gt; HWRasterize -&gt; Visualization -&gt; SwapChain
+
+2. Pipeline State
+   看当前 event 是 compute 还是 graphics。
+   看绑定的 shader、root signature、descriptor table、UAV/SRV。
+
+3. Resource Inspector
+   看 pass 前后的关键 resource 是否发生变化。
+
+4. Buffer / Texture Viewer
+   看 VisBuffer64、VisibleClustersSWHW、VisualizeBuffer 是否符合预期。
+
+5. Mesh Viewer
+   对 HWRasterize 这类 graphics pass，确认顶点输出和三角形组装是否合理。
+</code></pre></div>
+
+<p>抓帧判断的核心不是“看到一个事件名”，而是证明输入、输出和消费者关系成立：</p>
+<div class="codehilite"><pre><span></span><code>NodeAndClusterCull 写出的候选结果
+   -&gt; ClusterCull 读取并进一步筛选
+   -&gt; HWRasterize 消费 draw args / cluster 数据
+   -&gt; VisBuffer64 被写入
+   -&gt; Visualization 读取 VisBuffer64
+   -&gt; SwapChain 显示 VisualizeBuffer
+</code></pre></div>
+
+<h2 id="常见误区">常见误区</h2>
+<h3 id="误区-1command-list-录制时-shader-已经执行">误区 1：Command list 录制时 shader 已经执行</h3>
+<p>不对。录制只是 CPU 写命令。shader 在 command list 被关闭、提交，并由 GPU 调度后才执行。</p>
+<h3 id="误区-2descriptor-就是资源">误区 2：Descriptor 就是资源</h3>
+<p>不对。resource 是真实 GPU 内存，descriptor 是访问 resource 的视图。一个 resource 可以有不同 descriptor，例如同一个 texture 可以作为 SRV 读，也可以作为 UAV 写，前提是创建时允许对应用途。</p>
+<h3 id="误区-3root-signature-存数据">误区 3：Root signature 存数据</h3>
+<p>不准确。root signature 定义绑定布局。真正的数据在 resource 里，或者通过 root CBV/descriptor table 指向 resource。</p>
+<h3 id="误区-4barrier-是可有可无的样板代码">误区 4：Barrier 是可有可无的样板代码</h3>
+<p>不对。DX12 是显式 API。资源从读到写、从写到读、从 render target 到 present，都需要正确声明状态变化。缺 barrier 可能表现为随机错误、旧数据、驱动调试层报错或 GPU hang。</p>
+<h3 id="误区-5fence-和-resourcebarrier-是一回事">误区 5：Fence 和 ResourceBarrier 是一回事</h3>
+<p>不对。barrier 管 GPU 内部资源使用顺序；fence 管 CPU 观察 GPU 完成进度。</p>
+<h3 id="误区-6compute-pass-一定比-graphics-pass-更高级">误区 6：Compute pass 一定比 graphics pass 更高级</h3>
+<p>不对。Nanite 同时使用 compute 和 graphics，是因为两类硬件适合的任务不同。层级选择、列表生成、清屏、可视化转换适合 compute；大批量三角形覆盖和硬件光栅适合 graphics pipeline。</p>
+<h3 id="误区-7visbuffer64-是最终颜色">误区 7：VisBuffer64 是最终颜色</h3>
+<p>不对。VisBuffer64 是可见性结果，不是最终颜色。它先记录每个像素看到的几何身份和深度，再由后续 pass 转成可视化或材质结果。</p>
+<h2 id="内部代码定位">内部代码定位</h2>
+<p>这一节只用于学习和调试定位，不用于面试表达。</p>
+<table>
+<thead>
+<tr>
+<th>主题</th>
+<th>内部定位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DX12 上下文对象</td>
+<td><code>038实现虚幻的LOD自动切换逻辑/D3D12Context.h</code></td>
+</tr>
+<tr>
+<td>命令提交和 fence 等待</td>
+<td><code>038实现虚幻的LOD自动切换逻辑/D3D12Context.cpp</code></td>
+</tr>
+<tr>
+<td>每帧 Nanite pass 顺序</td>
+<td><code>038实现虚幻的LOD自动切换逻辑/App.cpp</code></td>
+</tr>
+<tr>
+<td>RasterClear compute pass</td>
+<td><code>038实现虚幻的LOD自动切换逻辑/RasterClear.cpp</code></td>
+</tr>
+<tr>
+<td>NodeAndClusterCull compute pass</td>
+<td><code>038实现虚幻的LOD自动切换逻辑/NodeAndClusterCull.cpp</code></td>
+</tr>
+<tr>
+<td>ClusterCull compute pass</td>
+<td><code>038实现虚幻的LOD自动切换逻辑/ClusterCull.cpp</code></td>
+</tr>
+<tr>
+<td>HWRasterize graphics pass / ExecuteIndirect</td>
+<td><code>038实现虚幻的LOD自动切换逻辑/HardwareRasterization.cpp</code></td>
+</tr>
+<tr>
+<td>Visualization compute pass</td>
+<td><code>038实现虚幻的LOD自动切换逻辑/Visualization.cpp</code></td>
+</tr>
+<tr>
+<td>SwapChain present path</td>
+<td><code>038实现虚幻的LOD自动切换逻辑/SwapChain.cpp</code></td>
+</tr>
+</tbody>
+</table>
+<p>内部阅读顺序：</p>
+<div class="codehilite"><pre><span></span><code>1. D3D12Context.h
+   先看 device / queue / allocator / command list / fence / descriptor heap 有哪些成员。
+
+2. D3D12Context.cpp
+   看 SubmitCommandList、WaitForCommandListCompletion、InitResourceBarrier。
+
+3. App.cpp
+   看 Init 中资源和 pass 初始化顺序，再看 RenderOneFrame 中每帧 pass 顺序。
+
+4. RasterClear.cpp / NodeAndClusterCull.cpp / ClusterCull.cpp / HardwareRasterization.cpp
+   用同一个模板看：Init pass 准备什么，Execute pass 绑定什么，Dispatch/Draw 输出什么。
+
+5. RenderDoc
+   用事件顺序和资源变化验证代码推断。
+</code></pre></div>
+
+<h2 id="面试表达">面试表达</h2>
+<p>这一节是对外表达口径，只保留可泛化的架构、数据流和工程理解。</p>
+<h3 id="10-秒版">10 秒版</h3>
+<div class="codehilite"><pre><span></span><code>我会把 DX12 理解成 Nanite 运行时的显式执行层：CPU 录制资源绑定、barrier 和 dispatch/draw 命令，GPU 根据这些命令执行层级剔除、Cluster 筛选、硬件光栅，并把结果写入 Visibility Buffer。
+</code></pre></div>
+
+<h3 id="1-分钟版">1 分钟版</h3>
+<div class="codehilite"><pre><span></span><code>Nanite 的运行时不是一个单独 shader，而是一串 GPU pass。DX12 在这里负责把资源、descriptor、root signature、pipeline state 和 command list 显式组织起来。CPU 每帧更新相机和常量，录制清空、层级遍历、Cluster 筛选、硬件光栅、可视化或材质解析等命令；GPU 侧先用 compute pass 处理 Hierarchy 和 Cluster 列表，再用 graphics pass 把可见 Cluster 光栅化到 Visibility Buffer。这个过程中 resource barrier 保证同一资源在读写角色之间正确切换，fence 则用于 CPU 判断 GPU 是否完成提交点。
+</code></pre></div>
+
+<h3 id="3-分钟版">3 分钟版</h3>
+<div class="codehilite"><pre><span></span><code>我会从三层理解这条链路。第一层是 Nanite 数据流：离线阶段准备 Cluster、Hierarchy 和分页几何数据，运行时根据相机和屏幕空间误差遍历 Hierarchy，输出候选 Cluster，再经过 Cluster 级筛选，最后把可见几何写入 Visibility Buffer。第二层是 DX12 执行模型：这些数据都落在 GPU resource 中，通过 SRV、UAV、CBV 等 descriptor 绑定给 shader；每个 pass 有自己的 root signature 和 PSO；CPU 录制 command list，通过 Dispatch、Draw 或 ExecuteIndirect 触发 GPU 工作，并用 barrier 表达资源读写状态变化。第三层是 GPU 硬件：compute units 适合并行做节点遍历、Cluster 剔除和列表生成；graphics pipeline 适合让硬件 rasterizer 处理三角形覆盖；最终 Visibility Buffer 先记录像素看到的几何身份和深度，后续再进入材质解析或调试可视化。这样看，DX12 不是算法本身，而是把 Nanite 的 GPU-driven 几何管线可靠送上硬件执行的接口层。
+</code></pre></div>
+
+<h2 id="学习使用方式">学习使用方式</h2>
+<p>当前阶段如果遇到这些问题，就读本文对应小节：</p>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>读哪节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>不知道 command list / queue / fence 是什么</td>
+<td><code>类比模型</code>、<code>DX12 帧循环</code></td>
+</tr>
+<tr>
+<td>看不懂 descriptor heap、SRV、UAV、CBV</td>
+<td><code>类比模型</code>、<code>Nanite 到 DX12 的映射</code></td>
+</tr>
+<tr>
+<td>不知道为什么 pass 前后要 barrier</td>
+<td><code>内存和同步</code>、<code>常见误区</code></td>
+</tr>
+<tr>
+<td>不知道 compute 和 graphics pass 怎么分工</td>
+<td><code>GPU 硬件执行流程</code></td>
+</tr>
+<tr>
+<td>看 RenderDoc 不知道看什么</td>
+<td><code>RenderDoc 观察方式</code></td>
+</tr>
+<tr>
+<td>要把代码讲成架构语言</td>
+<td><code>面试表达</code></td>
+</tr>
+</tbody>
+</table>
+<p>不要每次学习都整篇重读。日常只把它当 DX12 / GPU 执行词典：当前讲到哪个 pass，就查对应概念。</p>
+      </div>
+      <div class="article-footer">
+        <a class="btn primary" href="index.html">← 返回总目录</a>
+        <a class="btn" href="../DX12_NANITE_FRAMEWORK.md" target="_blank">编辑源 .md</a>
+      </div>
+    </article>
+  </div>
+
+  <script src="assets/nav.js"></script>
+</body>
+</html>

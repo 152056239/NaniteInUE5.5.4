@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>AI Assisted Nanite Learning Protocol · Nanite Learning Notes</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="reading-progress"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <strong>Nanite Learning Notes</strong>
+        <span>阶段讲解 · 证据归档 · 面试表达</span>
+      </a>
+      <nav class="nav"><a href="index.html">总目录</a>
+<a href="readme.html">README</a>
+<a href="learning-state.html">进度</a>
+<a href="ai-context-card.html">AI 卡</a>
+<a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="index.html#stages">阶段 0–10</a></nav>
+      <button class="nav-toggle" aria-label="菜单">☰</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="toc-side">
+      <h4>本页目录</h4>
+      <ul>
+<li class="toc-h2"><a href="#1-总原则">1. 总原则</a></li>
+<li class="toc-h2"><a href="#2-资料优先级">2. 资料优先级</a></li>
+<li class="toc-h2 toc-h3"><a href="#l0-学习归档">L0 - 学习归档</a></li>
+<li class="toc-h2 toc-h3"><a href="#l1-项目主线">L1 - 项目主线</a></li>
+<li class="toc-h2 toc-h3"><a href="#l2-工程证据">L2 - 工程证据</a></li>
+<li class="toc-h2 toc-h3"><a href="#l3-理论背景">L3 - 理论背景</a></li>
+<li class="toc-h2"><a href="#3-每阶段固定流程">3. 每阶段固定流程</a></li>
+<li class="toc-h2 toc-h3"><a href="#第-1-轮建立理解">第 1 轮：建立理解</a></li>
+<li class="toc-h2 toc-h3"><a href="#第-2-轮纠错深化">第 2 轮：纠错深化</a></li>
+<li class="toc-h2 toc-h3"><a href="#第-3-轮归档提交">第 3 轮：归档提交</a></li>
+<li class="toc-h2"><a href="#4-阶段结论卡模板">4. 阶段结论卡模板</a></li>
+<li class="toc-h2"><a href="#5-证据等级">5. 证据等级</a></li>
+<li class="toc-h2"><a href="#6-token-节省规则">6. Token 节省规则</a></li>
+<li class="toc-h2 toc-h3"><a href="#规则-1一轮只学一个阶段">规则 1：一轮只学一个阶段</a></li>
+<li class="toc-h2 toc-h3"><a href="#规则-2先读归档">规则 2：先读归档</a></li>
+<li class="toc-h2 toc-h3"><a href="#规则-3只读关键文件">规则 3：只读关键文件</a></li>
+<li class="toc-h2 toc-h3"><a href="#规则-4pdf-只查概念">规则 4：PDF 只查概念</a></li>
+<li class="toc-h2 toc-h3"><a href="#规则-5网页只抽当前阶段片段">规则 5：网页只抽当前阶段片段</a></li>
+<li class="toc-h2 toc-h3"><a href="#规则-6讲完就归档">规则 6：讲完就归档</a></li>
+<li class="toc-h2 toc-h3"><a href="#规则-7小测驱动补洞">规则 7：小测驱动补洞</a></li>
+<li class="toc-h2 toc-h3"><a href="#规则-8每阶段一个提交">规则 8：每阶段一个提交</a></li>
+<li class="toc-h2"><a href="#7-学习者推荐口令">7. 学习者推荐口令</a></li>
+<li class="toc-h2 toc-h3"><a href="#继续某阶段">继续某阶段</a></li>
+<li class="toc-h2 toc-h3"><a href="#只解释一个概念">只解释一个概念</a></li>
+<li class="toc-h2 toc-h3"><a href="#做小测">做小测</a></li>
+<li class="toc-h2 toc-h3"><a href="#批改回答">批改回答</a></li>
+<li class="toc-h2 toc-h3"><a href="#归档并提交">归档并提交</a></li>
+<li class="toc-h2 toc-h3"><a href="#查证据">查证据</a></li>
+<li class="toc-h2"><a href="#8-ai-每次应该怎么做">8. AI 每次应该怎么做</a></li>
+<li class="toc-h2"><a href="#9-当前进度">9. 当前进度</a></li>
+</ul>
+    </aside>
+    <article class="article">
+      <div class="article-header">
+        <p class="eyebrow">AI 协作协议</p>
+        <h1>AI Assisted Nanite Learning Protocol</h1>
+        <div class="article-meta">
+          
+          <a class="src-link" href="../AI_LEARNING_PROTOCOL.md" target="_blank">↗ 查看源码 .md</a>
+        </div>
+      </div>
+      <div class="article-body">
+        <p>这个文件定义后续学习 Nanite 计划时，AI 和学习者之间的协作方式。目标是：</p>
+<div class="codehilite"><pre><span></span><code>省 token
+不降智
+证据清楚
+能沉淀
+能复习
+能面试表达
+</code></pre></div>
+
+<p>日常学习不要默认读取本文全文。默认入口是短卡：</p>
+<div class="codehilite"><pre><span></span><code>learning_notes/AI_CONTEXT_CARD.md
+</code></pre></div>
+
+<p>只有在调整学习规则、重构协作流程、或短卡不足以解释冲突时，才读取本文全文。</p>
+<h2 id="1-总原则">1. 总原则</h2>
+<p>每次只处理一个阶段、一个问题、一个证据窗口。</p>
+<div class="codehilite"><pre><span></span><code>原始资料很大
+   -&gt;
+每阶段只取相关片段
+   -&gt;
+讲解时标注证据来源
+   -&gt;
+小测暴露理解漏洞
+   -&gt;
+修正后沉淀到 stage_xx.md
+   -&gt;
+下次只读归档结论
+</code></pre></div>
+
+<p>不要一次性重读所有 PDF、所有网页、所有源码。优先读已经归档的阶段笔记，只在不够时再打开原始材料。</p>
+<h2 id="2-资料优先级">2. 资料优先级</h2>
+<h3 id="l0-学习归档">L0 - 学习归档</h3>
+<div class="codehilite"><pre><span></span><code>learning_notes/stage_xx_*.md
+learning_notes/README.md
+Nanite_Interview_Learning_Plan.md
+</code></pre></div>
+
+<p>用途：</p>
+<div class="codehilite"><pre><span></span><code>下次对话的最小上下文。
+优先读取。
+如果归档已经能回答，就不要重新读大资料。
+</code></pre></div>
+
+<h3 id="l1-项目主线">L1 - 项目主线</h3>
+<div class="codehilite"><pre><span></span><code>BattleFire 图形学宝典：使用D3D手搓Nanite
+038 最终工程
+006-037 阶段工程
+</code></pre></div>
+
+<p>用途：</p>
+<div class="codehilite"><pre><span></span><code>解释这个仓库为什么这样分阶段。
+038 用来对齐每个阶段最终的代码、资源和 pass。
+006-037 用来解释功能演化过程。
+</code></pre></div>
+
+<p>面试口径边界：</p>
+<div class="codehilite"><pre><span></span><code>内部讲解可以出现 038、006-037、阶段编号、BattleFire、教学工程目录、具体文件名。
+面试表达不要出现这些学习脚手架。
+面试表达只讲 Nanite 架构、输入输出、数据流、工程取舍和可泛化实现理解。
+</code></pre></div>
+
+<h3 id="l2-工程证据">L2 - 工程证据</h3>
+<div class="codehilite"><pre><span></span><code>关键 C++ 文件
+关键 HLSL 文件
+RenderDoc 抓帧
+程序输出
+</code></pre></div>
+
+<p>用途：</p>
+<div class="codehilite"><pre><span></span><code>验证输入、输出、buffer、pass 顺序、资源绑定。
+</code></pre></div>
+
+<h3 id="l3-理论背景">L3 - 理论背景</h3>
+<div class="codehilite"><pre><span></span><code>GAMES104
+Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf
+Journey_to_Nanite.pdf
+Quadric Error Metrics.pdf
+Nanite - Multiresolution structures...
+Nanite+GPU+Driven+Materials.pdf
+</code></pre></div>
+
+<p>用途：</p>
+<div class="codehilite"><pre><span></span><code>补设计动机、论文术语、面试权威表达。
+只查当前概念，不整篇摘要。
+</code></pre></div>
+
+<h2 id="3-每阶段固定流程">3. 每阶段固定流程</h2>
+<p>每个阶段最多三轮。</p>
+<h3 id="第-1-轮建立理解">第 1 轮：建立理解</h3>
+<p>AI 做：</p>
+<div class="codehilite"><pre><span></span><code>1. 读取本阶段 stage_xx.md
+2. 读取主计划中对应阶段的小段
+3. 读取 BattleFire 对应页的相关片段
+4. 优先读取 038 最终工程中 1-3 个关键源码 / Shader 文件
+5. 必要时回看 006-037 对应目录作为演化对照
+6. 必要时读取一个 PDF 概念
+7. 给出阶段讲解和小测
+</code></pre></div>
+
+<p>输出结构：</p>
+<div class="codehilite"><pre><span></span><code>模块在总管线的位置
+为什么需要它
+输入是什么
+输出是什么
+项目实现在哪里
+RenderDoc 如何验证
+面试如何表达
+常见追问
+小测
+</code></pre></div>
+
+<h3 id="第-2-轮纠错深化">第 2 轮：纠错深化</h3>
+<p>学习者做：</p>
+<div class="codehilite"><pre><span></span><code>回答小测。
+哪里不懂就短问。
+</code></pre></div>
+
+<p>AI 做：</p>
+<div class="codehilite"><pre><span></span><code>1. 判断回答是否准确
+2. 标出误区
+3. 只补漏洞，不重复已掌握内容
+4. 必要时补代码或 RenderDoc 证据
+</code></pre></div>
+
+<h3 id="第-3-轮归档提交">第 3 轮：归档提交</h3>
+<p>AI 做：</p>
+<div class="codehilite"><pre><span></span><code>1. 更新对应 stage_xx.md
+2. 写入阶段结论卡
+3. 写入 10 秒 / 1 分钟 / 3 分钟面试表达
+4. 写入 RenderDoc 或代码证据
+5. git commit
+</code></pre></div>
+
+<h2 id="4-阶段结论卡模板">4. 阶段结论卡模板</h2>
+<p>每个阶段完成时，<code>stage_xx.md</code> 至少要补齐：</p>
+<div class="codehilite"><pre><span></span><code>## 本阶段结论卡
+
+一句话：
+输入：
+输出：
+核心资源：
+核心 pass：
+项目文件：
+RenderDoc 证据：
+UE5 完整 Nanite 差异：
+面试 10 秒版：
+面试 1 分钟版：
+面试 3 分钟版：
+常见追问：
+我当前容易错的点：
+</code></pre></div>
+
+<p>这张卡是以后复习和恢复上下文的最小单元。</p>
+<h2 id="5-证据等级">5. 证据等级</h2>
+<p>AI 讲解关键结论时，应尽量标注来源：</p>
+<div class="codehilite"><pre><span></span><code>[代码证据]       本地源码里能看到
+[RenderDoc证据]  抓帧里能看到
+[文章证据]       BattleFire 文章里这么描述
+[PDF证据]        Karis / Journey / QEM 等资料支持
+[推理]           根据上下文推出来，但还没直接验证
+[待验证]         当前不能确定，后续用代码或 RenderDoc 查
+</code></pre></div>
+
+<p>示例：</p>
+<div class="codehilite"><pre><span></span><code>HierarchyBuffer 更像目录，不是几何正文。
+
+[文章证据] BattleFire 文章描述 leaf child 会指向若干 Cluster，并能解码分页和 Cluster 范围。
+[代码证据] 后续看 010 / 038 的 Nanite.cpp，确认节点如何关联 ClusterPageData。
+[推理] 因此 BVH 节点主要保存引用、包围和误差信息，而不是完整顶点索引。
+</code></pre></div>
+
+<h2 id="6-token-节省规则">6. Token 节省规则</h2>
+<h3 id="规则-1一轮只学一个阶段">规则 1：一轮只学一个阶段</h3>
+<p>不要把阶段 0-10 混在一轮里讲。</p>
+<h3 id="规则-2先读归档">规则 2：先读归档</h3>
+<p>每次先读 <code>learning_notes/stage_xx_*.md</code>，只有不够时再读文章、源码、PDF。</p>
+<h3 id="规则-3只读关键文件">规则 3：只读关键文件</h3>
+<p>例如阶段 1 只读：</p>
+<div class="codehilite"><pre><span></span><code>007单线程遍历BVH的所有节点/Nanite.cpp
+008通过数据画出NaniteMesh的BVH树/Nanite.cpp
+必要时对照 038/Res/Shader/NodeAndClusterCull.hlsl
+</code></pre></div>
+
+<p>不要扫完整目录。</p>
+<h3 id="规则-4pdf-只查概念">规则 4：PDF 只查概念</h3>
+<p>例如只查：</p>
+<div class="codehilite"><pre><span></span><code>Cluster Group
+screen-space error
+Visibility Buffer
+Software Rasterizer
+</code></pre></div>
+
+<p>不要整篇摘要。</p>
+<h3 id="规则-5网页只抽当前阶段片段">规则 5：网页只抽当前阶段片段</h3>
+<p>BattleFire 文章一次只读当前阶段相关页，不把 1-9 页全文放进上下文。</p>
+<h3 id="规则-6讲完就归档">规则 6：讲完就归档</h3>
+<p>最终结论写入 <code>stage_xx.md</code>，下次直接读归档。</p>
+<h3 id="规则-7小测驱动补洞">规则 7：小测驱动补洞</h3>
+<p>AI 不重复讲学习者已经会的内容，只针对小测答案里的漏洞补充。</p>
+<h3 id="规则-8每阶段一个提交">规则 8：每阶段一个提交</h3>
+<p>阶段完成后本地提交一次：</p>
+<div class="codehilite"><pre><span></span><code>git commit -m &quot;Document stage X ...&quot;
+</code></pre></div>
+
+<h2 id="7-学习者推荐口令">7. 学习者推荐口令</h2>
+<h3 id="继续某阶段">继续某阶段</h3>
+<div class="codehilite"><pre><span></span><code>继续阶段 1，按省 token 协议来
+</code></pre></div>
+
+<h3 id="只解释一个概念">只解释一个概念</h3>
+<div class="codehilite"><pre><span></span><code>解释 BVH child 和 leaf child，按证据等级讲
+</code></pre></div>
+
+<h3 id="做小测">做小测</h3>
+<div class="codehilite"><pre><span></span><code>给我阶段 1 小测
+</code></pre></div>
+
+<h3 id="批改回答">批改回答</h3>
+<div class="codehilite"><pre><span></span><code>我回答阶段 1 小测：
+1. ...
+2. ...
+</code></pre></div>
+
+<h3 id="归档并提交">归档并提交</h3>
+<div class="codehilite"><pre><span></span><code>把阶段 1 归档并提交
+</code></pre></div>
+
+<h3 id="查证据">查证据</h3>
+<div class="codehilite"><pre><span></span><code>用代码证据验证 HierarchyBuffer 和 ClusterPageData 的关系
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>用 RenderDoc 证据验证 038 的 pass 顺序
+</code></pre></div>
+
+<h2 id="8-ai-每次应该怎么做">8. AI 每次应该怎么做</h2>
+<p>当学习者说“继续阶段 X”时，AI 默认执行：</p>
+<div class="codehilite"><pre><span></span><code>1. 读 learning_notes/stage_xx_*.md
+2. 读 Nanite_Interview_Learning_Plan.md 中对应阶段
+3. 只读本阶段必要的 BattleFire 片段
+4. 优先读 038 最终工程关键源码
+5. 必要时读 006-037 对应目录作演化对照
+6. 给出结构化讲解
+7. 给出小测
+8. 等学习者回答后再补洞
+</code></pre></div>
+
+<p>当学习者说“归档并提交”时，AI 默认执行：</p>
+<div class="codehilite"><pre><span></span><code>1. 更新对应 stage_xx.md
+2. git diff 自检
+3. git commit
+4. 回报提交 hash
+</code></pre></div>
+
+<h2 id="9-当前进度">9. 当前进度</h2>
+<p>当前阶段、下一步和最近提交不写在本文，统一记录在：</p>
+<div class="codehilite"><pre><span></span><code>learning_notes/LEARNING_STATE.md
+</code></pre></div>
+
+<p>这样完整协议保持稳定，日常恢复上下文只需要读短卡和状态文件。</p>
+      </div>
+      <div class="article-footer">
+        <a class="btn primary" href="index.html">← 返回总目录</a>
+        <a class="btn" href="../AI_LEARNING_PROTOCOL.md" target="_blank">编辑源 .md</a>
+      </div>
+    </article>
+  </div>
+
+  <script src="assets/nav.js"></script>
+</body>
+</html>

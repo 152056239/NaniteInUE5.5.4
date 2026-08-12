@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Nanite Learning Notes · 学习笔记总目录</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="reading-progress"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <strong>Nanite Learning Notes</strong>
+        <span>阶段讲解 · 证据归档 · 面试表达</span>
+      </a>
+      <nav class="nav"><a href="index.html">总目录</a>
+<a href="readme.html">README</a>
+<a href="learning-state.html">进度</a>
+<a href="ai-context-card.html">AI 卡</a>
+<a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="index.html#stages">阶段 0–10</a></nav>
+      <button class="nav-toggle" aria-label="菜单">☰</button>
+    </div>
+  </header>
+
+  <section class="index-hero">
+    <div class="index-hero-inner">
+      <h1>Nanite 学习笔记</h1>
+      <p>围绕 Nanite 面试学习计划的阶段讲解、项目映射、RenderDoc 证据与面试表达。
+      原始 .md 笔记随时更新，重新运行 <code>build_site.py</code> 即可刷新本站点。</p>
+      <div class="tags">
+        <span class="tag">DX12</span>
+        <span class="tag">GPU-driven</span>
+        <span class="tag">BVH / Hierarchy</span>
+        <span class="tag">Cluster / VisBuffer</span>
+        <span class="tag">LOD 自动切换</span>
+      </div>
+    </div>
+  </section>
+
+  <main class="index-body">
+    
+    <section class="index-section">
+      <h2>概览与协议</h2>
+      <p class="section-desc">学习规则、当前进度、AI 协作协议和日常入口。</p>
+      <div class="card-grid">
+        
+    <a class="card" href="readme.html">
+      
+      <h3>Nanite Learning Notes</h3>
+      <p>这个目录用于归档 Nanite 面试学习过程中的阶段讲解、项目映射、RenderDoc 证据和面试表达。</p>
+      <div class="card-foot">
+        <span class="mini-badge info">笔记</span>
+      </div>
+    </a>
+
+    <a class="card" href="ai-context-card.html">
+      
+      <h3>AI Context Card</h3>
+      <p>日常学习只读这张短卡和 LEARNINGSTATE.md；只有修改学习规则时才读 AILEARNINGPROTOCOL.md。</p>
+      <div class="card-foot">
+        <span class="mini-badge info">笔记</span>
+      </div>
+    </a>
+
+    <a class="card" href="ai-learning-protocol.html">
+      
+      <h3>AI Assisted Nanite Learning Protocol</h3>
+      <p>这个文件定义后续学习 Nanite 计划时，AI 和学习者之间的协作方式。目标是：</p>
+      <div class="card-foot">
+        <span class="mini-badge info">笔记</span>
+      </div>
+    </a>
+
+    <a class="card" href="learning-state.html">
+      
+      <h3>Learning State</h3>
+      <p>这个文件只记录当前学习进度和下一步。它可以频繁更新。</p>
+      <div class="card-foot">
+        <span class="mini-badge info">笔记</span>
+      </div>
+    </a>
+      </div>
+    </section>
+
+    <section class="index-section">
+      <h2>DX12 框架参考</h2>
+      <p class="section-desc">DX12 / Nanite 运行时框架的支撑解释词典，按需查阅。</p>
+      <div class="card-grid">
+        
+    <a class="card" href="dx12-nanite-framework.html">
+      
+      <h3>DX12 / Nanite Framework Flow</h3>
+      <p>这个文档用于补齐 DX12 基础认知：DX12 不是 Nanite 算法的一部分，而是 Nanite 运行时把数据、shader、pass 和 GPU 硬件串起来的执行底座。</p>
+      <div class="card-foot">
+        <span class="mini-badge info">笔记</span>
+      </div>
+    </a>
+      </div>
+    </section>
+
+    <section class="index-section" id="stages">
+      <h2>阶段学习笔记</h2>
+      <p class="section-desc">按 006–038 学习路线推进的每个阶段讲解、证据与面试表达。</p>
+      <div class="card-grid">
+        
+    <a class="card" href="stage-00-gpu-driven-nanite-map.html">
+      <div class="card-stage">阶段 0</div>
+      <h3>阶段 0 - GPU-driven 几何管线与 Nanite 知识体系地图</h3>
+      <p>阶段 0 不深读源码，也不推论文公式。目标是先建立 Nanite 的整体坐标系：</p>
+      <div class="card-foot">
+        <span class="mini-badge todo">待办</span>
+      </div>
+    </a>
+
+    <a class="card" href="stage-01-bvh-hierarchy-basics.html">
+      <div class="card-stage">阶段 1</div>
+      <h3>阶段 1 - 006-008 | BVH / Hierarchy 基础</h3>
+      <p>阶段 1 要真正建立的不是“BVH 是树”这么一句话，而是下面这条链：</p>
+      <div class="card-foot">
+        <span class="mini-badge done">已完成</span>
+      </div>
+    </a>
+
+    <a class="card" href="stage-02-leaf-nodes-and-paged-data.html">
+      <div class="card-stage">阶段 2</div>
+      <h3>阶段 2 - 009-010 | 叶子节点与分页数据加载</h3>
+      <p>本阶段的重点不是重新学习如何构建 BVH，而是回答阶段 1 留下的关键问题：</p>
+      <div class="card-foot">
+        <span class="mini-badge done">已完成</span>
+      </div>
+    </a>
+
+    <a class="card" href="stage-03-minimal-dx12-runtime.html">
+      <div class="card-stage">阶段 3</div>
+      <h3>阶段 3 - 011-015 | Nanite 最小 DX12 渲染框架</h3>
+      <p>Nanite 运行时不是单个 shader，而是一串资源和 pass 组成的管线。后续的层级遍历、Cluster 筛选、光栅化和可视化，都需要 DX12 资源、descriptor、root signature、pipeline state、swap chain 和中间 buf…</p>
+      <div class="card-foot">
+        <span class="mini-badge todo">待办</span>
+      </div>
+    </a>
+
+    <a class="card" href="stage-04-layer-traversal-and-miplevel.html">
+      <div class="card-stage">阶段 4</div>
+      <h3>阶段 4 - 016-017 | 按层遍历与 MipLevel</h3>
+      <p>Nanite 不是一次性把层级全部展开，而是从粗到细逐步推进。MipLevel 可以作为理解几何粗细层级的调试入口，为后续自动 LOD 判断打基础。</p>
+      <div class="card-foot">
+        <span class="mini-badge todo">待办</span>
+      </div>
+    </a>
+
+    <a class="card" href="stage-05-first-hardware-raster-triangle.html">
+      <div class="card-stage">阶段 5</div>
+      <h3>阶段 5 - 018 | 硬件光栅化第一个三角形</h3>
+      <p>筛选出 Cluster 只是前半段，最终还要把三角形画出来。先画一个三角形，是为了证明硬件光栅化链路、shader、pipeline state 和输出目标都能正常工作。</p>
+      <div class="card-foot">
+        <span class="mini-badge todo">待办</span>
+      </div>
+    </a>
+
+    <a class="card" href="stage-06-cluster-page-data-rendering.html">
+      <div class="card-stage">阶段 6</div>
+      <h3>阶段 6 - 019-022 | ClusterPageData 与 Cluster 读取渲染</h3>
+      <p>Nanite 的基本可绘制单元是 Cluster。运行时不能只知道层级选择结果，还必须能根据 pageIndex + clusterIndex 找到 Cluster 的顶点、索引、包围信息和误差信息。</p>
+      <div class="card-foot">
+        <span class="mini-badge todo">待办</span>
+      </div>
+    </a>
+
+    <a class="card" href="stage-07-visbuffer64-and-multi-cluster.html">
+      <div class="card-stage">阶段 7</div>
+      <h3>阶段 7 - 023-025 | VisBuffer64 与多 Cluster</h3>
+      <p>Nanite 先解决“每个像素看见哪个几何单元”，再进入后续材质或可视化阶段。多个 Cluster 竞争同一个像素时，需要通过深度比较和原子操作保留最前面的记录。</p>
+      <div class="card-foot">
+        <span class="mini-badge todo">待办</span>
+      </div>
+    </a>
+
+    <a class="card" href="stage-08-lod-depth-and-ue-matrices.html">
+      <div class="card-stage">阶段 8</div>
+      <h3>阶段 8 - 026-030 | LOD、深度与 UE 矩阵对齐</h3>
+      <p>Nanite 的 LOD 选择不应该只是距离开关，而是和相机、投影矩阵、屏幕空间误差相关。深度测试决定同一像素多个几何候选中谁最终可见。对齐 UE 风格的 View/Projection 流程，是为了让运行时判断更接近真实 Nanite 语境。</p>
+      <div class="card-foot">
+        <span class="mini-badge todo">待办</span>
+      </div>
+    </a>
+
+    <a class="card" href="stage-09-visitnode-layered-bvh-culling.html">
+      <div class="card-stage">阶段 9</div>
+      <h3>阶段 9 - 031-034 | 并发、VisitNode 与分层 BVH 剔除</h3>
+      <p>Nanite 的层级选择需要从粗到细不断判断节点是否继续展开。VisitNode 的核心逻辑就是决定：当前节点要继续展开，还是停止并输出候选 Cluster。</p>
+      <div class="card-foot">
+        <span class="mini-badge todo">待办</span>
+      </div>
+    </a>
+
+    <a class="card" href="stage-10-clustercull-hwraster-auto-lod.html">
+      <div class="card-stage">阶段 10</div>
+      <h3>阶段 10 - 035-038 | ClusterCull、硬件光栅内存与自动 LOD</h3>
+      <p>NodeAndClusterCull 输出候选 Cluster，但候选不等于真正可见。ClusterCull 需要进一步筛选当前视角下真正要交给光栅化的 Cluster。随后 HWRasterize 读取 VisibleClustersSWHW 并写入 VisBuffer64。</p>
+      <div class="card-foot">
+        <span class="mini-badge todo">待办</span>
+      </div>
+    </a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="index-foot">
+    <p>共 16 篇笔记 · 由 <code>build_site.py</code> 从 <code>learning_notes/*.md</code> 自动生成 · 源 md 更新后重跑脚本即可刷新。</p>
+  </footer>
+
+  <script src="assets/nav.js"></script>
+</body>
+</html>

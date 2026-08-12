@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>阶段 0 - GPU-driven 几何管线与 Nanite 知识体系地图 · Nanite Learning Notes</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="reading-progress"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <strong>Nanite Learning Notes</strong>
+        <span>阶段讲解 · 证据归档 · 面试表达</span>
+      </a>
+      <nav class="nav"><a href="index.html">总目录</a>
+<a href="readme.html">README</a>
+<a href="learning-state.html">进度</a>
+<a href="ai-context-card.html">AI 卡</a>
+<a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="index.html#stages">阶段 0–10</a></nav>
+      <button class="nav-toggle" aria-label="菜单">☰</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="toc-side">
+      <h4>本页目录</h4>
+      <ul>
+<li class="toc-h2"><a href="#本阶段目标">本阶段目标</a></li>
+<li class="toc-h2"><a href="#资料顺序">资料顺序</a></li>
+<li class="toc-h2"><a href="#battlefire-文章定位">BattleFire 文章定位</a></li>
+<li class="toc-h2"><a href="#battlefire-1-9-页-本地阶段映射">BattleFire 1-9 页 -&gt; 本地阶段映射</a></li>
+<li class="toc-h2"><a href="#gpu-driven-geometry-pipeline-是什么">GPU-driven Geometry Pipeline 是什么</a></li>
+<li class="toc-h2"><a href="#nanite-在-gpu-driven-pipeline-中的位置">Nanite 在 GPU-driven Pipeline 中的位置</a></li>
+<li class="toc-h2"><a href="#nanite-总管线">Nanite 总管线</a></li>
+<li class="toc-h2"><a href="#离线构建-vs-运行时渲染">离线构建 vs 运行时渲染</a></li>
+<li class="toc-h2"><a href="#核心概念表">核心概念表</a></li>
+<li class="toc-h2"><a href="#视频高频词">视频高频词</a></li>
+<li class="toc-h2 toc-h3"><a href="#cluster">Cluster</a></li>
+<li class="toc-h2 toc-h3"><a href="#hierarchy">Hierarchy</a></li>
+<li class="toc-h2 toc-h3"><a href="#gpu-culling">GPU Culling</a></li>
+<li class="toc-h2 toc-h3"><a href="#rasterization">Rasterization</a></li>
+<li class="toc-h2 toc-h3"><a href="#visibility-buffer">Visibility Buffer</a></li>
+<li class="toc-h2"><a href="#和本地实践工程的映射">和本地实践工程的映射</a></li>
+<li class="toc-h2"><a href="#renderdoc-验证目标">RenderDoc 验证目标</a></li>
+<li class="toc-h2"><a href="#3-分钟面试总述">3 分钟面试总述</a></li>
+<li class="toc-h2"><a href="#坑点与应对">坑点与应对</a></li>
+<li class="toc-h2 toc-h3"><a href="#坑点-1把-nanite-简化成自动-lod">坑点 1：把 Nanite 简化成自动 LOD</a></li>
+<li class="toc-h2 toc-h3"><a href="#坑点-2直接看代码导致每个-buffer-都像凭空出现">坑点 2：直接看代码导致每个 buffer 都像凭空出现</a></li>
+<li class="toc-h2 toc-h3"><a href="#坑点-3只讲几何选择不讲-visibility-buffer">坑点 3：只讲几何选择，不讲 Visibility Buffer</a></li>
+<li class="toc-h2"><a href="#阶段-0-小测">阶段 0 小测</a></li>
+<li class="toc-h2"><a href="#待补充">待补充</a></li>
+</ul>
+    </aside>
+    <article class="article">
+      <div class="article-header">
+        <p class="eyebrow">阶段 0 笔记</p>
+        <h1>阶段 0 - GPU-driven 几何管线与 Nanite 知识体系地图</h1>
+        <div class="article-meta">
+          <span class="status-badge todo">已建立首版和 BattleFire 目录映射，待结合 GAMES104 视频和 PDF 继续补充证据。</span>
+          <a class="src-link" href="../stage_00_gpu_driven_nanite_map.md" target="_blank">↗ 查看源码 .md</a>
+        </div>
+      </div>
+      <div class="article-body">
+        <h2 id="本阶段目标">本阶段目标</h2>
+<p>阶段 0 不深读源码，也不推论文公式。目标是先建立 Nanite 的整体坐标系：</p>
+<ul>
+<li>Nanite 为什么属于 GPU-driven geometry pipeline。</li>
+<li>Nanite 为什么不能只理解成自动 LOD。</li>
+<li>离线构建和运行时渲染的边界在哪里。</li>
+<li><code>Cluster / Hierarchy / Page / Culling / Rasterization / VisBuffer</code> 分别站在管线的什么位置。</li>
+<li>BattleFire 文章和 PDF 概念如何映射到本地 DX12 实践工程。</li>
+</ul>
+<h2 id="资料顺序">资料顺序</h2>
+<div class="codehilite"><pre><span></span><code>0. GAMES104 第 22 节：GPU驱动的几何管线 - Nanite
+1. BattleFire 图形学宝典：使用D3D手搓Nanite
+2. nanite-for-educators-and-students-2-b01ced77f058.pdf
+3. Journey_to_Nanite.pdf
+4. Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf
+5. Quadric Error Metrics.pdf
+6. Nanite - Multiresolution structures for interactive visualization of very large 3D datasets.pdf
+7. Nanite+GPU+Driven+Materials.pdf
+</code></pre></div>
+
+<h2 id="battlefire-文章定位">BattleFire 文章定位</h2>
+<p>链接：</p>
+<div class="codehilite"><pre><span></span><code>https://edu.battlefire.cn/#/readtext?bid=129&amp;name=%E6%89%8B%E6%90%93%E8%99%9A%E5%B9%BB5.5.4%E4%B8%AD%E7%9A%84Nanite
+</code></pre></div>
+
+<p>浏览器确认可访问：</p>
+<div class="codehilite"><pre><span></span><code>标题：使用D3D手搓Nanite - 图形学宝典
+当前可见页：3/9
+当前可见章节：代码实践 / BVH数据 / 虚幻NaniteBuild
+</code></pre></div>
+
+<p>它在学习体系里的作用：</p>
+<div class="codehilite"><pre><span></span><code>GAMES104
+   -&gt; 帮助建立 GPU-driven geometry pipeline 的宏观位置
+
+BattleFire 图形学宝典
+   -&gt; 对齐本地 006-038 阶段演化
+
+Karis / Journey / QEM PDF
+   -&gt; 补理论来源、设计动机和权威表达
+
+038 最终工程 + RenderDoc
+   -&gt; 作为代码讲解、调试和资源流验证的主线
+
+006-037 阶段目录
+   -&gt; 作为功能演化和差异对照
+</code></pre></div>
+
+<p>当前已读到的关键点：</p>
+<ul>
+<li>每个 NaniteMesh 对应一棵 BVH 树。</li>
+<li>BVH 节点在内存中顺序存储。</li>
+<li>每个 BVH node 内部包含 4 个 child。</li>
+<li>child 可能是叶子节点，也可能指向另一个 BVH 节点。</li>
+<li>叶子节点指向若干 Cluster，并能解码出 Cluster 所在分页和范围。</li>
+</ul>
+<p>阶段 0 只用它建立“文章 -&gt; 本地工程”的路线感。后续进入阶段 1 时，代码讲解以 <code>038实现虚幻的LOD自动切换逻辑</code> 为主线，<code>006-008</code> 只用来解释 BVH / Hierarchy 的演化入口。</p>
+<h2 id="battlefire-1-9-页-本地阶段映射">BattleFire 1-9 页 -&gt; 本地阶段映射</h2>
+<p>读取方式：</p>
+<div class="codehilite"><pre><span></span><code>阶段 0 只抽取页标题、关键章节名和“详情参考视频”名。
+后续每个项目阶段再精读对应页，不在阶段 0 吃完整文章。
+</code></pre></div>
+
+<table>
+<thead>
+<tr>
+<th>BattleFire 页</th>
+<th>页标题 / 章节信号</th>
+<th>对应本地阶段</th>
+<th>本地目录 / 主题</th>
+<th>阶段 0 结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1/9</td>
+<td><code>简介</code>、<code>Nanite Build</code>、<code>Culling</code>、<code>Rasterization</code>、<code>Streaming</code>、<code>Shading</code>、<code>VisBuffer64</code></td>
+<td>阶段 0 总览</td>
+<td>知识地图，不对应单一目录</td>
+<td>文章先把 Nanite 拆成 build、culling、rasterization、streaming、shading 和 VisBuffer64，适合做全局路线图。</td>
+</tr>
+<tr>
+<td>2/9</td>
+<td><code>Nanite的核心目标</code>、<code>参考源码</code>、<code>Karis的视频</code>、<code>正式进入Nanite</code></td>
+<td>阶段 0 + 阶段 1</td>
+<td>目标认知；<code>006-008</code> 的 BVH / Hierarchy 入口</td>
+<td>这一页把“无极 LOD”和核心数据结构作为入口，并点出 BVH 组织、四叉树和主干逻辑。</td>
+</tr>
+<tr>
+<td>3/9</td>
+<td><code>代码实践</code>、<code>BVH数据</code>、<code>虚幻NaniteBuild</code></td>
+<td>阶段 1</td>
+<td><code>006</code>、<code>007单线程遍历BVH的所有节点</code>、<code>008通过数据画出NaniteMesh的BVH树</code></td>
+<td>这一页正式进入 BVH 数据：NaniteMesh 对应 BVH，BVH node 有 4 个 child，child 可能是叶子或继续指向节点。</td>
+</tr>
+<tr>
+<td>4/9</td>
+<td><code>在GPU上把玩数据</code></td>
+<td>阶段 1 + 阶段 2</td>
+<td><code>007-008</code> BVH 遍历 / 画树；<code>009-010</code> 叶子节点、Cluster 信息、分页加载后 BVH</td>
+<td>这一页从“看结构”推进到“打印叶子和分页后的叶子”，对应阶段 1、2 的证据入口。</td>
+</tr>
+<tr>
+<td>5/9</td>
+<td><code>构建最小系统</code></td>
+<td>阶段 3 + 阶段 4 + 阶段 5 + 阶段 6 前半</td>
+<td><code>011-015</code> 最小系统；<code>016-017</code> 按层遍历 / MipLevel；<code>018</code> 第一个三角形；<code>019-020</code> NaniteMesh / MipLevel=10</td>
+<td>这一页把框架、VisBuffer64、SwapChain、硬件光栅、按层遍历和第一批 ClusterPageData 串起来。</td>
+</tr>
+<tr>
+<td>6/9</td>
+<td><code>逻辑串联</code></td>
+<td>阶段 6 + 阶段 7 + 阶段 8 + 阶段 9 + 阶段 10 前半</td>
+<td><code>021-022</code> 读 Cluster 渲染；<code>023-025</code> VisBuffer64 / 多 Cluster；<code>026-030</code> LOD、深度、UE 矩阵；<code>031-034</code> VisitNode / 分层剔除；<code>035</code> 新硬件光栅内存</td>
+<td>这一页覆盖最长的工程串联：从能画 Cluster，到 VisBuffer64、多 Cluster、矩阵对齐、VisitNode 和多 pass BVH 剔除。</td>
+</tr>
+<tr>
+<td>7/9</td>
+<td><code>自动化LOD</code></td>
+<td>阶段 10</td>
+<td><code>036插入ClusterCull的渲染节点</code>、<code>037新的ClusterPageData数据结构</code>、<code>038实现虚幻的LOD自动切换逻辑</code></td>
+<td>这一页收束到自动 LOD：先从 BVH 里输出候选 Cluster，再用 ClusterCull 删除不合适的 Cluster，最终观察距离变化下的 LOD 切换。</td>
+</tr>
+<tr>
+<td>8/9</td>
+<td><code>虚幻里的HWRasterize</code>、<code>Primitive Shader的开关</code>、<code>Mesh Shader的开关</code>、<code>开启VS+PS流程</code>、<code>虚幻里的RasterBinInit</code></td>
+<td>阶段 5 / 阶段 10 的虚幻源码补充</td>
+<td>硬件光栅相关阶段；更多是 UE 原版 HWRasterize 背景</td>
+<td>本地实践工程主要走简化硬件光栅路径；这一页后续用于对比 UE 原版 Primitive Shader / Mesh Shader / VS+PS 选择。</td>
+</tr>
+<tr>
+<td>9/9</td>
+<td><code>简介</code>、<code>ToDo</code></td>
+<td>后续扩展</td>
+<td>当前 006-038 主线外</td>
+<td>这一页是 Nanite Everything 和后续方向，不作为当前 006-038 面试主线的重点。</td>
+</tr>
+</tbody>
+</table>
+<p>一句话路线：</p>
+<div class="codehilite"><pre><span></span><code>BattleFire 1-2 页建立目标和总图；3-4 页对应 BVH / Hierarchy / 叶子分页；5-6 页对应最小系统、VisBuffer64、Cluster 渲染、LOD 参数和 VisitNode；7 页对应 ClusterCull 与自动 LOD；8-9 页作为 UE 原版光栅化和后续扩展背景。
+</code></pre></div>
+
+<p>阶段推进规则：</p>
+<div class="codehilite"><pre><span></span><code>所有阶段的代码讲解优先基于 038 最终工程。
+阶段 1 精读 BattleFire 2-4 页中的 BVH / Hierarchy 片段，006-008 作演化对照。
+阶段 2 精读 BattleFire 4 页中的叶子节点、Cluster 和分页片段，009-010 作演化对照。
+阶段 3-6 精读 BattleFire 5 页，011-022 作演化对照。
+阶段 7-10 精读 BattleFire 6-7 页，023-037 作演化对照。
+阶段 8 页只在讲 HWRasterize 与 UE 原版路径差异时补读。
+</code></pre></div>
+
+<h2 id="gpu-driven-geometry-pipeline-是什么">GPU-driven Geometry Pipeline 是什么</h2>
+<p>用 5-8 句话讲：</p>
+<ol>
+<li>传统渲染管线里，CPU 通常负责遍历场景、判断可见性、选择 LOD，并提交大量 draw call。</li>
+<li>当场景物体和几何细节变得非常多时，CPU 侧 draw call 提交、状态切换和逐对象调度会成为瓶颈。</li>
+<li>GPU-driven geometry pipeline 的核心思想是让 CPU 提供大块数据和少量调度，让 GPU 自己完成更多选择、剔除和绘制准备。</li>
+<li>这些 GPU 侧工作通常包括 culling、LOD selection、work generation、indirect draw 或自定义光栅化。</li>
+<li>这样做的好处是减少 CPU 提交压力，并利用 GPU 的并行能力处理大量几何单元。</li>
+<li>Nanite 可以看成 GPU-driven geometry pipeline 的代表实现之一，因为它把高模几何预处理成 Cluster 和 Hierarchy，再在运行时让 GPU 参与层级选择、Cluster 筛选和光栅化。</li>
+<li>Nanite 的输出不是传统意义上直接着色后的颜色，而是先生成 Visibility Buffer，记录每个像素最终看到的几何身份和深度。</li>
+</ol>
+<h2 id="nanite-在-gpu-driven-pipeline-中的位置">Nanite 在 GPU-driven Pipeline 中的位置</h2>
+<div class="codehilite"><pre><span></span><code>flowchart TD
+    A[&quot;传统高模资产&quot;] --&gt; B[&quot;离线构建 Cluster / Hierarchy / Page&quot;]
+    B --&gt; C[&quot;运行时加载 HierarchyBuffer / ClusterPageData&quot;]
+    C --&gt; D[&quot;GPU 层级遍历: NodeAndClusterCull&quot;]
+    D --&gt; E[&quot;GPU Cluster 筛选: ClusterCull&quot;]
+    E --&gt; F[&quot;GPU 光栅化: HWRasterize / SWRasterize&quot;]
+    F --&gt; G[&quot;Visibility Buffer: VisBuffer64&quot;]
+    G --&gt; H[&quot;Material Resolve / Visualization&quot;]
+    H --&gt; I[&quot;SwapChain / 屏幕&quot;]
+</code></pre></div>
+
+<p>关键理解：</p>
+<div class="codehilite"><pre><span></span><code>Nanite 不是只替你切 LOD。
+Nanite 是把高精度几何变成可被 GPU 高效筛选、调度和光栅化的数据结构与运行时管线。
+</code></pre></div>
+
+<h2 id="nanite-总管线">Nanite 总管线</h2>
+<div class="codehilite"><pre><span></span><code>高模资产
+   -&gt;
+离线切分为 Cluster
+   -&gt;
+构建 Cluster Group / Hierarchy / BVH
+   -&gt;
+打包 ClusterPageData / Page
+   -&gt;
+运行时加载 HierarchyBuffer 和 ClusterPageData
+   -&gt;
+每帧根据相机遍历 Hierarchy
+   -&gt;
+根据屏幕误差决定展开节点还是输出候选 Cluster
+   -&gt;
+ClusterCull 筛出可见 Cluster
+   -&gt;
+VisibleClustersSWHW
+   -&gt;
+Hardware Rasterize
+   -&gt;
+VisBuffer64
+   -&gt;
+Visualization / Material Resolve
+   -&gt;
+SwapChain / 屏幕
+</code></pre></div>
+
+<h2 id="离线构建-vs-运行时渲染">离线构建 vs 运行时渲染</h2>
+<div class="codehilite"><pre><span></span><code>flowchart LR
+    subgraph Offline[&quot;离线构建&quot;]
+        A[&quot;高模 Mesh&quot;] --&gt; B[&quot;切分 Cluster&quot;]
+        B --&gt; C[&quot;构建 Cluster Group&quot;]
+        C --&gt; D[&quot;构建 Hierarchy / BVH&quot;]
+        D --&gt; E[&quot;计算误差信息&quot;]
+        E --&gt; F[&quot;打包 Page / ClusterPageData&quot;]
+    end
+
+    subgraph Runtime[&quot;运行时渲染&quot;]
+        G[&quot;加载 HierarchyBuffer / ClusterPageData&quot;] --&gt; H[&quot;NodeAndClusterCull&quot;]
+        H --&gt; I[&quot;ClusterCull&quot;]
+        I --&gt; J[&quot;HWRasterize&quot;]
+        J --&gt; K[&quot;VisBuffer64&quot;]
+        K --&gt; L[&quot;Visualization / Material Resolve&quot;]
+    end
+
+    F --&gt; G
+</code></pre></div>
+
+<p>边界一句话：</p>
+<div class="codehilite"><pre><span></span><code>离线阶段负责把高模变成运行时可快速选择的数据结构；运行时阶段负责根据当前相机、屏幕误差和可见性，从这些数据里选出当前该画的 Cluster 并生成可见性结果。
+</code></pre></div>
+
+<h2 id="核心概念表">核心概念表</h2>
+<table>
+<thead>
+<tr>
+<th>概念</th>
+<th>当前阶段要会说的话</th>
+<th>本地实践工程对应</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Cluster</code></td>
+<td>Nanite 的基本可绘制几何单元，比完整 Mesh 更细</td>
+<td><code>packedCluster</code> / <code>ClusterPageData</code></td>
+</tr>
+<tr>
+<td><code>Cluster Group</code></td>
+<td>多个 Cluster 的上层组织，用来构建多分辨率层级</td>
+<td>PDF 重点，本地实践工程更多体现为层级构建结果</td>
+</tr>
+<tr>
+<td><code>Hierarchy / BVH</code></td>
+<td>运行时从粗到细选择 Cluster 的目录结构</td>
+<td><code>mitsuba.bvh</code> / <code>HierarchyBuffer</code></td>
+</tr>
+<tr>
+<td><code>Page / ClusterPageData</code></td>
+<td>真正存放 Cluster 几何数据的分页数据</td>
+<td><code>ClusterPageData</code></td>
+</tr>
+<tr>
+<td><code>GPU Culling</code></td>
+<td>GPU 侧完成节点、Cluster 或实例的筛选</td>
+<td><code>NodeAndClusterCull.hlsl</code> / <code>ClusterCull.hlsl</code></td>
+</tr>
+<tr>
+<td><code>Rasterization</code></td>
+<td>把可见 Cluster 转成像素级可见性结果</td>
+<td><code>HWRasterize.hlsl</code></td>
+</tr>
+<tr>
+<td><code>Visibility Buffer</code></td>
+<td>每个像素记录看见的几何身份和深度，不是最终颜色</td>
+<td><code>VisBuffer64</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="视频高频词">视频高频词</h2>
+<h3 id="cluster">Cluster</h3>
+<p>高模被切成许多小的几何块。运行时不是以完整模型为基本选择单位，而是以 Cluster 为更细粒度的选择和绘制单位。</p>
+<h3 id="hierarchy">Hierarchy</h3>
+<p>Cluster 不能每帧全遍历，所以需要层级结构。运行时先判断粗层级是否需要展开，再决定是否进入更细节点。</p>
+<h3 id="gpu-culling">GPU Culling</h3>
+<p>GPU-driven 的关键是把大量筛选工作放到 GPU 上。<code>NodeAndClusterCull</code> 和 <code>ClusterCull</code> 可以理解为两个不同层次的 GPU 筛选阶段。</p>
+<h3 id="rasterization">Rasterization</h3>
+<p>筛选出 Cluster 后还需要光栅化。<code>HWRasterize</code> 负责读取可见 Cluster 对应的几何数据并进入光栅化流程。</p>
+<h3 id="visibility-buffer">Visibility Buffer</h3>
+<p>Nanite 先解决“每个像素看见谁”，再进入后续材质或可视化。<code>VisBuffer64</code> 是几何阶段和后续 shading/visualization 之间的关键中间结果。</p>
+<h2 id="和本地实践工程的映射">和本地实践工程的映射</h2>
+<div class="codehilite"><pre><span></span><code>PDF / 视频 / 文章中的 Cluster
+   -&gt; ClusterPageData / packedCluster
+
+PDF / 视频 / 文章中的 Hierarchy
+   -&gt; mitsuba.bvh / HierarchyBuffer
+
+PDF / 视频 / 文章中的 runtime traversal
+   -&gt; NodeAndClusterCull.hlsl
+
+PDF / 视频 / 文章中的 GPU cluster culling
+   -&gt; ClusterCull.hlsl
+
+PDF / 视频 / 文章中的 hardware rasterization
+   -&gt; HWRasterize.hlsl
+
+PDF / 视频 / 文章中的 Visibility Buffer
+   -&gt; VisBuffer64
+</code></pre></div>
+
+<p>阶段 0 只建立映射，不深入逐行源码。后续代码讲解和调试优先基于这些 038 最终工程文件：</p>
+<div class="codehilite"><pre><span></span><code>038实现虚幻的LOD自动切换逻辑/App.cpp
+038实现虚幻的LOD自动切换逻辑/Nanite.cpp
+038实现虚幻的LOD自动切换逻辑/Res/Shader/NodeAndClusterCull.hlsl
+038实现虚幻的LOD自动切换逻辑/Res/Shader/ClusterCull.hlsl
+038实现虚幻的LOD自动切换逻辑/Res/Shader/HWRasterize.hlsl
+038实现虚幻的LOD自动切换逻辑/Res/Shader/Visualization.hlsl
+</code></pre></div>
+
+<h2 id="renderdoc-验证目标">RenderDoc 验证目标</h2>
+<p>阶段 0 不要求正式分析每个 buffer，只确认最终工程一帧内存在主 pass 链：</p>
+<div class="codehilite"><pre><span></span><code>RasterClear
+-&gt; NodeAndClusterCull
+-&gt; ClusterCull
+-&gt; HWRasterize
+-&gt; Visualization
+-&gt; SwapChain
+</code></pre></div>
+
+<p>已有抓帧文件：</p>
+<div class="codehilite"><pre><span></span><code>038实现虚幻的LOD自动切换逻辑/_renderdoc_test/Nanite38_keyevent_frame643.rdc
+</code></pre></div>
+
+<p>已有缩略图：</p>
+<div class="codehilite"><pre><span></span><code>038实现虚幻的LOD自动切换逻辑/_renderdoc_test/Nanite38_thumb.png
+</code></pre></div>
+
+<h2 id="3-分钟面试总述">3 分钟面试总述</h2>
+<div class="codehilite"><pre><span></span><code>Nanite 主要解决的是超高精度几何资产在实时渲染中的细节管理问题。传统方案通常需要美术手工制作多级 LOD，并在运行时按距离切换，这会增加资产制作成本，也很难精细地适配每个像素真正需要的几何细节。
+
+Nanite 的做法是先在离线阶段把高模切成很多小的 Cluster，再把这些 Cluster 组织成多分辨率的 Hierarchy，并把真正的几何数据打包成 Page 或 ClusterPageData。这样运行时就不需要直接处理完整高模，而是可以从层级结构中快速选择当前视角下需要的 Cluster。
+
+运行时每帧会根据相机、投影矩阵和屏幕空间误差遍历 Hierarchy。如果某个节点当前已经足够精细，就输出对应的候选 Cluster；如果不够精细，就继续展开到更细层级。之后 ClusterCull 会进一步筛选可见 Cluster，HWRasterize 会读取 ClusterPageData 中的顶点和索引数据，把结果写入 Visibility Buffer。Visibility Buffer 记录每个像素最终看到的 Cluster 和深度，后续再进入材质解析或可视化阶段。
+
+从工程实现角度看，可以把这条链路拆成几个关键模块：Hierarchy 负责层级选择，ClusterPageData 提供实际几何数据，ClusterCull 进一步筛选可见 Cluster，Rasterization 写入 Visibility Buffer，后续再进入材质解析或调试可视化。面试表达里重点讲这些模块之间的输入输出关系，不需要暴露学习目录或阶段编号。
+</code></pre></div>
+
+<h2 id="坑点与应对">坑点与应对</h2>
+<h3 id="坑点-1把-nanite-简化成自动-lod">坑点 1：把 Nanite 简化成自动 LOD</h3>
+<p>应对：</p>
+<div class="codehilite"><pre><span></span><code>自动 LOD 只是表层结果。Nanite 的核心是离线构建多分辨率 Cluster 数据，运行时根据视角、屏幕误差和可见性选择 Cluster，再通过 GPU 驱动的光栅化和 Visibility Buffer 完成绘制。
+</code></pre></div>
+
+<h3 id="坑点-2直接看代码导致每个-buffer-都像凭空出现">坑点 2：直接看代码导致每个 buffer 都像凭空出现</h3>
+<p>应对：</p>
+<div class="codehilite"><pre><span></span><code>先用视频、BattleFire 文章和 PDF 建立概念地图，再把 Cluster、Hierarchy、Page、VisBuffer 映射到项目资源和 pass。
+</code></pre></div>
+
+<h3 id="坑点-3只讲几何选择不讲-visibility-buffer">坑点 3：只讲几何选择，不讲 Visibility Buffer</h3>
+<p>应对：</p>
+<div class="codehilite"><pre><span></span><code>Nanite 不只是选出要画的 Cluster，还要把几何可见性结果写到 Visibility Buffer，后续材质或可视化阶段再读取它。
+</code></pre></div>
+
+<h2 id="阶段-0-小测">阶段 0 小测</h2>
+<p>当前参考答案，后续仍要用 <code>038</code> 代码和 RenderDoc 继续校准：</p>
+<ol>
+<li>为什么 Nanite 不能简单理解成自动 LOD？</li>
+</ol>
+<p>因为传统 LOD 通常是预先制作的离散层级，运行时多按距离或规则切换有限几级；Nanite 的核心是离线构建 Cluster / Hierarchy / Page 等多分辨率数据，运行时根据视角、可见性和屏幕误差选择当前需要的 Cluster。自动 LOD 是结果之一，不是完整定义。</p>
+<ol start="2">
+<li><code>HierarchyBuffer</code> 和 <code>ClusterPageData</code> 的职责区别是什么？</li>
+</ol>
+<p><code>HierarchyBuffer</code> 存的是层级选择需要的节点信息，例如 child 关系、包围信息、误差信息或指向 Cluster 范围的引用。它更像运行时遍历的目录或导航结构。</p>
+<p><code>ClusterPageData</code> 存的是可被绘制的 Cluster 几何数据和相关元数据，例如顶点、索引、压缩格式、边界信息等。它是真正给光栅化阶段取几何数据的地方。</p>
+<p>更准确地说：<code>NodeAndClusterCull</code> 读取 <code>HierarchyBuffer</code> 做层级选择，输出候选 Cluster；后续 culling / rasterization 再根据 Cluster 引用读取 <code>ClusterPageData</code>。</p>
+<ol start="3">
+<li>运行时为什么不直接遍历所有 Cluster？</li>
+</ol>
+<p>因为高模切分后 Cluster 数量可能非常大，逐个处理会让 culling、LOD selection 和绘制准备成本失控。Hierarchy 允许运行时先判断粗粒度节点，再根据视锥、屏幕误差等条件决定继续展开还是停止并输出候选 Cluster，从而避免遍历所有最细粒度 Cluster。</p>
+<ol start="4">
+<li><code>VisBuffer64</code> 为什么不是最终颜色 Buffer？</li>
+</ol>
+<p>它是 Visibility Buffer，中间结果记录的是“这个像素最终看见了哪个几何单元以及对应深度”等可见性信息，而不是直接存最终颜色。调试实现里后续 <code>Visualization</code> 会把它转成调试颜色；完整渲染管线中还会进入材质解析或 shading 阶段。</p>
+<ol start="5">
+<li>用一句话说清离线构建阶段和运行时渲染阶段的边界。</li>
+</ol>
+<p>离线构建负责把高模处理成可运行时快速选择和访问的 Cluster / Hierarchy / Page 数据；运行时负责基于当前相机、可见性和屏幕误差选择并光栅化这些数据，不再做高成本网格重建或简化。</p>
+<h2 id="待补充">待补充</h2>
+<ul>
+<li>GAMES104 第 22 节实际观看后的 5-8 句话总结。</li>
+<li>PDF 快速阅读后的具体页码或图示定位。</li>
+<li>RenderDoc 中 pass 链截图或事件名记录。</li>
+</ul>
+      </div>
+      <div class="article-footer">
+        <a class="btn primary" href="index.html">← 返回总目录</a>
+        <a class="btn" href="../stage_00_gpu_driven_nanite_map.md" target="_blank">编辑源 .md</a>
+      </div>
+    </article>
+  </div>
+
+  <script src="assets/nav.js"></script>
+</body>
+</html>
