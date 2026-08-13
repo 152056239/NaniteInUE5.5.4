@@ -3,6 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="按架构代际解释 GPU L1/L2、sector、合并访问、纹理路径和 CUDA L2 persisting access，并区分缓存提示与同步语义。">
+<meta name="content-status" content="reviewed">
+<meta name="last-reviewed" content="2026-08-13">
+<meta name="content-scope" content="NVIDIA Turing 至 Blackwell 为主；缓存物理实现与指标名称按架构和工具版本核验">
 <title>GPU L1/L2 Cache 详解 — 渲染与 AI 双视角 · 多代规格对比</title>
 <style>
 :root {
@@ -172,6 +176,8 @@ tr:hover{background:rgba(8,127,123,.04)}
 }
 </style>
 <link rel="stylesheet" href="./styles.css">
+<script src="./site-data.js" defer></script>
+<script src="./site.js" defer></script>
 </head>
 <body>
 
@@ -179,7 +185,7 @@ tr:hover{background:rgba(8,127,123,.04)}
 <aside class="sidebar" id="sidebar">
   <div class="sidebar-header">
     <div class="title">GPU Cache<br>L1/L2 详解</div>
-    <div class="subtitle">渲染 & AI 双视角 · 多代对比</div>
+    <div class="subtitle">渲染 &amp; AI 双视角 · 多代对比</div>
   </div>
   <nav>
     <a href="#s1" class="l1">1. 缓存层级总览</a>
@@ -213,7 +219,7 @@ tr:hover{background:rgba(8,127,123,.04)}
   </div>
   <blockquote class="note">
     <strong>定位：</strong>从渲染（纹理采样、Render Target 压缩、Mipmap）和 AI（TMA、L2 residency、GEMM）两个视角，深入理解 GPU L1/L2 Cache 的工作原理与优化策略。<br>
-    <strong>核心问题：</strong>为什么纹理采样的 cache hit 关乎带宽生死？Hopper TMA 如何利用 L1 做异步 tile 搬运？L2 residency 如何让 KV Cache 常驻不换出？
+    <strong>核心问题：</strong>为什么纹理采样的 cache hit 会改变外部带宽？Hopper TMA 如何异步搬运 tile？L2 persisting hint 在什么条件下提高热数据复用概率？
   </blockquote>
 </section>
 
@@ -226,37 +232,37 @@ tr:hover{background:rgba(8,127,123,.04)}
   <div class="gpu-diagram-title">GPU 缓存层级金字塔 — 从 VRAM 到 Register</div>
   <div class="mempyr-container">
     <div class="mempyr-layer mempyr-l5-wide mempyr-vram">
-      <div class="mempyr-info"><span class="mempyr-name">VRAM / HBM</span><span class="mempyr-desc">设备内存。全部 SM 共享，经 L2 → L1 缓存路径访问</span><span class="mempyr-latency">~400-600 cycles</span></div>
-      <span class="mempyr-size">8 GB ~ 192 GB</span>
+      <div class="mempyr-info"><span class="mempyr-name">VRAM / HBM</span><span class="mempyr-desc">设备内存。全部 SM 可访问，通常经过共享 L2；延迟随访问、架构与排队变化</span><span class="mempyr-latency">片外 · 以目标设备测量</span></div>
+      <span class="mempyr-size">容量按具体 SKU</span>
     </div>
     <div class="mempyr-layer mempyr-l4-wide mempyr-l2cache">
-      <div class="mempyr-info"><span class="mempyr-name">L2 Cache</span><span class="mempyr-desc">全芯片统一缓存。连接执行阵列与显存控制器，吸收跨单元复用</span><span class="mempyr-latency">~200 cycles</span></div>
-      <span class="mempyr-size">1.5 MB ~ 128 MB</span>
+      <div class="mempyr-info"><span class="mempyr-name">L2 Cache</span><span class="mempyr-desc">全芯片共享层级。连接执行阵列与显存控制器，吸收跨单元复用</span><span class="mempyr-latency">命中延迟按架构实测</span></div>
+      <span class="mempyr-size">容量按具体芯片/SKU</span>
     </div>
     <div class="mempyr-layer mempyr-l3-wide mempyr-l1cache">
-      <div class="mempyr-info"><span class="mempyr-name">L1 Cache (数据缓存)</span><span class="mempyr-desc">SM 私有 · 与 Shared Memory 共用物理 SRAM 池</span><span class="mempyr-latency">~28-80 cycles</span></div>
-      <span class="mempyr-size">可配置 32KB ~ 256KB</span>
+      <div class="mempyr-info"><span class="mempyr-name">L1 Cache (数据缓存)</span><span class="mempyr-desc">SM 私有 · 是否与 Shared Memory 统一取决于架构代际</span><span class="mempyr-latency">架构与访问路径相关</span></div>
+      <span class="mempyr-size">统一数据缓存容量/切分按 Compute Capability 查询</span>
     </div>
     <div class="mempyr-layer mempyr-l2-wide mempyr-tex">
-      <div class="mempyr-info"><span class="mempyr-name">Texture Cache (只读)</span><span class="mempyr-desc">SM 私有 · 独立纹理缓存路径 · 针对 2D 空间局部性优化</span><span class="mempyr-latency">~28-80 cycles (hit)</span></div>
+      <div class="mempyr-info"><span class="mempyr-name">Texture Cache / Path</span><span class="mempyr-desc">SM 局部的纹理采样与格式/过滤路径；物理存储关系按代际变化</span><span class="mempyr-latency">按格式、命中与架构变化</span></div>
       <span class="mempyr-size">与 L1 统一/分离视架构</span>
     </div>
     <div class="mempyr-layer mempyr-l1-wide mempyr-shared">
-      <div class="mempyr-info"><span class="mempyr-name">Shared Memory (groupshared / __shared__)</span><span class="mempyr-desc">SM 私有 · 程序员显式管理 · 与 L1 共用物理 SRAM</span><span class="mempyr-latency">~19-28 cycles (无 bank conflict)</span></div>
-      <span class="mempyr-size">可配置最多 228 KB (Hopper+)</span>
+      <div class="mempyr-info"><span class="mempyr-name">Shared Memory (groupshared / __shared__)</span><span class="mempyr-desc">SM 私有 · 程序员显式管理 · 现代架构常与 L1 使用统一数据存储</span><span class="mempyr-latency">架构与冲突模式相关</span></div>
+      <span class="mempyr-size">CC 9.0/10.x/11.0 最高 228KB；CC 12.x 最高 100KB</span>
     </div>
   </div>
-  <div class="gpu-diagram-note">SM 片上物理 SRAM 在 L1 Cache、Shared Memory、Texture Cache 之间可配置分割。访问延迟随架构和是否命中上下浮动，上表为典型数量级，非固定保证。</div>
+  <div class="gpu-diagram-note">这是一张层级图，不代表所有代际都采用同一种物理分区。Fermi/Kepler、Maxwell/Pascal、Volta 及之后的 L1、纹理缓存与 Shared Memory 组织并不相同；访问延迟也不是 API 保证。</div>
 </div>
 
-<h3 id="s1-1">1.1 L1 与 Shared Memory 统一池</h3>
-<p>从 NVIDIA Fermi (2010) 开始，L1 Cache 和 Shared Memory 共用 SM 片上同一块物理 SRAM。这不是两片独立存储，而是<strong>同一片 SRAM 在 L1 和 Shared 之间可配置切分</strong>。</p>
+<h3 id="s1-1">1.1 L1 与 Shared Memory：必须按代际讨论</h3>
+<p>L1 与 Shared Memory 的物理关系不是一条从 Fermi 延续至今的固定规则。Fermi/Kepler 提供过可配置的 L1/Shared 分配；Maxwell 与 Pascal 改为专用 Shared Memory，并重组 L1/Texture 路径；Volta、Turing 及后续架构又采用统一数据缓存与 Shared Memory 的设计。优化时必须先确认目标 Compute Capability，不能把某一代的容量或切分方式外推到全部 NVIDIA GPU。</p>
 
 <div class="gpu-diagram">
   <div class="gpu-diagram-title">SM 片上 SRAM 统一池架构</div>
   <div class="diagram-struct">
     <div class="ds-outer" style="border-color:var(--accent)">
-      <span class="ds-outer-title">SM 片上 SRAM — 统一池可配置分割</span>
+      <span class="ds-outer-title">现代统一数据存储示意（以 Turing 为例，不代表全部代际）</span>
       <div class="ds-row">
         <div class="ds-block ds-block-accent" style="text-align:center">
           <span class="ds-block-title">L1 Cache（硬件管理）</span>
@@ -269,7 +275,7 @@ tr:hover{background:rgba(8,127,123,.04)}
         </div>
       </div>
       <div style="text-align:center; padding:8px; font-size:.82em; color:var(--text-muted); background:rgba(8,127,123,.04)">
-        <strong>同一块 SRAM，可配置切分比例</strong>
+        <strong>统一容量由 L1 与 Shared 使用方式共同影响；可选 carveout 受架构和 API 限制</strong>
       </div>
       <div class="ds-row">
         <div class="ds-block ds-block-highlight" style="flex:1; text-align:center">
@@ -290,22 +296,22 @@ tr:hover{background:rgba(8,127,123,.04)}
 <ul>
   <li><strong>片上 SRAM 面积宝贵。</strong>独立两份 SRAM 意味着固定分配，一份闲置时另一份无法扩容。</li>
   <li><strong>不同工作负载需求不同。</strong>计算密集型 shader 需要更多 Shared Memory 做 tile 计算；访存密集型 shader 依赖 L1 做自动缓存。统一池让 SM 按需倾斜分配。</li>
-  <li><strong>纹理缓存独立路径。</strong>Texture Cache 是<strong>只读的、独立于统一池</strong>的缓存路径，专门服务纹理采样指令。它在某些架构上和 L1 共用 SRAM，在较新架构上逐步融合进 L1。</li>
+  <li><strong>纹理访问是专用数据路径，但物理存储关系分代变化。</strong>不能同时把 Texture Cache 描述成“始终独立”又描述成“与 L1 统一”。应用只应依赖 API 的纹理语义，物理缓存组织以对应架构调优指南为准。</li>
 </ul>
 
-<h4>L1 缓存策略</h4>
+<h4>缓存策略概念（具体支持由 CUDA/ISA/架构决定）</h4>
 <div class="table-wrap">
 <table>
 <thead><tr><th>策略</th><th>行为</th><th>适用场景</th></tr></thead>
 <tbody>
-<tr><td><strong>Write-through (直写)</strong></td><td>写入 L1 同时更新 L2。L1 行不标记 dirty</td><td>保证 L2 始终最新；适合少量写入</td></tr>
-<tr><td><strong>Write-back (回写)</strong></td><td>写入仅更新 L1，标记 dirty；行被换出时才写回 L2</td><td>减少 L2 带宽；适合大量同一地址重复写入</td></tr>
-<tr><td><strong>Streaming (流式)</strong></td><td>数据不进入 L1，直接读写 L2/DRAM</td><td>大块一次性数据（如粒子 Buffer），放 L1 没复用价值反而污染</td></tr>
+<tr><td><strong>Cache at all / global</strong></td><td>不同 load/store operator 可表达使用多级缓存或只在全局层缓存的意图</td><td>确切分配、写策略与可用 operator 按目标 CC/ISA 查询</td></tr>
+<tr><td><strong>Streaming / evict-first</strong></td><td>提示一次性数据应降低替换优先级</td><td>是性能提示，不保证完全绕过某一级缓存</td></tr>
+<tr><td><strong>Persisting / evict-last</strong></td><td>提高适合工作集的保留倾向</td><td>不是锁定；并发窗口、容量和其他流量会竞争</td></tr>
 </tbody>
 </table>
 </div>
 
-<blockquote class="important">CUDA 中 <code>__ldg()</code> 指令强制走只读纹理路径（绕过 L1 write-back），<code>__stcs()</code> 用 streaming 写策略绕过 L1。<strong>在 D3D12/HLSL 中，这些缓存策略由硬件和驱动自动决定</strong>——纹理采样走纹理缓存，UAV 写入行为由 GPU 自行管理。</blockquote>
+<blockquote class="important">CUDA 提供只读 load 和 cache-hint intrinsic/operator，但它们在不同 Compute Capability 上会映射到不同的统一/专用缓存结构；不要把 <code>__ldg()</code> 或 <code>__stcs()</code> 描述成跨代固定“绕过某物理缓存”。D3D12/HLSL 主要通过资源/访问类型表达语义，具体缓存策略由驱动和硬件实现。</blockquote>
 
 <h3 id="s1-2">1.2 L2 全芯片共享</h3>
 <p>L2 Cache 位于 GPU 芯片中央，<strong>所有 SM、ROP、光栅单元共享同一个 L2</strong>。它是 SM 执行阵列与显存控制器之间的桥梁：</p>
@@ -352,29 +358,29 @@ tr:hover{background:rgba(8,127,123,.04)}
 <thead><tr><th>角色</th><th>说明</th><th>重要性</th></tr></thead>
 <tbody>
 <tr><td><strong>1. 统一缓存</strong></td><td>所有 SM 的 L1 miss 汇聚到 L2；ROP 写入也经过 L2</td><td>避免多 SM 重复访问同一显存地址</td></tr>
-<tr><td><strong>2. 原子操作汇聚点</strong></td><td>Atomic 操作在 L2 切片上完成，避免每次都打到 VRAM</td><td>大幅降低原子操作延迟和带宽</td></tr>
-<tr><td><strong>3. 数据持久化 (Residency)</strong></td><td>Hopper+ 支持 Lock L2 region，数据不被换出</td><td>KV Cache、权重等热数据常驻 L2</td></tr>
-<tr><td><strong>4. 跨单元一致性</strong></td><td>纹理单元、ROP、SM 均通过 L2 保持数据一致视图</td><td>图形管线不同阶段的共享缓冲</td></tr>
+<tr><td><strong>2. 原子访问路径</strong></td><td>设备内存原子通常利用共享缓存/内存分区路径协调，但确切实现按架构变化</td><td>热点地址仍可能串行化；以目标 Counter 验证</td></tr>
+<tr><td><strong>3. 持久访问优先级</strong></td><td>Compute Capability <span data-fact="nvidia.l2_persisting.min_cc">8.0+</span> 可为访问窗口设置 persisting 倾向；这是替换优先级提示，不是不可驱逐的锁</td><td>在工作集适合时提高热数据复用概率</td></tr>
+<tr><td><strong>4. 可见性路径</strong></td><td>L2 是多个访问路径的共享层级，但缓存可见性与执行顺序仍由内存模型、barrier 和访问类型约束</td><td>不能用“经过 L2”替代同步</td></tr>
 </tbody>
 </table>
 </div>
 
-<blockquote class="note"><strong>L2 命中延迟 (~200 cycles) 虽比 L1 hit (~28 cycles) 高一个数量级，但比 HBM/GDDR 的 ~400-600 cycles 仍然快 2-3 倍。</strong>L2 命中意味着不需要发起 DRAM 事务——只节省了内存控制器往返，而非整个访存路径。对带宽敏感的应用，提高 L2 hit rate 往往比提高 L1 hit rate 收益更大，因为 L2 miss 的代价远高于 L1 miss。</blockquote>
+<blockquote class="note"><strong>L2 命中可避免对应的外部 DRAM 事务，但不代表零延迟。</strong>L1、L2 与设备内存的延迟随架构、时钟、访问类型、依赖链和排队变化，不给跨代固定 cycle 或倍数。对带宽敏感负载，应同时观察请求总量、命中率、DRAM 字节与总耗时。</blockquote>
 
 <h3 id="s1-3">1.3 缓存行与预取</h3>
 
-<h4>Cache Line = 128 Bytes</h4>
-<p>NVIDIA GPU（Maxwell 至今）的 L1 和 L2 缓存行大小均为 <strong>128 字节</strong>，且<strong>128 字节对齐</strong>。这意味着：</p>
+<h4>先区分 128B line、32B sector 与内存事务</h4>
+<p>“缓存行大小”和“一个 Warp 发出多少内存事务”不是同一个问题。对 Compute Capability 6.0 及之后的典型全局内存访问，合并规则按访问所覆盖的 <strong>32 字节 transaction/sector</strong> 计算；一些缓存内部可以使用更大的 line 并划分为多个 sector。程序不能据此假设每次 4 字节读取都必然从 DRAM 传输完整 128 字节。</p>
 <ul>
-  <li>任意一次对全局内存的访问，即便只读 4 字节，硬件也会从 DRAM/L2 拉取<strong>整条 128B 缓存行</strong></li>
-  <li>同一个 Warp 的 32 条 Lane 如果访问同一 128B 行内的不同地址，这些访问被合并（coalesce）为少数几次内存事务</li>
-  <li>跨缓存行边界的访问会触发多次事务</li>
+  <li>32 个 Lane 连续、对齐地读取 32 个 <code>float</code>，总有效数据为 128B，通常由四个 32B transaction 覆盖。</li>
+  <li>若起始地址未按 32B 对齐，覆盖区间可能增加到五个 32B transaction；缓存命中可能降低重复传输成本，但不改变合并规则的概念。</li>
+  <li>stride 或散乱访问会覆盖更多 32B 区段，造成 over-fetch；应使用 profiler 的 sectors/requests 与 DRAM bytes 判断，而不是只数“128B 行”。</li>
 </ul>
 
 <div class="gpu-diagram">
-  <div class="gpu-diagram-title">Warp 合并访问与缓存行 (128B Line = 32 个 4B 字)</div>
+  <div class="gpu-diagram-title">Warp 合并访问示意（CC 6.0+ 的 32B transaction 口径）</div>
   <div class="cacheline-demo">
-    <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;">Warp 0 (Lane 0-31) 连续读取 float[0..31] → 4 条 128B 行，全部合并命中</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;">Warp 0 (Lane 0-31) 对齐连续读取 float[0..31] → 覆盖连续 128B</div>
     <div class="cl-row">
       <div class="cl-slot warp0">f0</div><div class="cl-slot warp0">f1</div><div class="cl-slot warp0">f2</div><div class="cl-slot warp0">f3</div>
       <div class="cl-slot warp0">f4</div><div class="cl-slot warp0">f5</div><div class="cl-slot warp0">f6</div><div class="cl-slot warp0">f7</div>
@@ -385,9 +391,9 @@ tr:hover{background:rgba(8,127,123,.04)}
       <div class="cl-slot warp0">24</div><div class="cl-slot warp0">25</div><div class="cl-slot warp0">26</div><div class="cl-slot warp0">27</div>
       <div class="cl-slot warp0">28</div><div class="cl-slot warp0">29</div><div class="cl-slot warp0">30</div><div class="cl-slot warp0">31</div>
     </div>
-    <div style="font-size:11px;color:var(--green);font-weight:600">→ 1 次 128B 事务 = 最优合并</div>
+    <div style="font-size:11px;color:var(--green);font-weight:600">→ 4 个 32B transaction = 128B 请求、128B 有效数据</div>
     <div style="height:12px;"></div>
-    <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;">Warp 跨步访问 stride=8 (f0, f8, f16, ...) → Lane 分散到 8 条缓存行，每行只用 1 个字</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;">Warp 跨步访问 stride=8 (f0, f8, f16, ...) → 相邻 Lane 地址相差 32B</div>
     <div class="cl-row">
       <div class="cl-slot warp0">f0</div><div class="cl-slot empty">..</div><div class="cl-slot empty">..</div><div class="cl-slot empty">..</div>
       <div class="cl-slot empty">..</div><div class="cl-slot empty">..</div><div class="cl-slot empty">..</div><div class="cl-slot empty">..</div>
@@ -398,43 +404,41 @@ tr:hover{background:rgba(8,127,123,.04)}
       <div class="cl-slot warp3">24</div><div class="cl-slot empty">..</div><div class="cl-slot empty">..</div><div class="cl-slot empty">..</div>
       <div class="cl-slot empty">..</div><div class="cl-slot empty">..</div><div class="cl-slot empty">..</div><div class="cl-slot empty">..</div>
     </div>
-    <div style="font-size:11px;color:var(--red);font-weight:600">→ 32 次 128B 事务（每 Lane 一条行）= 最差合并，浪费 31×4B 每行</div>
+    <div style="font-size:11px;color:var(--red);font-weight:600">→ 最多覆盖 32 个 32B transaction；只使用每个区段中的 4B，有效载荷约 12.5%</div>
   </div>
 </div>
 
 <blockquote class="warning"><strong>工程直觉：</strong>相邻 Lane 访问相邻地址 = 接近 100% 合并效率。相邻 Lane 访问 stride 越大，合并效率越低。Struct-of-Arrays (SoA) 布局天然比 Array-of-Structs (AoS) 更适合 GPU 合并访问。</blockquote>
 
-<h4>硬件预取 (Hardware Prefetch)</h4>
-<p>NVIDIA GPU 的 L1 和 L2 均配备<strong>硬件预取器</strong>，检测连续/步幅访问模式并提前将数据拉入缓存：</p>
+<h4>不要依赖未公开的硬件预取策略</h4>
+<p>NVIDIA 的公开 CUDA 编程模型并不保证一个可移植的“固定 stride 预取器”行为。缓存可能发生 read-ahead、sector fill 或实现相关优化，但应用不应依赖具体预取距离、跨页边界或 L1/L2 的固定策略：</p>
 <ul>
-  <li><strong>顺序预取：</strong>检测到对地址 A, A+128, A+256 的顺序访问后，预取 A+384 等后续行</li>
-  <li><strong>步幅预取：</strong>检测固定 stride 访问（如每 8 个 float 读一次），预取后续 stride 目标</li>
-  <li><strong>L2 上的预取更激进：</strong>L2 有更大的预取窗口和更长的预取距离</li>
-  <li><strong>不跨页：</strong>预取不会跨越 4KB 物理页边界（因为 TLB 限制）</li>
+  <li><strong>可依赖：</strong>文档化的 coalescing 规则、对齐要求、cache operator/API 语义和同步语义。</li>
+  <li><strong>应测量：</strong>实际 L1/L2 命中率、sector 数、DRAM 字节数和 replay/请求效率。</li>
+  <li><strong>需显式搬运时：</strong>使用文档化的异步拷贝、TMA 或 shared-memory tiling，而不是猜测预取器。</li>
 </ul>
-<blockquote class="note">预取器偏向保守——它宁愿漏预取也不愿做无用预取污染缓存。所以故意访问不连续地址（如随机索引 Buffer）会同时遭遇 cache miss <strong>和</strong> 预取器失效的双重惩罚。</blockquote>
+<blockquote class="note">随机或稀疏索引通常会降低空间局部性，但最终代价取决于工作集、缓存复用和硬件实现。用 profiler 证实，不给未公开微架构行为下固定结论。</blockquote>
 
 <!-- Cross-generation table -->
 <h4>跨代 L1 / L2 / Shared 容量演进 (Turing → Blackwell)</h4>
 <div class="table-wrap">
 <table>
-<thead><tr><th>架构</th><th>代表 GPU</th><th>SM L1/Shared 总池</th><th>最大 Shared/SM</th><th>最大 L1/SM</th><th>L2 总量</th><th>缓存行</th></tr></thead>
+<thead><tr><th>架构</th><th>代表 GPU</th><th>SM 数据存储</th><th>最大 Shared/SM</th><th>最大 L1/SM</th><th>L2 总量</th><th>CC 6.0+ 合并单位</th></tr></thead>
 <tbody>
-<tr><td><strong>Turing</strong></td><td>RTX 2080 Ti (TU102)</td><td>96 KB</td><td>64 KB</td><td>64 KB</td><td>5.5 MB</td><td>128 B</td></tr>
-<tr><td><strong>Ampere GA10x</strong></td><td>RTX 3090 (GA102)</td><td>128 KB</td><td>100 KB / 可选</td><td>—</td><td>6 MB</td><td>128 B</td></tr>
-<tr><td><strong>Ampere A100</strong></td><td>A100 (GA100)</td><td>192 KB</td><td>164 KB</td><td>—</td><td>40 MB</td><td>128 B</td></tr>
-<tr><td><strong>Hopper H100</strong></td><td>H100 (GH100)</td><td>256 KB</td><td>228 KB</td><td>—</td><td>50 MB</td><td>128 B</td></tr>
-<tr><td><strong>Hopper H200</strong></td><td>H200 (GH100+)</td><td>256 KB</td><td>228 KB</td><td>—</td><td>50 MB</td><td>128 B</td></tr>
-<tr><td><strong>Blackwell B200</strong></td><td>B200</td><td>256 KB+*</td><td>—</td><td>—</td><td>98 MB*</td><td>128 B**</td></tr>
+<tr><td><strong>Turing</strong></td><td>RTX 2080 Ti (TU102)</td><td>96 KB</td><td>64 KB</td><td>64 KB</td><td>5.5 MB</td><td data-fact="nvidia.cc6plus.coalescing_unit">32 B</td></tr>
+<tr><td><strong>Ampere GA10x</strong></td><td>RTX 3090 (GA102)</td><td>128 KB</td><td>100 KB / 可选</td><td>—</td><td>6 MB</td><td>32 B</td></tr>
+<tr><td><strong>Ampere A100</strong></td><td>A100 (GA100)</td><td>192 KB</td><td>164 KB</td><td>—</td><td>40 MB</td><td>32 B</td></tr>
+<tr><td><strong>Hopper H100</strong></td><td>H100 (GH100)</td><td>256 KB</td><td>228 KB</td><td>—</td><td>50 MB</td><td>32 B</td></tr>
+<tr><td><strong>Hopper H200</strong></td><td>H200 (GH100+)</td><td>256 KB</td><td>228 KB</td><td>—</td><td>50 MB</td><td>32 B</td></tr>
+<tr><td><strong>Blackwell B200</strong></td><td>B200</td><td>以对应 CC 调优指南为准</td><td>以对应 CC 为准</td><td>—</td><td>产品规格依 SKU</td><td>32 B</td></tr>
 </tbody></table></div>
-<blockquote class="note">* Blackwell 数据基于发布时的公开规格，具体细分待 NVIDIA 白皮书确认。<br>
-** 128B 缓存行自 Maxwell 起未变。L2 容量从 Turing 5.5 MB 增长到 Blackwell ~98 MB —— <strong>18 倍</strong> —— 是近年 GPU 最大的缓存架构变化。Hopper 50 MB L2 直接催生了 "把模型权重/KV Cache 锁在 L2" 的编程范式（见 §3.2）。</blockquote>
+<blockquote class="note">表中的 32B 指全局内存合并事务口径，不宣称所有缓存内部都只有 32B line。产品 L2 容量与 SKU、启用配置相关，不再用单一营销产品代表整个架构。</blockquote>
 </section>
 
 <!-- ═══════════ SEC 2 ═══════════ -->
 <section id="s2">
 <h2>2. 渲染视角</h2>
-<blockquote class="important">渲染管线中，缓存行为决定带宽开销。一帧 4K 游戏渲染可能产生数十 GB 的内存访问——<strong>cache hit rate 提升 5% 可能意味着省下几 GB/s 的 DRAM 带宽</strong>。</blockquote>
+<blockquote class="important">渲染管线中，缓存行为会改变外部带宽，但命中率不能脱离请求总量解释。一次改动即使命中率提高，也可能因为请求更多而增加 DRAM 流量；应同时比较 sectors/requests、DRAM bytes 与帧时间。</blockquote>
 
 <h3 id="s2-1">2.1 纹理采样缓存</h3>
 <p>纹理采样（Texture Sampling）是 GPU 最重度使用缓存的渲染操作。NVIDIA GPU 有<strong>独立的纹理缓存路径</strong>，与 L1 数据缓存并行运行：</p>
@@ -450,12 +454,12 @@ tr:hover{background:rgba(8,127,123,.04)}
       <div style="text-align:center; color:#8ca0a6; font-size:1em">▼</div>
       <div class="ds-block ds-block-func" style="text-align:center">
         <span class="ds-block-title">步骤 2：Texture Cache（L1 只读路径）</span>
-        <span class="ds-block-detail">命中 → ~28-80 cycles · 2D tile 级替换<br>Miss → 查询 L2 Cache</span>
+        <span class="ds-block-detail">服务格式转换、过滤相关的数据访问；命中与物理组织按架构/格式变化<br>Miss → 查询共享缓存层级</span>
       </div>
       <div style="text-align:center; color:#8ca0a6; font-size:1em">▼ (miss)</div>
       <div class="ds-block ds-block-accent" style="text-align:center">
         <span class="ds-block-title">步骤 3：L2 Cache</span>
-        <span class="ds-block-detail">命中 → ~200 cycles · Miss → DRAM ~400+ cycles</span>
+        <span class="ds-block-detail">命中避免对应的外部显存事务 · Miss 访问 GDDR/HBM</span>
       </div>
     </div>
   </div>
@@ -463,46 +467,41 @@ tr:hover{background:rgba(8,127,123,.04)}
 
 <h4>为什么纹理缓存有独立的 2D 空间局部性优化？</h4>
 <ul>
-  <li><strong>Morton / Tiled 存储：</strong>GPU 显存中纹理不是线性行的，而是按 tile（如 256×256 像素的 4KB 块）排布。相邻屏幕像素的纹理坐标通常落在同一或相邻 tile 中</li>
-  <li><strong>纹理缓存按 tile 粒度替换，</strong>不是按 128B 缓存行——一次 2×2 quad 采样通常只需要 1-2 个 tile，而非 4-8 条线性缓存行</li>
-  <li><strong>各向异性过滤 (AF)：</strong>本身就是缓存密集型——沿着各向异性轴的采样可能跨越大量 tile。AF 级别越高，缓存压力越大</li>
+  <li><strong>Tiled / swizzled layout：</strong>GPU 纹理通常使用实现相关的平铺/重排布局提高二维邻域局部性；tile 尺寸、swizzle 和缓存 line/sector 不能写成跨厂商常数。</li>
+  <li><strong>Quad 与过滤 footprint：</strong>相邻像素常采样相近 texel，因此可能复用缓存数据；实际请求量由 LOD、过滤模式、格式、坐标梯度和各向异性 footprint 决定。</li>
+  <li><strong>各向异性过滤 (AF)：</strong>倾斜表面会扩大采样 footprint，可能增加请求和缓存压力；具体开销需用目标场景测量。</li>
 </ul>
 
 <div class="card">
 <div class="card-title"><span class="badge badge-blue">渲染实例</span> PBR 管线中的纹理缓存压力</div>
-<pre><code>// 一帧 4K PBR 渲染中，像素着色器每像素采样约 5-10 张纹理：
+<pre><code>// 示例材质采样五张逻辑纹理；不据此推导固定物理字节数：
 float4 albedo    = AlbedoMap   .Sample(Sampler, uv); // 2D 局部性
 float4 normal    = NormalMap   .Sample(Sampler, uv); // 2D 局部性
 float  roughness = RoughnessMap.Sample(Sampler, uv); // 2D 局部性
 float  metallic  = MetallicMap .Sample(Sampler, uv); // 2D 局部性
 float  ao        = AOMap       .Sample(Sampler, uv); // 2D 局部性
 
-// 5 路并发纹理读取 → 同时竞争 Texture Cache
-// 如果各纹理尺寸差异大，不同纹理的 tile 互相踢出缓存
-// 4K 屏幕 × 5 textures × 4 bytes/texel = 每条纹理至少 ~33 MB
-// → 明显超过 Texture Cache 容量 → 反复 miss
-// → Mipmap 是解决这个问题的关键工具（§2.3）</code></pre>
+// 实际流量还受纹理压缩、过滤 footprint、LOD、cache reuse、helper lane 和 overdraw 影响。
+// 使用 Mipmap 和合适格式缩小 footprint，再用纹理请求与 DRAM bytes 验证。</code></pre>
 </div>
 
-<blockquote class="warning"><strong>纹理压缩 (BCn/ETC2/ASTC) 节省的不仅是显存，更是缓存命中率。</strong>4bpp ASTC 纹理比 32bpp RGBA8 在同尺寸下小 8 倍，同样大小的 Texture Cache 可以容纳 8 倍的像素区域，大幅提升命中率。不要只看显存——看带宽和缓存。</blockquote>
+<blockquote class="warning"><strong>纹理压缩 (BCn/ETC2/ASTC) 明确减少存储和外部传输的块数据。</strong>它是否让某一级缓存等比例容纳更多 texel 取决于该缓存保存压缩块还是解码数据以及具体实现，不能固定宣称“Cache 覆盖扩大 8 倍”。同时观察格式质量、采样吞吐、请求与 DRAM bytes。</blockquote>
 
 <h3 id="s2-2">2.2 Render Target 压缩</h3>
 <p>Render Target (RT) 压缩是现代 GPU 最有效但最少被提及的带宽优化。核心思路：<strong>在 L2 和 DRAM 之间传输压缩数据，在 ROP 端解压/压缩，大幅减少 L2 ↔ VRAM 带宽。</strong></p>
 
-<h4>DCC (Delta Color Compression) — AMD</h4>
+<h4>DCC (Delta Color Compression) — AMD 示例</h4>
 <ul>
-  <li>每个 256 字节的 color tile 独立压缩</li>
-  <li>如果 tile 内像素颜色差异小（平坦区域、天空、雾），压缩率可高达 8:1</li>
-  <li>MSAA 支持：每个 sample 独立压缩，但压缩率随 sample 数增加而下降</li>
-  <li>DCC 对 VRAM 透明——ROP 自动判断 tile 是否压缩，完全不需要应用层处理</li>
+  <li>DCC 对颜色 Surface 做无损元数据压缩，具体块组织和可压缩模式按 GPU 代际、格式和用法变化。</li>
+  <li>平坦或相干区域通常更容易压缩，随机/高熵数据较难压缩；不使用固定 8:1 作为场景保证。</li>
+  <li>API/驱动通常管理压缩状态，但资源状态、别名、复制和某些访问仍可能触发解压或限制压缩。</li>
 </ul>
 
 <h4>NVIDIA 等价方案</h4>
 <ul>
   <li>NVIDIA 使用类似的无损压缩方案，工作于 ROP 和 L2 之间</li>
-  <li>压缩对 L2 透明——L2 中存储的是压缩后的 tile 数据</li>
-  <li>Write-back 时压缩 tile 写回 DRAM；Read 时从 DRAM 读压缩 tile 并在 L2/ROP 端解压</li>
-  <li>这意味着<strong>L2 的有效容量"放大"了</strong>：如果 2:1 压缩，4 MB 物理 L2 可以存储等效 8 MB 未压缩数据</li>
+  <li>主要目的同样是减少颜色/深度 Surface 在片上路径与外部显存间的流量。</li>
+  <li>压缩元数据、保存层级与解压位置属于微架构细节；不能据营销“有效带宽”反推出物理 L2 容量按同倍率放大。</li>
 </ul>
 
 <div class="card">
@@ -510,57 +509,57 @@ float  ao        = AOMap       .Sample(Sampler, uv); // 2D 局部性
 <pre><code>// 典型后处理链（4K ≈ 33 MB per RT，RGBA8）：
 MainRT   (33MB) → BloomDown  (8MB) → BlurH (8MB) → BlurV (8MB) → Composite (33MB)
                     ↑                    ↑            ↑
-// 每个 RT 的读写都经过 L2 → 如果各 RT tile 能被压缩 2:1
-// → L2 有效吞吐翻倍 → 帧时间 down 5-15%（带宽瓶颈时）
+// 逻辑大小不是实际 DRAM bytes；无损颜色压缩、cache reuse、blend/read-modify-write 会改变流量。
+// 通过目标 GPU 的颜色压缩与 DRAM Counter 比较 A/B，不填固定压缩率或帧时间收益。
 //
 // 最大化压缩的条件：
 //   - 尽量使用 R8G8B8A8_UNORM 等低精度格式（比 float32 好压缩）
 //   - 减少 RT 内的随机噪声（色调映射前的高精度 HDR 比 LDR 难压缩）
-//   - Clear 操作使用固定值——全同色 tile 压缩率接近无穷</code></pre>
+//   - 使用 API 推荐的 clear value 和资源状态，以便实现采用 fast-clear/压缩路径</code></pre>
 </div>
 
 <h3 id="s2-3">2.3 Mipmap / LOD 策略</h3>
-<p>Mipmap 不仅是画面质量的工具，更是<strong>缓存友好性的决定性因素</strong>。核心原理：</p>
+<p>Mipmap 同时影响采样质量、footprint、工作集与缓存复用，是纹理流量的重要因素之一；各向异性过滤、UV 相干性、格式、虚拟纹理页和材质访问仍会共同决定结果。</p>
 
 <h4>Mipmap 如何改善缓存命中率</h4>
 <ul>
-  <li><strong>远距离物体使用低分辨率 Mip：</strong>一个 16×16 像素的屏幕区域在 Mip 0 需要 256 次独取 + 可能的 64+ 条缓存行，在 Mip 3 只需 4×4=16 次独取 + 可能 1 条缓存行</li>
-  <li><strong>Mip 级别越低，纹理尺寸越小：</strong>低 Mip 的全部数据更容易完全驻留在 L2 甚至 Texture Cache 中</li>
+  <li><strong>远距离物体使用较低分辨率 Mip（较大 Mip 索引）：</strong>让采样 footprint 与屏幕覆盖更匹配，减少过度采样和外部字节。</li>
+  <li><strong>较低分辨率 Mip 数据更小：</strong>工作集更容易被片上缓存复用，但是否“完整驻留”仍取决于同时活跃资源与访问顺序。</li>
   <li><strong>相邻像素访问同一 Mip level：</strong>2×2 quad 在相同 Mip 上采样，地址接近 → 缓存行复用</li>
 </ul>
 
 <div class="gpu-diagram">
   <div class="gpu-diagram-title">Mip 级别与缓存覆盖关系</div>
   <div class="cacheline-demo">
-    <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">Mip 0 (2048×2048 RGBA8) ≈ 16 MB → 需要 ~131,072 条 128B 缓存行</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">Mip 0 (2048×2048 RGBA8) 的未压缩逻辑大小 ≈ 16 MiB</div>
     <div style="display:flex;gap:2px;margin-bottom:4px;flex-wrap:wrap;max-width:420px;justify-content:center">
       <div style="width:6px;height:6px;background:var(--green);border-radius:1px" title="Mip 0 tile"></div><div style="width:6px;height:6px;background:var(--green);border-radius:1px"></div><div style="width:6px;height:6px;background:var(--green);border-radius:1px"></div><div style="width:6px;height:6px;background:var(--green);border-radius:1px"></div><div style="width:6px;height:6px;background:var(--green);border-radius:1px"></div>
-      <div style="font-size:9px;color:var(--text-muted);margin-left:4px;">... 128K lines total</div>
+      <div style="font-size:9px;color:var(--text-muted);margin-left:4px;">实际存储/事务由格式和布局决定</div>
     </div>
     <div style="height:8px;"></div>
-    <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">Mip 5 (64×64 RGBA8) ≈ 16 KB → 仅需 ~128 条 128B 缓存行</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">Mip 5 (64×64 RGBA8) 的未压缩逻辑大小 ≈ 16 KiB</div>
     <div style="display:flex;gap:2px;margin-bottom:4px;flex-wrap:wrap;max-width:420px;justify-content:center">
       <div style="width:6px;height:6px;background:var(--accent);border-radius:1px" title="Mip 5 tile"></div><div style="width:6px;height:6px;background:var(--accent);border-radius:1px"></div><div style="width:6px;height:6px;background:var(--accent);border-radius:1px"></div><div style="width:6px;height:6px;background:var(--accent);border-radius:1px"></div><div style="width:6px;height:6px;background:var(--accent);border-radius:1px"></div>
-      <div style="font-size:9px;color:var(--text-muted);margin-left:4px;">... 128 lines → 全部可放入 L2</div>
+      <div style="font-size:9px;color:var(--text-muted);margin-left:4px;">更小工作集提高复用机会，但不保证驻留</div>
     </div>
   </div>
-  <div class="gpu-diagram-note">Mip 0 的数据量是 Mip 8 的 65,536 倍。远距离物体用高 Mip → Texture Cache 压力指数级下降。</div>
+  <div class="gpu-diagram-note">每增加一级 Mip，二维尺寸通常各减半，因此该级 texel 数约降为四分之一。选择与屏幕 footprint 匹配的 Mip 可减少过度采样。</div>
 </div>
 
 <h4>Sampler Feedback：让 GPU 告诉你哪些 Mip 真正被用到了</h4>
-<p>D3D12 的 Sampler Feedback (SM 6.5+) 允许 Shader 在采样时记录实际用到的 Mip 级别。这对 Nanite 类虚拟几何系统至关重要：</p>
-<pre><code>// Sampler Feedback 示意：记录每像素实际访问的 Mip
-FeedbackTexture2D&lt;MinMipFeedback&gt; feedbackMap : register(u1);
+<p>D3D12 的 Sampler Feedback 可记录纹理采样所需的 Mip/区域，主要用于纹理流送和 tiled-resource 反馈。它与 Nanite 虚拟几何不是同一机制，两者可以在引擎内共同服务大规模场景：</p>
+<pre><code>// HLSL SM 6.5+ 示意；Sampler Feedback 是可查询的可选 D3D12 能力
+Texture2D&lt;float4&gt; AlbedoMap : register(t0);
+SamplerState Sampler : register(s0);
+FeedbackTexture2D&lt;SAMPLER_FEEDBACK_MIN_MIP&gt; feedbackMap : register(u1);
 
-// 采样同时写入反馈
-float4 color = AlbedoMap.SampleBias(Sampler, uv, 0, 0,
-                  feedbackMap, /* feedback target */
-                  0, 0);       /* offset in feedback map   */
+// Pixel Shader 中使用与 feedback UAV 配对的 texture/sampler
+float4 color = AlbedoMap.Sample(Sampler, uv);
+feedbackMap.WriteSamplerFeedback(AlbedoMap, Sampler, uv);
 
-// GPU 随后可查询 feedbackMap 得知：
-// "屏幕区域 (100,200)-(116,216) 实际只采样了 Mip 3-5"
-// → 下一帧只需驻留 Mip 3-6，释放 Mip 0-2 的显存/缓存</code></pre>
-<blockquote class="note">结合 Nanite/UE5 的 Virtual Texture 系统，Sampler Feedback + LOD 策略可减少 30-50% 的纹理带宽。被相机看不见或不需高分辨率的 Mip 区域根本不进入显存和缓存。</blockquote>
+// 应用随后 resolve/decode 反馈，并按时间窗口、预算和迟滞更新 tiled-resource 映射；
+// 反馈记录“理想请求”，不自动加载/逐出 Mip，也不保证下一帧 IO 已完成。</code></pre>
+<blockquote class="note">Sampler Feedback 可以让流送决策更贴近真实采样区域，但节省量由场景、相机、Mip region、采样冗余、缓存与驻留策略决定。不可见高分辨率 tile 仍可能因预取、保守驻留、其他 View 或历史策略留在显存；本站不再给无基准的“30–50%”通用收益。</blockquote>
 </section>
 
 <!-- ═══════════ SEC 3 ═══════════ -->
@@ -568,8 +567,8 @@ float4 color = AlbedoMap.SampleBias(Sampler, uv, 0, 0,
 <h2>3. AI 视角</h2>
 <blockquote class="important">AI 推理与训练中，内存带宽而非计算吞吐往往是瓶颈。L1/L2 Cache 在矩阵乘法 (GEMM)、注意力机制和 KV Cache 中扮演着截然不同但至关重要的角色。</blockquote>
 
-<h3 id="s3-1">3.1 TMA 异步拷贝与 L1 (Hopper+)</h3>
-<p>TMA (Tensor Memory Accelerator) 是 Hopper (SM 9.0+) 引入的专用硬件单元，用于<strong>异步地在全局内存和 SM Shared Memory 之间搬运 2D/3D tile 数据</strong>。它彻底改变了 L1 在 AI 计算中的使用方式：</p>
+<h3 id="s3-1">3.1 TMA 异步拷贝与 L1（Hopper / CC 9.0）</h3>
+<p>TMA (Tensor Memory Accelerator) 是 Hopper Compute Capability 9.0 的架构特性，用于<strong>异步地在全局内存和 Shared Memory 之间搬运多维 tensor tile</strong>，并由 tensor map 描述布局。CUDA 9.0 之后的架构专用特性不应只凭“CC 更高”假定存在或同构；编译目标与设备能力要分别查询。</p>
 
 <div class="diagram-struct">
   <div class="ds-outer" style="border-color:var(--accent)">
@@ -616,33 +615,30 @@ float4 color = AlbedoMap.SampleBias(Sampler, uv, 0, 0,
 <table>
 <thead><tr><th>特性</th><th>传统 Load/Store</th><th>TMA (Hopper+)</th></tr></thead>
 <tbody>
-<tr><td><strong>地址计算</strong></td><td>每条 Lane 独立计算地址 (32× ALU ops)</td><td>TMA 硬件一次计算 tile 范围</td></tr>
-<tr><td><strong>数据流经</strong></td><td>L1 → Register → Shared（或直接从 L2 → Register）</td><td>L2/L1 → <strong>直接入 Shared Memory</strong>，不经过寄存器</td></tr>
-<tr><td><strong>寄存器占用</strong></td><td>需寄存器做中间缓冲区；16×16 FP16 tile = 256B，需 128 个 32-bit 寄存器暂存</td><td><strong>0 寄存器占用</strong></td></tr>
-<tr><td><strong>同步模型</strong></td><td>同步 <code>__syncthreads()</code> 等 barrier</td><td>异步 <code>cp.async.bulk</code> + 事务 barrier</td></tr>
-<tr><td><strong>跨行处理</strong></td><td>不同 Warp 各自负责不同行，需手工协调边界</td><td>TMA 支持 single-box / multi-box 地址模式，自动处理边界</td></tr>
-<tr><td><strong>L1 角色</strong></td><td>L1 作为透明缓存，被动服务 miss</td><td>TMA 可显式<strong>绕过 L1</strong>(bypass L1) 或将数据<strong>锁定在 L1</strong> 供后续 tile 复用</td></tr>
+<tr><td><strong>地址计算</strong></td><td>线程生成标量/向量 load 地址</td><td>Tensor map descriptor 描述多维布局，由 TMA 生成 tile 访问</td></tr>
+<tr><td><strong>数据流经</strong></td><td>普通线程 load/store 可能以寄存器作为显式中间值</td><td>Global↔Shared 的批量数据不需逐元素经过 GPR</td></tr>
+<tr><td><strong>寄存器影响</strong></td><td>地址和搬运中间值会占用线程寄存器</td><td>减少逐元素地址/中间数据压力，但 descriptor、barrier 和算法状态仍使用资源；不能写成整个 kernel “0 GPR”</td></tr>
+<tr><td><strong>同步模型</strong></td><td>按所用 load/store 与组同步组织</td><td>异步 bulk/tensor copy 配合文档化的 transaction barrier/完成机制</td></tr>
+<tr><td><strong>多维处理</strong></td><td>线程代码显式计算各维地址和边界</td><td>TMA 支持文档化的 tensor map、box 和越界处理模式</td></tr>
+<tr><td><strong>L1 角色</strong></td><td>L1 作为透明缓存，被动服务 miss</td><td>TMA/相关指令可使用文档化的缓存与 eviction hint；hint 影响替换优先级，不构成不可驱逐的“锁”</td></tr>
 </tbody>
 </table>
 </div>
 
-<h4>TMA 对 L1 的策略控制</h4>
-<pre><code>// CUDA Hopper 示例：TMA 控制 L1 归留策略
-// 情况 A：数据是一次性的 → bypass L1，避免踢出有用数据
-asm volatile("cp.async.bulk.shared::cluster.global.mbarrier::complete_tx::bytes"
-             " [%0], [%1], %2, [%3], %4; // bypass L1\n"
-             :: "r"(smem_addr), "l"(gmem_ptr), "n"(tile_bytes),
-                "r"(mbar_ptr), "r"(mbar_mask));
+<h4>TMA、缓存提示与同步</h4>
+<pre><code>// 概念流程，不是可直接复制的内联 PTX：
+encode_tensor_map(global_layout, box_shape, swizzle, out_of_bounds_policy);
+initialize_transaction_barrier(expected_bytes);
+issue_async_tensor_copy(global_tensor, shared_tile, transaction_barrier);
+wait_until_copy_visible_to_consumers();
 
-// 情况 B：权重 tile 会在多次计算中复用 → 放进 L1 并标记为 sticky
-// 使用 cp.async.bulk 配合 L1::evict_last 或 L1::evict_normal 策略
-// L1::evict_last → 该数据最后才被替换出 L1
-</code></pre>
+// 具体 API/PTX、支持的方向、scope、eviction policy 与 barrier 序列
+// 必须按目标 Compute Capability 的 CUDA Programming Guide / PTX ISA 实现。</code></pre>
 
-<blockquote class="note"><strong>核心收益：</strong>TMA 让 Shared Memory 直接从 L2/L1 填充数据，完全绕开寄存器文件。这在 <code>float16</code>/<code>bfloat16</code> 矩阵操作中尤其关键——寄存器容量往往是 tile 大小的瓶颈，TMA 解除了这个限制。同时 TMA 异步执行释放 SM 计算单元做实际 GEMM。</blockquote>
+<blockquote class="note"><strong>核心收益：</strong>TMA 可让 Global↔Shared 的 tile 数据不再逐元素经过线程 GPR，并把多维地址生成交给专用机制，从而降低搬运指令和部分寄存器压力。它不会消除累加器、descriptor、barrier 或其他算法状态，也不保证某个 tile size 自动可行；收益需结合流水重叠、Shared 容量和目标 ISA 测量。</blockquote>
 
-<h3 id="s3-2">3.2 L2 Residency 控制 (CUDA 持久化数据)</h3>
-<p>Hopper (SM 9.0+) 引入了<strong>L2 持久化 (L2 Persistence / Residency Control)</strong> 机制，允许程序员将选定数据<strong>锁定在 L2 中不被替换</strong>。对 LLM 推理是革命性提升。</p>
+<h3 id="s3-2">3.2 L2 persisting access（访问策略窗口）</h3>
+<p>Compute Capability 8.0 及之后支持为一段地址窗口设置 <strong>persisting access</strong> 倾向，并可从 L2 中划出一部分容量优先服务此类访问。它不是 Hopper 才引入，也不是“锁住某段 L2”：窗口数据仍可能被驱逐，多个窗口并发时也会相互竞争。是否获益取决于工作集大小、命中比例和其他流量，必须测量。</p>
 
 <h4>机制</h4>
 <div class="diagram-struct">
@@ -650,8 +646,8 @@ asm volatile("cp.async.bulk.shared::cluster.global.mbarrier::complete_tx::bytes"
     <span class="ds-outer-title">L2 Cache Residency 分区模型</span>
     <div class="ds-row" style="flex-direction:column">
       <div class="ds-block ds-block-highlight" style="text-align:center">
-        <span class="ds-block-title" style="color:var(--yellow)">Locked Partition（持久化区域）</span>
-        <span class="ds-block-detail">KV Cache · 模型权重 · 嵌入表<br><code>setPersistingL2Access</code> 标记 · 不会被换出</span>
+        <span class="ds-block-title" style="color:var(--yellow)">Set-aside capacity（持久访问优先区域）</span>
+        <span class="ds-block-detail">可为复用窗口提供更高保留优先级<br>不是固定地址分区，也不保证命中</span>
       </div>
       <div class="ds-block" style="text-align:center; background:#f5f7f6">
         <span class="ds-block-title">Evictable Partition（可替换区域）</span>
@@ -661,35 +657,39 @@ asm volatile("cp.async.bulk.shared::cluster.global.mbarrier::complete_tx::bytes"
   </div>
 </div>
 
-<h4>为什么这对 LLM 推理重要？</h4>
-<p>自回归生成 (auto-regressive decode) 每步须访问<strong>整个 KV Cache</strong>。长上下文下 KV Cache 可达 GB 级：</p>
+<h4>什么时候可能有价值？</h4>
+<p>反复访问且大小接近可用 L2 set-aside 的小型热集，例如查找表、常量或某些 kernel 的复用窗口，可能提高 L2 命中率。LLM 的完整 KV Cache 通常随层数、序列长度和 batch 增长到远大于 L2；因此不能笼统声称它会“常驻 L2”。</p>
 <ul>
-  <li><strong>无 L2 persistence：</strong>每步 decode 将 KV Cache 逐部分拉入 L2 → 踢出 → 再拉入 → 带宽被重复占用</li>
-  <li><strong>有 L2 persistence：</strong>KV Cache 锁定在 L2 不变，每步 read 直接从 L2 命中 → DRAM 带宽节省 2-5×</li>
-  <li><strong>H200 的 50 MB L2：</strong>可容纳中等大小 KV Cache（batch=1, seq=4096, head=40, headdim=128, FP16 → ~80 MB KV per layer；层间共享 L2 → 对多层模型仍需拆分策略）</li>
+  <li><strong>窗口小于可用 set-aside 且复用充分：</strong>更可能受益。</li>
+  <li><strong>窗口远大于 set-aside：</strong>应降低 <code>hitRatio</code> 或缩小窗口，让不同地址只获得统计意义上的持久倾向，避免 thrashing。</li>
+  <li><strong>收益口径：</strong>只报告实测的 L2 hit rate、DRAM bytes 和 kernel time，不预设固定倍数。</li>
 </ul>
 
 <div class="card">
 <div class="card-title"><span class="badge badge-blue">CUDA 示例</span> 将窗口标记为 L2 persist</div>
-<pre><code>// 步骤 1：设置窗口为持久化访问
-int windowSize = 2 * 1024 * 1024; // 2 MB
-CUaccessPolicyWindow window;
-window.base_ptr  = reinterpret_cast&lt;void*&gt;(kvCachePtr);
-window.num_bytes = windowSize;
-window.hitRatio  = 0.8;  // 低 hitRate 说明应当缩小 persist 区
-window.hitProp   = CU_ACCESS_PROPERTY_PERSISTING;
-window.missProp  = CU_ACCESS_PROPERTY_NORMAL;
+<pre><code>// Runtime API 示例；省略错误检查
+cudaDeviceProp prop{};
+cudaGetDeviceProperties(&amp;prop, device);
 
-// 步骤 2：应用到当前 Kernel
-cuCtxSetCacheConfig(CU_FUNC_CACHE_PREFER_SHARED); // L1 倾向 Shared
-cudaCtxSetPersistingL2CacheSize(/* max persist bytes */ windowSize);
+size_t setAside = std::min(
+    static_cast&lt;size_t&gt;(prop.l2CacheSize * 0.75),
+    static_cast&lt;size_t&gt;(prop.persistingL2CacheMaxSize));
+cudaDeviceSetLimit(cudaLimitPersistingL2CacheSize, setAside);
 
-// 步骤 3：Kernel 执行时 KV Cache 地址自动被 persist
-myAttentionKernel&lt;&lt;&lt;...&gt;&gt;&gt;(kvCachePtr, ...);
+cudaStreamAttrValue attr{};
+attr.accessPolicyWindow.base_ptr  = hotData;
+attr.accessPolicyWindow.num_bytes = std::min(hotBytes,
+    static_cast&lt;size_t&gt;(prop.accessPolicyMaxWindowSize));
+attr.accessPolicyWindow.hitRatio  = 0.8;
+attr.accessPolicyWindow.hitProp   = cudaAccessPropertyPersisting;
+attr.accessPolicyWindow.missProp  = cudaAccessPropertyStreaming;
+cudaStreamSetAttribute(stream, cudaStreamAttributeAccessPolicyWindow, &amp;attr);
+
+myKernel&lt;&lt;&lt;grid, block, 0, stream&gt;&gt;&gt;(hotData);
 </code></pre>
 </div>
 
-<blockquote class="important"><strong>限制：</strong>L2 persist 不是无限的。窗口大小受硬件和驱动限制；且 persist 区域过大意味着驱逐区变小，其他性能关键数据可能被频繁踢出。需要根据 profile 结果（l2tex__hit_rate 等指标）调优。</blockquote>
+<blockquote class="important"><strong>限制：</strong>该机制只影响替换策略。窗口大小受 <code>accessPolicyMaxWindowSize</code> 限制，set-aside 受 <code>persistingL2CacheMaxSize</code> 限制；并发 CUDA context、MIG 和其他流量还会改变可用条件。结束后应把窗口恢复为 normal，并根据所用 Nsight Compute 版本查询真实指标名。</blockquote>
 
 <h3 id="s3-3">3.3 缓存对 GEMM 的影响</h3>
 <p>矩阵乘法 (GEMM) 是现代 AI 最核心算子。L1/L2 在 GEMM 中的角色直接决定了 arithmetic intensity 和 bandwidth utilization：</p>
@@ -736,25 +736,22 @@ myAttentionKernel&lt;&lt;&lt;...&gt;&gt;&gt;(kvCachePtr, ...);
 <h4>权重驻留 (Weight Stationary) 与 L2 复用</h4>
 <p>在推理场景中，模型权重在多次请求间保持不变。<strong>Weight Stationary</strong> 策略利用这一点：</p>
 <ul>
-  <li><strong>理想情况：</strong>整个模型的权重驻留在 L2 中，推理时只需加载激活 (activations) 和 KV Cache</li>
-  <li><strong>H100 50 MB L2：</strong>可容纳约 12.5M FP32 或 25M FP16 参数。小型 MoE Expert 或 LoRA adapter 可完全留在 L2</li>
-  <li><strong>跨 SM 复用：</strong>如果 4 个 SM 同时处理同一层，所有 SM 的 L1 miss 都命中同一个 L2 行——L2 充当<strong>多播缓存</strong>，避免 4 次 DRAM 读取</li>
+  <li><strong>可行目标：</strong>让当前计算阶段反复使用的 tile 或小型 adapter 获得 L2 复用，而不是假设整个大模型常驻 L2。</li>
+  <li><strong>容量边界：</strong>50 MB 理论上可存放约 25M 个 FP16 标量，但实际可用缓存还与其他数据、替换策略和并发流量竞争。</li>
+  <li><strong>跨 SM 复用：</strong>多个 SM 读取相同地址时可能由 L2 复用已有数据；实际 DRAM 事务减少量要由 L2 sectors 与 DRAM bytes 验证。</li>
 </ul>
 
 <div class="card">
-<div class="card-title"><span class="badge badge-yellow">性能量化</span> GEMM 中 L2 hit rate 的带宽放大效应</div>
-<pre><code>// 场景：H100 推理，fp16 GEMM，tile 大小 128×256
-// 每个 tile 128×256×2B = 64 KB
+<div class="card-title"><span class="badge badge-yellow">测量模型</span> GEMM 中判断 L2 复用是否真实发生</div>
+<pre><code>// 不用“tile 字节数 / 峰值带宽”冒充访问延迟。
+// 对基线与优化版本分别记录：
+//   1. kernel duration
+//   2. l2 sectors / L2 hit rate（按当前 Nsight 版本选择指标）
+//   3. dram__bytes.sum
+//   4. achieved occupancy 与 eligible warps
 //
-// 情况 A：权重不在 L2 → 每个 tile 64 KB 从 HBM 读取
-//          HBM 带宽 ~3.35 TB/s → tile 读延迟 ~19 ns (理想)
-//
-// 情况 B：权重在 L2 → 从 L2 读 64 KB
-//          L2 带宽 ~10 TB/s (芯片内部) → tile 读延迟 ~6 ns
-//
-// 情况 C：L2 persist + 多 SM 复用
-//          8 个 SM 各需同一权重 tile
-//          L2 persist: 1×DRAM 读 + 7×L2 hit → 等效带宽放大 8×
+// 只有当 DRAM bytes 下降且 kernel time 同步改善，
+// 才能把收益归因于更好的缓存复用。
 </code></pre>
 </div>
 
@@ -763,54 +760,54 @@ myAttentionKernel&lt;&lt;&lt;...&gt;&gt;&gt;(kvCachePtr, ...);
 <ul>
   <li><strong>SRAM (Shared) → Register → MMA：</strong>Q/K/V tile 经过 Shared Memory 做局部 attention</li>
   <li><strong>L2 用在 tile 加载阶段：</strong>Q tile 从 Global → Shared 搬运时，L2 缓存 Q 的连续滑动窗口</li>
-  <li><strong>不同 head 的 Q tile 在时间上有重叠</strong>——L2 可以命中前一个 head 刚读过的 K/V 区域（multi-head 间的隐式复用）</li>
+  <li><strong>跨 CTA/head 的复用取决于具体实现：</strong>不同 head 通常访问不同 K/V 区域，不能预设它们会命中相同缓存数据。</li>
 </ul>
 
-<blockquote class="note"><strong>FlashAttention-3 (Hopper+)</strong> 更进一步利用 TMA 和异步 WGMMA 指令，让 tile 搬运完全异步化——GEMM 和 tile load 重叠执行。此时<strong>L1 的 bypass/evict 策略</strong>直接决定了异步搬运是否会在计算完成前踢出还在使用中的 tile。</blockquote>
+<blockquote class="note"><strong>FlashAttention-3 一类 Hopper 内核</strong>利用 TMA/WGMMA 等机制重叠搬运与计算。正确性由显式同步和流水阶段保证；cache/eviction hint 只能影响性能，不能替代同步，也不保证数据不会被替换。</blockquote>
 </section>
 
 <!-- ═══════════ SEC 4 ═══════════ -->
 <section id="s4">
 <h2>4. 优化与实践</h2>
 
-<h3>4.1 纹理 vs StructuredBuffer —— 不同的缓存路径</h3>
-<blockquote class="warning">D3D12/HLSL 中，Texture2D 和 StructuredBuffer 走的是<strong>不同的缓存路径</strong>，即使它们访问同一份显存数据。理解这个差异是渲染优化的分水岭。</blockquote>
+<h3>4.1 纹理 vs StructuredBuffer —— 访问语义不同</h3>
+<blockquote class="warning">D3D12/HLSL 中，Texture 与 Buffer 的格式、寻址、过滤和访问语义不同；实现可以为它们选择不同缓存/纹理单元路径，但物理缓存组织按厂商和架构变化。</blockquote>
 
 <div class="table-wrap">
 <table>
-<thead><tr><th>资源类型</th><th>缓存路径</th><th>2D 空间局部性</th><th>典型延迟 (L1 hit)</th><th>适用场景</th></tr></thead>
+<thead><tr><th>资源类型</th><th>API 语义</th><th>局部性来源</th><th>延迟口径</th><th>适用场景</th></tr></thead>
 <tbody>
-<tr><td><strong>Texture2D.Sample()</strong></td><td>Texture Cache (只读) → L2</td><td>Morton/tiled 布局，高</td><td>~28-80 cycles</td><td>图像采样、滤波、Mipmap</td></tr>
-<tr><td><strong>Texture2D.Load()</strong></td><td>Texture Cache 或 L1 (取决于格式)</td><td>同上</td><td>~28-80 cycles</td><td>精确像素读取（无过滤）</td></tr>
-<tr><td><strong>StructuredBuffer.Load()</strong></td><td>L1 → L2（通用数据缓存）</td><td>线性行，低（对 2D 图像）</td><td>~28-80 cycles</td><td>粒子数据、物体列表、UBO</td></tr>
-<tr><td><strong>ByteAddressBuffer.Load()</strong></td><td>L1 → L2（通用数据缓存）</td><td>线性 </td><td>~28-80 cycles</td><td>手动数据打包、raw 访问</td></tr>
+<tr><td><strong>Texture2D.Sample()</strong></td><td>Sampler、过滤、LOD、格式转换</td><td>纹理布局与屏幕/UV 邻域</td><td>按过滤 footprint、格式、命中和架构实测</td><td>图像采样、过滤、Mipmap</td></tr>
+<tr><td><strong>Texture2D.Load()</strong></td><td>整数坐标、不做常规过滤</td><td>纹理布局与相邻坐标</td><td>同上</td><td>精确 texel 读取</td></tr>
+<tr><td><strong>StructuredBuffer.Load()</strong></td><td>结构化元素、显式索引</td><td>数据布局、Lane 地址与 cache reuse</td><td>按合并、命中和依赖实测</td><td>粒子、实例、结构化列表</td></tr>
+<tr><td><strong>ByteAddressBuffer.Load()</strong></td><td>Raw 字节地址与手动解包</td><td>显式地址、对齐和访问跨度</td><td>同上</td><td>打包数据、间接参数、Raw 访问</td></tr>
 </tbody>
 </table>
 </div>
 
 <h4>关键差异</h4>
 <ul>
-  <li>Texture Cache 针对<strong>2D 空间局部性</strong>做了 tile 粒度优化——相邻 2×2 quad 采样大概率命中同一 tile</li>
-  <li>通用 L1 Cache 只按<strong>线性地址</strong>做 128B 缓存行——对 2D 图像数据，相邻行的像素可能相隔数百字节，不落在同一条缓存行</li>
-  <li>将 2D 图像数据放在 <code>StructuredBuffer</code> 中并用线性索引访问 = 放弃了 texture cache 的空间局部性优势</li>
+  <li>纹理访问同时携带格式、维度和采样语义，实现可利用二维邻域；相邻 2×2 quad 是否复用取决于 UV、LOD 和 footprint。</li>
+  <li>Buffer 使用线性寻址；Texture 的实现通常针对二维局部性、格式与采样操作优化。具体 line/tile 组织是厂商与架构细节，不写死为“Buffer 必然 128B”。</li>
+  <li>把图像放入 Buffer 意味着过滤、LOD、边界和布局由应用实现；它可能适合自定义算法，但不应假定必然更慢或必然经过某个固定缓存。</li>
 </ul>
 
-<blockquote class="note"><strong>经验法则：</strong>2D/3D 图像数据用 Texture；1D 列表/粒子/实例数据用 StructuredBuffer 或 ByteAddressBuffer。交叉使用只会丢失缓存优势，不会产生正确性错误。</blockquote>
+<blockquote class="note"><strong>经验法则：</strong>需要采样/LOD/格式语义的 2D/3D 数据优先 Texture；结构化列表和手动打包优先 Buffer。跨用法选择时比较正确性复杂度、实际请求、DRAM bytes 与总时间，而不是只凭“缓存路径”命名。</blockquote>
 
-<h3>4.2 只读缓存路径 (Read-Only Cache)</h3>
-<p>NVIDIA GPU 在 L1 之外有一条<strong>独立的只读数据缓存路径</strong>，用于服务特定类型的访问：</p>
+<h3>4.2 只读访问语义与实现路径</h3>
+<p>只读、常量、纹理和普通 Buffer 访问在 API 与 ISA 中具有不同语义；但它们是否使用独立缓存、统一 L1/Texture 存储或某条专用管线会随 GPU 代际与驱动变化。应用可以依赖资源类型与同步规则，不能依赖一个跨厂商固定的物理路径。</p>
 <div class="table-wrap">
 <table>
-<thead><tr><th>访问模式</th><th>缓存路径</th><th>HLSL 对应</th></tr></thead>
+<thead><tr><th>访问模式</th><th>可依赖的语义</th><th>不可写死的实现</th></tr></thead>
 <tbody>
-<tr><td><strong>常量缓冲区 (CBV)</strong></td><td>独立 Uniform Cache (只读) → 极低延迟</td><td><code>cbuffer</code> / <code>ConstantBuffer&lt;T&gt;</code></td></tr>
-<tr><td><strong>纹理只读采样</strong></td><td>Texture Cache (只读)</td><td><code>Texture2D.Sample()</code></td></tr>
-<tr><td><strong>StructuredBuffer 只读</strong></td><td>L1 数据缓存 (只读路径, 可被标记 bypass)</td><td><code>StructuredBuffer&lt;T&gt;</code> (SRV)</td></tr>
-<tr><td><strong>UAV 读写</strong></td><td>L1 数据缓存 (write-back/streaming)</td><td><code>RWStructuredBuffer&lt;T&gt;</code> (UAV)</td></tr>
+<tr><td><strong>CBV / cbuffer</strong></td><td>只读常量资源；访问一致性与大小受 D3D12/HLSL 规则约束</td><td>是否命中 uniform/constant cache、广播代价和固定延迟</td></tr>
+<tr><td><strong>Texture + Sampler</strong></td><td>格式转换、寻址、过滤、LOD 与采样语义</td><td>Texture Cache 是否与 L1 共享物理 SRAM</td></tr>
+<tr><td><strong>StructuredBuffer / SRV</strong></td><td>只读结构化元素与显式索引</td><td>驱动选择的 load operator、L1 bypass 或 cache policy</td></tr>
+<tr><td><strong>RW* / UAV</strong></td><td>允许读写；顺序与可见性由 barrier、原子和内存模型建立</td><td>固定 write-back/write-through 策略或必经某一级缓存</td></tr>
 </tbody>
 </table>
 </div>
-<blockquote class="note">在 CUDA 中 <code>const __restrict__</code> 和 <code>__ldg()</code> 指令可以显式使用只读路径。<strong>D3D12/HLSL 中该行为由驱动自动选择</strong>——通过 SRV 描述的只读资源天然走只读路径。</blockquote>
+<blockquote class="note">CUDA 提供 <code>__ldg()</code>、cache operator 和访问策略等文档化机制，但其物理映射仍按 Compute Capability 变化。D3D12/HLSL 的 SRV 表达“不可由该视图写入”，并不承诺某个名为“只读缓存”的独立硬件；应使用目标 GPU 的 ISA 与 profiler 验证。</blockquote>
 
 <h3>4.3 缓存友好的数据布局</h3>
 <div class="card">
@@ -819,15 +816,15 @@ myAttentionKernel&lt;&lt;&lt;...&gt;&gt;&gt;(kvCachePtr, ...);
 struct Particle { float3 pos; float3 vel; float life; float size; };
 StructuredBuffer&lt;Particle&gt; Particles;  // sizeof(Particle) = 40 bytes
 
-// Warp 仅访问 .pos.x → stride = 40 → 32 Lane 需要 32× 128B 事务
+// Warp 仅访问 .pos.x → stride = 40；会覆盖很多 32B 区段并产生明显 over-fetch
 float3 p = Particles[tid].pos;        // 合并效率极差
 
 // ✅ SoA (Struct of Arrays) — 连续访问，完美合并
 StructuredBuffer&lt;float3&gt; ParticlePositions;  // 紧密排列
 StructuredBuffer&lt;float3&gt; ParticleVelocities;
 
-// Warp 访问 .pos.x → stride = 12 (float3) → 连续 32 floats
-// = 3 条 128B 缓存行 = 完美合并
+// Warp 读取连续 float3 → 覆盖连续 384B；通常比 40B stride 更容易合并
+// 若只需要 x 分量，最好进一步拆为 StructuredBuffer<float>
 float3 p = ParticlePositions[tid];</code></pre>
 </div>
 
@@ -851,14 +848,14 @@ void CSWithPrefetch(uint3 tid : SV_DispatchThreadID)
 <table>
 <thead><tr><th>约束</th><th>表现</th><th>优化方向</th></tr></thead>
 <tbody>
-<tr><td><strong>L2 容量不足</strong></td><td>数据在 L2 中被频繁换入换出（thrashing）；L2 hit rate 波动大</td><td>减少工作集；使用 L2 residency 锁定热数据（CUDA）；分割 pass 降低每 pass 临时数据量</td></tr>
+<tr><td><strong>L2 容量不足</strong></td><td>数据在 L2 中被频繁换入换出（thrashing）；L2 hit rate 波动大</td><td>减少工作集；对适合的热窗口设置 persisting 倾向（CUDA）；分割 pass 降低每 pass 临时数据量</td></tr>
 <tr><td><strong>L2 带宽不足</strong></td><td>L2 吞吐饱和；即使 L2 hit，多 SM 同时访问 L2 也形成排队延迟</td><td>利用 Shared Memory 减少 L2 访问；分散访问到不同 L2 bank/slice</td></tr>
 <tr><td><strong>L1 污染</strong></td><td>大块 streaming 数据把有用的 L1 数据踢出</td><td>CUDA: streaming load (<code>__ldcs</code>)；HLSL: 利用 Texture vs Buffer 选择合适路径</td></tr>
 </tbody>
 </table>
 </div>
 
-<blockquote class="important"><strong>NVIDIA Nsight 关键指标：</strong><code>l1tex__t_sectors_lookup_l1_hit_rate</code>（L1 hit rate），<code>l2tex__t_sectors_lookup_l2_hit_rate</code>（L2 hit rate），<code>dram__bytes.sum</code>（实际 DRAM 吞吐）。<strong>永远不要猜测瓶颈——Nsight 直接告诉你数据在哪一级被服务。</strong></blockquote>
+<blockquote class="important"><strong>Nsight Compute 分析方法：</strong>可从 L1/L2 sector 命中率、请求/sector 数与 DRAM bytes 一起入手；具体 metric 名会随版本、芯片和 metric set 变化，先用 <code>ncu --query-metrics</code> 或 UI 查询当前支持项。Counter 是诊断证据而不是自动结论，还需结合 kernel 时间、stall、依赖、占用率与采样重放开销解释。</blockquote>
 </section>
 
 <!-- ═══════════ SEC 5 ═══════════ -->
@@ -885,6 +882,7 @@ void CSWithPrefetch(uint3 tid : SV_DispatchThreadID)
 <tr><td>L2 Persistence API</td><td><a href="https://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html#l2-persistence" target="_blank" rel="noopener">CUDA L2 Persistence</a></td></tr>
 <tr><td>DCC / Delta Color Compression</td><td><a href="https://gpuopen.com" target="_blank" rel="noopener">AMD GPUOpen · DCC</a></td></tr>
 <tr><td>Nsight 性能分析指标</td><td><a href="https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html" target="_blank" rel="noopener">NVIDIA Nsight Compute Profiling Guide</a></td></tr>
+<tr><td>D3D12 Sampler Feedback</td><td><a href="https://microsoft.github.io/DirectX-Specs/d3d/SamplerFeedback.html" target="_blank" rel="noopener">Microsoft DirectX Specs — Sampler Feedback</a></td></tr>
 <tr><td>FlashAttention</td><td><a href="https://arxiv.org/abs/2205.14135" target="_blank" rel="noopener">Dao et al., "FlashAttention: Fast and Memory-Efficient Exact Attention"</a></td></tr>
 <tr><td>FlashAttention-3</td><td><a href="https://arxiv.org/abs/2407.08608" target="_blank" rel="noopener">Shah et al., "FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision"</a></td></tr>
 <tr><td>Morton/Tiled 纹理布局</td><td><a href="https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#texture-operations" target="_blank" rel="noopener">NVIDIA PTX ISA — Texture Operations</a></td></tr>

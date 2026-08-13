@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="解释 GPU GEMM、Tensor/Matrix 指令、Attention、KV Cache、训练内存、低精度与量化的性能和正确性边界。">
+  <meta name="content-status" content="reviewed"><meta name="last-reviewed" content="2026-08-13"><meta name="content-scope" content="通用 AI Kernel 方法；产品峰值和数据类型能力必须按具体 SKU 与库版本查询">
+  <title>GPU AI Kernel、精度与量化</title>
+  <link rel="stylesheet" href="./styles.css"><script src="./site-data.js" defer></script><script src="./site.js" defer></script>
+</head>
+<body class="knowledge-page">
+  <header class="article-header"><div class="article-shell"><p class="kicker">AI · GEMM · ATTENTION · NUMERICS</p><h1>AI Kernel、精度与量化</h1><p class="article-lede">AI 性能不是“Tensor Core 峰值”一个数字。矩阵形状、数据搬运、融合、精度、缩放、KV Cache、通信以及批次共同决定端到端吞吐和延迟。</p></div></header>
+  <main id="main-content"><div class="article-shell article-layout">
+    <nav class="article-toc" aria-label="本页目录"><strong>本页目录</strong><a href="#gemm">1. GEMM 主链路</a><a href="#roofline">2. 算术强度</a><a href="#attention">3. Attention</a><a href="#inference">4. Prefill / Decode</a><a href="#precision">5. 精度与量化</a><a href="#training">6. 训练内存</a><a href="#benchmark">7. 基准方法</a><a href="#sources">依据</a></nav>
+    <article>
+      <section id="gemm"><h2>1. GEMM：从 HBM Tile 到矩阵指令</h2>
+        <p>多数密集层最终归约为 <code>C = A × B + C</code> 或 Batched GEMM。高性能实现通常在多个层级分块：</p>
+        <div class="pipeline"><span>HBM / GDDR</span><i>→</i><span>L2 Tile</span><i>→</i><span>Shared / LDS / SLM</span><i>→</i><span>Register Fragment</span><i>→</i><span>MMA / Matrix Engine</span><i>→</i><span>融合 Epilogue</span></div>
+        <div class="cards"><div class="k-card"><h3>Tile 形状</h3><p>M/N/K 分块决定加载复用、并行度和尾块浪费；最佳形状依矩阵尺寸、精度和 GPU 架构而变。</p></div><div class="k-card"><h3>软件流水</h3><p>双缓冲、异步拷贝与多 stage 尝试把下一 Tile 的搬运与当前 Tile 的计算重叠，但会增加 Shared 和寄存器压力。</p></div><div class="k-card"><h3>Accumulator</h3><p>输入存储精度、乘法精度和累加精度可以不同。性能标签必须同时写明三者及稀疏口径。</p></div><div class="k-card"><h3>Epilogue 融合</h3><p>Bias、Activation、Scale、Residual 或 Quantize 若与 GEMM 输出融合，可减少中间结果的 HBM 往返。</p></div></div>
+        <div class="callout warning"><strong>Matrix 单元利用率不是默认满载。</strong>小矩阵、不规则维度、K 太短、Batch 太低、布局转换、动态 Shape、寄存器 Spill 或融合过度都可能让通用 ALU、加载管线或启动开销占主导。</div>
+      </section>
+      <section id="roofline"><h2>2. Roofline 先分类，再深入</h2>
+        <pre><code>Arithmetic Intensity = useful_operations / bytes_moved
+Performance_upper_bound = min(compute_peak, memory_bandwidth × arithmetic_intensity)
+
+// 峰值必须与实际精度、dense/sparse、时钟和统计口径一致。
+// bytes_moved 应尽量用 profiler 的实际层级流量，而非只看张量逻辑大小。</code></pre>
+        <p>Roofline 是上界模型，不解释全部延迟、依赖链、Wave 发散、Barrier 或 kernel launch 空洞。分类后继续看：是 HBM、L2、Shared、指令发射、矩阵管线，还是 Host/通信供给先饱和。</p>
+        <div class="table-scroll"><table><thead><tr><th>观测</th><th>更可能的方向</th><th>下一步证据</th></tr></thead><tbody><tr><td>HBM 吞吐接近可达上限，计算低</td><td>带宽受限</td><td>实际 bytes、cache hit、合并、融合前后流量</td></tr><tr><td>矩阵管线高，HBM 不高</td><td>计算受限</td><td>指令 shape、active cycles、尾块和精度</td></tr><tr><td>两者都低</td><td>延迟/粒度/调度/同步</td><td>launch gap、stall、occupancy、依赖和 CPU timeline</td></tr><tr><td>单卡快，多卡不扩展</td><td>通信或负载不均</td><td>collective timeline、拓扑、重叠和每 rank 工作量</td></tr></tbody></table></div>
+      </section>
+      <section id="attention"><h2>3. Attention 的瓶颈是数学与 I/O 的组合</h2>
+        <div class="pipeline"><span>QKᵀ</span><i>→</i><span>Scale / Mask</span><i>→</i><span>Softmax</span><i>→</i><span>P·V</span><i>→</i><span>Output</span></div>
+        <p>朴素实现会把大的 score/probability 中间矩阵写入外部显存。FlashAttention 的核心是 I/O-aware tiling：在片上 SRAM 中分块计算精确 Attention，并用在线 Softmax 避免完整中间矩阵的 HBM 往返。它改变数据流，不是把标准 Attention 偷换成近似算法。</p>
+        <ul><li>序列长度、Head Dimension、Head 数、Causal Mask、Dropout、布局和精度都会影响可用 kernel。</li><li>“FlashAttention”是算法家族与多代实现，不等于所有框架、形状和 GPU 上固定加速倍数。</li><li>融合减少中间流量，却可能增加寄存器/Shared 压力；超过资源甜点后需要重新切 Tile。</li></ul>
+      </section>
+      <section id="inference"><h2>4. Prefill 与 Decode 要分开建模</h2>
+        <div class="table-scroll"><table><thead><tr><th>阶段</th><th>典型并行结构</th><th>常见约束</th><th>关键变量</th></tr></thead><tbody><tr><td>Prefill</td><td>一次处理多个 Prompt Token，大 GEMM/Attention</td><td>计算与 Attention I/O 均可能重要</td><td>输入长度、Batch、隐藏维、融合路径</td></tr><tr><td>Decode</td><td>每步生成少量新 Token，反复读权重与 KV</td><td>低 Batch 时常受带宽、延迟和小矩阵效率限制</td><td>并发请求、KV 长度、量化、调度策略</td></tr><tr><td>Continuous Batching</td><td>动态合并不同请求</td><td>提高利用率但引入排队和碎片</td><td>TTFT、TPOT、吞吐与尾延迟目标</td></tr><tr><td>Speculative Decode</td><td>草稿模型提出，多 Token 验证</td><td>收益取决于接受率和验证开销</td><td>模型配对、序列分布、端到端延迟</td></tr></tbody></table></div>
+        <h3>KV Cache 容量模型</h3>
+        <pre><code>KV_bytes ≈ batch × sequence × layers × 2(K,V)
+           × kv_heads × head_dim × bytes_per_element
+
+// GQA/MQA 使用 kv_heads，而不是无条件使用 query_heads。
+// 分页元数据、对齐、量化 scale 和碎片还会增加额外开销。</code></pre>
+        <div class="callout"><strong>Batch 不会复制一遍权重。</strong>同一常驻模型可在 Batch 内复用权重读取，但激活、KV Cache 和临时工作区会随请求规模增长。显存估算必须把静态权重与动态状态分开。</div>
+      </section>
+      <section id="precision"><h2>5. 低精度不是只改 bytes/element</h2>
+        <div class="table-scroll"><table><thead><tr><th>格式族</th><th>核心取舍</th><th>必须记录</th></tr></thead><tbody><tr><td>FP32 / TF32 路径</td><td>范围、尾数和矩阵吞吐之间取舍；TF32 是特定矩阵计算模式，不是存储类型的同义词</td><td>输入存储、乘法行为、累加与允许误差</td></tr><tr><td>FP16 / BF16</td><td>FP16 尾数更多、范围较窄；BF16 范围更接近 FP32、尾数更少</td><td>Loss Scaling、累加类型、溢出/下溢</td></tr><tr><td>FP8 家族</td><td>E4M3 与 E5M2 的范围/精度不同</td><td>per-tensor/channel scale、amax 历史、主权重、累加</td></tr><tr><td>INT8 / INT4</td><td>更低存储与带宽，量化误差和解量化成本更高</td><td>对称/非对称、group size、zero point、scale 精度、校准集</td></tr><tr><td>FP4 / 更低位</td><td>强依赖硬件、kernel 和训练/校准配方</td><td>具体编码、block scaling、fallback 算子和质量评测</td></tr></tbody></table></div>
+        <p>端到端报告至少包含：模型、数据集、任务指标、校准/微调方法、排除算子、Scale 粒度、输入/输出/累加精度、硬件、库版本和延迟分位数。只写“4-bit 几乎无损”不具备可复核性。</p>
+      </section>
+      <section id="training"><h2>6. 训练内存：不要再用固定“每参数字节数”覆盖全部系统</h2>
+        <p>一个基础账本可以从下列组成开始，但 ZeRO/FSDP、Tensor/Sequence/Pipeline Parallel、Offload、重计算和优化器实现会改变每张 GPU 的占用：</p>
+        <div class="table-scroll"><table><thead><tr><th>组成</th><th>依赖因素</th><th>可优化方向</th></tr></thead><tbody><tr><td>参数</td><td>存储精度、主权重、副本与分片</td><td>低精度、Sharding、Offload</td></tr><tr><td>梯度</td><td>梯度精度、Accumulation、Bucket 和分片</td><td>Reduce-Scatter、分片、Bucket 调优</td></tr><tr><td>优化器状态</td><td>优化器种类；Adam 常含一阶/二阶状态，但实现精度和副本不同</td><td>低精度状态、8-bit optimizer、Sharding</td></tr><tr><td>激活</td><td>Batch、序列、层、保存点和融合</td><td>Activation Checkpointing、Sequence Parallel、融合</td></tr><tr><td>临时工作区</td><td>算子算法、编译器规划、通信 Bucket</td><td>算法选择、内存池、生命周期复用</td></tr><tr><td>碎片与框架缓存</td><td>Allocator、Shape 波动和峰值生命周期</td><td>稳定 Shape、预分配、记录 reserved 与 allocated</td></tr></tbody></table></div>
+        <div class="callout warning"><strong>Checkpointing 主要交换的是计算与激活内存。</strong>它可能间接改变 kernel 形状或峰值寄存器压力，但不是“把寄存器保存到 HBM”的机制，也不直接解决单个 kernel 的 register spill。</div>
+      </section>
+      <section id="benchmark"><h2>7. 一份可信的 AI 基准至少要有什么</h2>
+        <ol><li><strong>问题定义：</strong>训练/推理、Prefill/Decode、吞吐/延迟/能耗/质量哪个是目标。</li><li><strong>Shape：</strong>Batch、Sequence、隐藏维、Head、稀疏模式和动态 Shape 分布。</li><li><strong>数值：</strong>输入/权重/累加/输出精度、量化 Scale、容差和质量指标。</li><li><strong>系统：</strong>GPU 完整 SKU/形态/数量、功耗上限、CPU、互联、驱动、Runtime、库和框架版本。</li><li><strong>测量：</strong>Warm-up、样本数、同步位置、P50/P95/P99、是否含数据准备/通信、峰值内存。</li><li><strong>证据：</strong>Profiler 捕获、编译产物 Hash、命令行和未通过的正确性测试。</li></ol>
+        <pre><code>workload_id, model, phase, batch, sequence, precision
+gpu_sku, gpu_count, driver, runtime, library_commit
+latency_p50_ms, latency_p95_ms, throughput, peak_memory_bytes
+quality_metric, quality_value, profiler_artifact, run_timestamp</code></pre>
+      </section>
+      <section id="sources"><h2>依据与继续阅读</h2><ul class="source-list"><li><a href="https://arxiv.org/abs/2205.14135" target="_blank" rel="noopener noreferrer">FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness</a> — 原始论文与 I/O-aware tiling。</li><li><a href="https://docs.nvidia.com/cuda/cuda-programming-guide/01-introduction/programming-model.html" target="_blank" rel="noopener noreferrer">CUDA Programming Guide: Programming Model</a> — 线程、片上存储与矩阵计算的基础边界。</li><li><a href="https://docs.nvidia.com/deeplearning/transformer-engine/user-guide/index.html" target="_blank" rel="noopener noreferrer">NVIDIA Transformer Engine User Guide</a> — FP8/低精度缩放与配方（厂商实现）。</li><li><a href="https://rocm.docs.amd.com/projects/HIP/en/develop/understand/hardware_implementation.html" target="_blank" rel="noopener noreferrer">AMD HIP Hardware Implementation</a> — Wavefront、矩阵/存储层级术语。</li></ul></section>
+    </article>
+  </div></main>
+  <footer class="article-footer"><div class="article-shell">内容版本 2.0.0 · 最后技术复核 2026-08-13 · 所有峰值和加速比必须标注精度、dense/sparse、SKU 与软件版本。</div></footer>
+</body></html>

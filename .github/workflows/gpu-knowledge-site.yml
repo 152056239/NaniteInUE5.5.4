@@ -1,0 +1,34 @@
+name: GPU knowledge site integrity
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "gpu-knowledge-site/**"
+      - ".github/workflows/gpu-knowledge-site.yml"
+  pull_request:
+    paths:
+      - "gpu-knowledge-site/**"
+      - ".github/workflows/gpu-knowledge-site.yml"
+  schedule:
+    - cron: "17 3 1 * *"
+
+permissions:
+  contents: read
+
+jobs:
+  offline-integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate page registry, metadata, facts and local links
+        run: python3 gpu-knowledge-site/check_site.py
+      - name: Probe external references on the monthly schedule
+        if: github.event_name == 'schedule'
+        run: python3 gpu-knowledge-site/check_site.py --external

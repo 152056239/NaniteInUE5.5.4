@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# Sitemap is generated at deployment time because this repository does not
+# assume a public origin or canonical domain.

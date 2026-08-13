@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="从执行顺序、内存可见性、作用域、Barrier、原子操作、虚拟内存与驻留解释 GPU 内存模型。">
+  <meta name="content-status" content="reviewed">
+  <meta name="last-reviewed" content="2026-08-13">
+  <meta name="content-scope" content="D3D12/HLSL 与 CUDA 为主；API 语义和硬件实现分层描述">
+  <title>GPU 同步、内存模型与虚拟内存</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./site-data.js" defer></script>
+  <script src="./site.js" defer></script>
+</head>
+<body class="knowledge-page">
+  <header class="article-header"><div class="article-shell">
+    <p class="kicker">SYSTEMS · MEMORY CORRECTNESS</p>
+    <h1>同步、内存模型与虚拟内存</h1>
+    <p class="article-lede">把三个经常被混在一起的问题拆开：工作何时执行、写入何时对谁可见、虚拟地址背后的物理页此刻在哪里。缓存命中、Barrier 和资源驻留解决的是不同层的问题。</p>
+  </div></header>
+  <main id="main-content">
+    <div class="article-shell article-layout">
+      <nav class="article-toc" aria-label="本页目录"><strong>本页目录</strong>
+        <a href="#contract">1. 正确性契约</a><a href="#barriers">2. Barrier 拆解</a><a href="#scopes">3. 作用域与原子</a><a href="#virtual">4. 虚拟内存</a><a href="#residency">5. 驻留与迁移</a><a href="#debug">6. 调试方法</a><a href="#sources">官方依据</a>
+      </nav>
+      <article>
+        <section id="contract">
+          <h2>1. 正确性先于性能：四个问题</h2>
+          <div class="cards">
+            <div class="k-card"><h3>执行依赖</h3><p>消费者能否在生产者完成之前启动？队列顺序、Fence、Event、组屏障和 API Barrier 都可能参与，但作用范围不同。</p></div>
+            <div class="k-card"><h3>内存可见性</h3><p>生产者的写入是否已对指定消费者和访问类型可见？“同一 L2”不自动建立 happens-before。</p></div>
+            <div class="k-card"><h3>资源解释</h3><p>同一字节接下来被当作 UAV、SRV、Render Target 还是 Copy 源？图形 API 还要表达布局或状态变化。</p></div>
+            <div class="k-card"><h3>物理驻留</h3><p>虚拟地址有效不代表物理页位于最快的本地显存；缺页、迁移、逐出和远程访问都可能带来长尾。</p></div>
+          </div>
+          <div class="callout danger"><strong>常见错误：</strong>用 CPU 线程的直觉推断 GPU ThreadGroup 的执行顺序；用 Cache Flush 代替同步；看到地址相同就认为 CPU/GPU 或多 GPU 已经一致。正确做法是先确定生产者、消费者、访问类型和作用域，再选择 API 原语。</div>
+          <div class="table-scroll"><table>
+            <thead><tr><th>Hazard</th><th>含义</th><th>需要表达的依赖</th></tr></thead>
+            <tbody><tr><td>RAW</td><td>Read After Write</td><td>读必须看到先前写入</td></tr><tr><td>WAR</td><td>Write After Read</td><td>覆盖不能破坏尚未完成的读取</td></tr><tr><td>WAW</td><td>Write After Write</td><td>最终写入顺序必须确定</td></tr><tr><td>别名 Hazard</td><td>不同资源/视图复用同一物理内存</td><td>旧解释结束后才能采用新解释</td></tr></tbody>
+          </table></div>
+        </section>
+
+        <section id="barriers">
+          <h2>2. Barrier 不是单一动作</h2>
+          <p>D3D12 Enhanced Barriers 将同步范围、访问类型和纹理布局显式拆开，这是一种很好的通用分析框架：</p>
+          <div class="pipeline"><span>生产者执行</span><i>→</i><span>Sync before</span><i>→</i><span>Access before</span><i>→</i><span>布局/状态转换</span><i>→</i><span>Access after</span><i>→</i><span>Sync after</span><i>→</i><span>消费者执行</span></div>
+          <ul>
+            <li><strong>Execution barrier：</strong>约束前后工作的执行关系，不必等价于整张 GPU 空闲。</li>
+            <li><strong>Memory barrier：</strong>让指定范围的写对指定访问可见；范围过宽会损失并行性，过窄会留下数据竞争。</li>
+            <li><strong>Layout transition：</strong>改变纹理的使用/压缩布局；这是图形资源语义，不应套到普通 CPU 内存模型上。</li>
+          </ul>
+          <h3>HLSL 组内屏障</h3>
+          <pre><code>groupshared uint tile[256];
+
+tile[SV_GroupIndex] = value;
+GroupMemoryBarrierWithGroupSync(); // 组内到达 + groupshared 可见性
+uint neighbor = tile[(SV_GroupIndex + 1) &amp; 255];</code></pre>
+          <p>普通 ThreadGroup 屏障只覆盖当前组。不同 ThreadGroup 之间不能通过“自旋等标志位”假定彼此会被调度；跨组阶段通常拆成多个 Dispatch，并在 API/队列层建立依赖。</p>
+          <div class="callout warning"><strong>条件屏障风险：</strong>如果不是组内所有应参与线程都到达带同步的屏障，程序可能挂起或产生未定义行为。把 Barrier 放进非一致分支前，必须证明控制流在参与范围内一致。</div>
+        </section>
+
+        <section id="scopes">
+          <h2>3. 作用域、顺序与原子操作</h2>
+          <p>原子操作保证的是某个位置的不可分割读改写；它不自动让周围所有普通内存访问按你期望的顺序可见。需要同时回答：</p>
+          <ol>
+            <li>原子顺序是什么：relaxed、acquire、release 或更强？</li>
+            <li>作用域是什么：线程、子组、ThreadGroup、设备还是系统？</li>
+            <li>被发布的数据和标志位是否使用了匹配的 release/acquire 关系？</li>
+          </ol>
+          <div class="table-scroll"><table>
+            <thead><tr><th>范围</th><th>适合的通信</th><th>不能假设</th></tr></thead>
+            <tbody><tr><td>Warp/Wave/Subgroup</td><td>投票、Shuffle、局部归约</td><td>所有语言都固定 32 Lane；任意分支仍隐式锁步</td></tr><tr><td>ThreadGroup/Block</td><td>Shared/LDS/SLM 数据交换</td><td>可见到其他组</td></tr><tr><td>Device</td><td>同一 GPU 的全局内存发布</td><td>自动同步 Host 或 Peer GPU</td></tr><tr><td>System</td><td>在平台支持的前提下与 CPU/其他设备协调</td><td>所有拓扑都硬件一致、没有迁移成本</td></tr></tbody>
+          </table></div>
+        </section>
+
+        <section id="virtual">
+          <h2>4. 虚拟地址不是物理位置</h2>
+          <p>GPU 和 CPU 一样通过页表把虚拟地址翻译到物理页，TLB 缓存最近的翻译。地址空间统一（UVA）只说明指针处在统一的虚拟地址体系中；它不等于内存统一、硬件缓存一致或访问成本相同。</p>
+          <div class="pipeline"><span>虚拟地址</span><i>→</i><span>TLB 查询</span><i>→</i><span>页表遍历/缺页</span><i>→</i><span>物理页位置</span><i>→</i><span>本地 HBM/GDDR、系统内存或 Peer</span></div>
+          <div class="cards">
+            <div class="k-card"><h3>页粒度</h3><p>页越大，TLB 覆盖更高；但迁移和内部碎片粒度也更大。具体页尺寸属于平台与驱动实现，不能给所有 GPU 写死一个值。</p></div>
+            <div class="k-card"><h3>地址稳定性</h3><p>虚拟地址可在物理页迁移后保持不变，这是虚拟内存的价值；性能诊断仍需知道访问发生在何处。</p></div>
+            <div class="k-card"><h3>Sparse/Tiled</h3><p>保留大虚拟范围、只为需要的 tile 映射物理页，适合虚拟纹理和超大数据集；应用必须维护映射生命周期。</p></div>
+            <div class="k-card"><h3>Resizable BAR</h3><p>它改变 CPU 可映射 GPU BAR 的窗口能力，不会把离散显存变成与 CPU DRAM 等价的低延迟一致内存。</p></div>
+          </div>
+        </section>
+
+        <section id="residency">
+          <h2>5. 驻留、迁移与 Oversubscription</h2>
+          <p>Unified Memory 可以让运行时或硬件管理可访问性和迁移，但官方指南同样强调：性能通常在数据驻留于访问它的处理器本地内存时最好。工作集超过显存并不意味着程序必然失败，也不意味着性能可线性外推。</p>
+          <div class="table-scroll"><table>
+            <thead><tr><th>模式</th><th>优势</th><th>主要风险</th><th>应观察</th></tr></thead>
+            <tbody><tr><td>显式 Device Allocation + Copy</td><td>位置和时机最可控</td><td>生命周期复杂、容易串行化</td><td>Copy/Compute 重叠、链路吞吐</td></tr><tr><td>Managed/Unified Memory</td><td>统一访问模型、可按需迁移</td><td>缺页抖动、错误 hint 反而变慢</td><td>迁移字节、缺页、远程访问</td></tr><tr><td>Mapped Host Memory</td><td>避免显式副本，适合少量/一次性访问</td><td>离散 GPU 上通常受互联延迟与带宽限制</td><td>访问次数、事务粒度、拓扑</td></tr><tr><td>Sparse Residency</td><td>虚拟范围可大于当前物理提交</td><td>页表更新与缺页策略由应用承担</td><td>工作集、tile 命中、提交峰值</td></tr></tbody>
+          </table></div>
+        </section>
+
+        <section id="debug">
+          <h2>6. 从“画面偶发错误”到可证伪实验</h2>
+          <ol>
+            <li>记录生产者/消费者、队列、资源子范围、前后访问类型和期望顺序。</li>
+            <li>先用最保守的全范围同步验证正确性；若错误仍在，优先排查越界、生命周期和竞态。</li>
+            <li>逐步缩小 Sync/Access 范围，每次只改一个维度，并保留 GPU validation 与时间线证据。</li>
+            <li>性能问题另行测量：Barrier 等待、队列空洞、缺页、迁移字节和 TLB/Cache 指标不能互相替代。</li>
+          </ol>
+          <pre><code>Producer: queue=?, stage=?, access=?, resource=[offset,size]
+Consumer: queue=?, stage=?, access=?, resource=[offset,size]
+Required: execution order / visibility / layout / residency
+Evidence: validation result + GPU timeline + repeatable output hash</code></pre>
+        </section>
+
+        <section id="sources">
+          <h2>官方依据与继续阅读</h2>
+          <ul class="source-list">
+            <li><a href="https://microsoft.github.io/DirectX-Specs/d3d/D3D12EnhancedBarriers.html" target="_blank" rel="noopener noreferrer">Microsoft DirectX Specs: D3D12 Enhanced Barriers</a> — Sync、Access 与 Layout 的规范语义。</li>
+            <li><a href="https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/understanding-memory.html" target="_blank" rel="noopener noreferrer">CUDA Programming Guide: Unified and System Memory</a> — UVA、Unified Memory 与 mapped memory 的区别。</li>
+            <li><a href="https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/unified-memory.html" target="_blank" rel="noopener noreferrer">CUDA Programming Guide: Unified Memory</a> — Paging、迁移和性能提示。</li>
+            <li><a href="https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/virtual-memory-management.html" target="_blank" rel="noopener noreferrer">CUDA Programming Guide: Virtual Memory Management</a> — 低层 VMM API 与地址映射。</li>
+          </ul>
+        </section>
+      </article>
+    </div>
+  </main>
+  <footer class="article-footer"><div class="article-shell">内容版本 2.0.0 · 最后技术复核 2026-08-13 · 数值与 API 行为需按目标 OS、驱动和硬件再次确认。</div></footer>
+</body>
+</html>

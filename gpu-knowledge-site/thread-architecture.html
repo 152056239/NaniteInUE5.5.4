@@ -3,6 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="D3D12/HLSL 与 NVIDIA Turing 基准下的 ThreadGroup、Warp/Wave、SM 驻留、occupancy 和同步边界。">
+<meta name="content-status" content="reviewed">
+<meta name="last-reviewed" content="2026-08-13">
+<meta name="content-scope" content="D3D12/HLSL 通用语义与 NVIDIA Turing 实现分开说明；其他架构需重新查询限制">
 <title>GPU Compute 线程架构手册（完整版）— D3D12/HLSL · NVIDIA Turing基准 · 多代对比</title>
 <style>
 :root {
@@ -288,6 +292,8 @@ tr:hover{background:rgba(8,127,123,.04)}
 }
 </style>
 <link rel="stylesheet" href="./styles.css">
+<script src="./site-data.js" defer></script>
+<script src="./site.js" defer></script>
 </head>
 <body>
 
@@ -311,7 +317,7 @@ tr:hover{background:rgba(8,127,123,.04)}
     <a href="#sec2-2" class="l2">ThreadGroup（线程块）</a>
     <a href="#sec2-3" class="l2">Warp（线程束）</a>
     <a href="#sec2-4" class="l2">Thread（逻辑线程）</a>
-    <a href="#sec3" class="l1">3. SM 资源约束 & Occupancy</a>
+    <a href="#sec3" class="l1">3. SM 资源约束 &amp; Occupancy</a>
     <a href="#sec3-1" class="l2">变量速查表</a>
     <a href="#sec3-2" class="l2">五大约束框架</a>
     <a href="#sec3-4" class="l2">案例对比 (8KB vs 16KB)</a>
@@ -444,7 +450,7 @@ void CSDownsample(
     Shared[gi] = Input[tid.xy];       // gi=0..255
     GroupMemoryBarrierWithGroupSync();
 
-    if (ltid.x < 4 && ltid.y < 4) {  // 前4×4线程干活
+    if (ltid.x &lt; 4 &amp;&amp; ltid.y &lt; 4) {  // 前4×4线程干活
         float avg = ...;
         Output[gid.xy * 4 + ltid.xy] = avg;
     }
@@ -658,12 +664,12 @@ SV_GroupIndex              →  gl_LocalInvocationIndex
 <tr><td>Kepler GK110</td><td>3.5</td><td>65,536</td><td>256 KB</td><td>64</td><td>255</td></tr>
 <tr><td>Maxwell</td><td>5.x</td><td>65,536</td><td>256 KB</td><td>64</td><td>255</td></tr>
 <tr><td>Pascal</td><td>6.x</td><td>65,536</td><td>256 KB</td><td>64</td><td>255</td></tr>
-<tr><td>Turing TU102</td><td>7.5</td><td>65,536</td><td>256 KB</td><td>64</td><td>255</td></tr>
+<tr><td>Turing TU102</td><td>7.5</td><td>65,536</td><td>256 KB</td><td data-fact="nvidia.cc75.max_warps_sm">32</td><td>255</td></tr>
 <tr><td>Ampere A100</td><td>8.0</td><td>65,536</td><td>256 KB</td><td>64</td><td>255</td></tr>
-<tr><td>Ampere GA10x (RTX 30)</td><td>8.6</td><td>65,536</td><td>256 KB</td><td>64</td><td>255</td></tr>
+<tr><td>Ampere GA10x (RTX 30)</td><td>8.6</td><td>65,536</td><td>256 KB</td><td>48</td><td>255</td></tr>
 <tr><td>Hopper H100</td><td>9.0</td><td>65,536</td><td>256 KB</td><td>64</td><td>255</td></tr>
 </tbody></table></div>
-<blockquote class="note"><strong>关键发现：</strong>Kepler 起寄存器池固定在 65536 个/256KB；Turing 的最大 Warp/SM 是 32 而非 64（这是 Turing 对 Kepler 路线上限的下调）；单线程最大 255 寄存器是 Kepler 至今的硬上限（SASS 指令编码中寄存器操作数字段仅 8 bit）。</blockquote>
+<blockquote class="note"><strong>关键发现：</strong>表中这些代际从 Kepler 起每 SM 均列出 65536 个 32 位寄存器，但最大常驻 Warp 数并不相同；Turing 的上限是 32 而非 64。单线程 255 个寄存器是这些 Compute Capability 表中的架构上限，实际可用量还受编译器分配粒度、ABI、launch bounds 与其他资源共同约束；不从某条机器指令的字段宽度反推全部原因。</blockquote>
 
 <h3 id="sec1c">1.y 数据类型与寄存器占用映射</h3>
 <div class="table-wrap">
@@ -672,22 +678,22 @@ SV_GroupIndex              →  gl_LocalInvocationIndex
 <tbody>
 <tr><td><code>float</code></td><td>32-bit</td><td>1</td><td>基础标量</td></tr>
 <tr><td><code>int / uint</code></td><td>32-bit</td><td>1</td><td>与 float 相同</td></tr>
-<tr><td><code>bool</code></td><td>32-bit</td><td>1</td><td>布尔值仍占一个完整寄存器</td></tr>
-<tr><td><code>half / int16</code></td><td>16-bit</td><td>0.5</td><td>两个 16-bit 值可打包进同一寄存器</td></tr>
+<tr><td><code>bool</code></td><td>语言相关</td><td>实现相关</td><td>可能使用 predicate，也可能物化为 GPR</td></tr>
+<tr><td><code>half / int16</code></td><td>16-bit</td><td>实现相关</td><td>目标 ISA 与编译器允许时可打包</td></tr>
 <tr><td><code>double / int64</code></td><td>64-bit</td><td>2</td><td>连续两个寄存器拼接</td></tr>
 <tr><td><code>float2 / int2</code></td><td>64-bit</td><td>2</td><td>两个标量分量</td></tr>
 <tr><td><code>float4 / int4</code></td><td>128-bit</td><td>4</td><td>分量拆到四个独立寄存器</td></tr>
-<tr><td><code>int8 / byte</code></td><td>8-bit</td><td>0.25</td><td>四个可打包进同一寄存器</td></tr>
+<tr><td><code>int8 / byte</code></td><td>8-bit</td><td>实现相关</td><td>向量化/打包、解包与累加方式共同决定 GPR</td></tr>
 </tbody></table></div>
-<blockquote class="note"><strong>工程启示：</strong>大量使用 <code>float4</code> 会显著增加寄存器压力。能用标量不用向量，能用 FP16 不用 FP32——是降低寄存器占用的直接手段。</blockquote>
+<blockquote class="note"><strong>工程启示：</strong>源类型只能用于初步估算。优先选择满足数值要求的数据类型，再用目标驱动生成的 ISA 与 profiler 确认是否真的减少 GPR；不要为了某个静态寄存器数字无条件把向量拆成标量或降低精度。</blockquote>
 
 <h4>谓词寄存器（Predicate Register）</h4>
-<blockquote class="important">谓词寄存器（独立硬件，不占 GPR）——用于存储分支掩码、条件执行标记的谓词寄存器有<strong>独立的硬件存储空间</strong>，不占用通用 32 位寄存器。Warp 发散时的线程屏蔽掩码就存在谓词寄存器里，完全不消耗 GPR 资源。</blockquote>
+<blockquote class="important">目标 ISA 可能提供独立 predicate/condition 状态，但源语言布尔值并不保证都不占 GPR。条件跨较长 live range、参与算术或写入内存时可能物化为通用寄存器；以最终 ISA 为准。</blockquote>
 
 <blockquote class="important">
 <strong>D3D12 groupshared 与 Turing 物理容量是两件事</strong><br>
-&bull; 当前 DXIL 验证规则对 Compute Shader 的 <code>groupshared</code> 固定上限为 32KB/组。<br>
-&bull; Turing 物理 Shared Memory 容量是 64KB/SM；CUDA 允许在满足条件时让单个 block 使用更大容量。<br>
+&bull; 当前 DXIL 验证规则对 Compute Shader 的 <code>groupshared</code> 固定上限为 <span data-fact="hlsl.groupshared.max">32KB/组</span>。<br>
+&bull; Turing 物理 Shared Memory 容量是 <span data-fact="nvidia.cc75.max_shared_sm">64KB/SM</span>；CUDA 允许在满足条件时让单个 block 使用更大容量。<br>
 &bull; 因而 D3D12 Shader 既受 32KB/组限制，也受 GPU 上多个常驻组共同竞争的每 SM 物理容量限制。
 </blockquote>
 
@@ -931,7 +937,7 @@ uint FlatGlobalID3D = flatGroup * (Nx * Ny * Nz) + SV_GroupIndex;</code></pre>
 <tbody>
 <tr><td><strong>ThreadsPerGroup</strong></td><td>每组线程总数</td><td>Shader 中 <code>[numthreads(Nx,Ny,Nz)]</code> 声明，即 Nx×Ny×Nz</td><td>128</td></tr>
 <tr><td><strong>WarpsPerGroup</strong></td><td>每组包含几个 Warp</td><td>由 ThreadsPerGroup 推导：ceil(总数÷32)</td><td>4</td></tr>
-<tr><td><strong>RegPerThread</strong></td><td>单线程占用几个寄存器</td><td>DXC 编译后统计得出，取决于局部变量数量与活跃区间</td><td>32</td></tr>
+<tr><td><strong>RegPerThread</strong></td><td>单线程占用几个物理寄存器</td><td>由厂商目标后端最终代码/分析器或 profiler 报告；DXIL 本身不足以给出该值</td><td>32（示例）</td></tr>
 <tr><td><strong>RegistersAllocatedPerGroup</strong></td><td>一整组实际分配的寄存器总数</td><td>由 RegPerThread 和 ThreadsPerGroup 推导，加上硬件分配粒度的影响</td><td>4096</td></tr>
 <tr><td><strong>SharedPerGroup</strong></td><td>每组手动声明的 groupshared 字节数</td><td>Shader 中 <code>groupshared</code> 数组大小决定；D3D12 上限 32768</td><td>16384 (16KB)</td></tr>
 <tr><td><strong>GroupsByBlockLimit</strong></td><td>受 Block 数约束：SM 最多能放几个组</td><td>Turing 硬件上限：16 个 Block/SM</td><td>16</td></tr>
@@ -1021,13 +1027,13 @@ uint FlatGlobalID3D = flatGroup * (Nx * Ny * Nz) + SV_GroupIndex;</code></pre>
 <tr><td>4</td><td>128</td><td>512 → 截断为 32</td><td><span class="badge badge-green">100%</span></td></tr>
 <tr><td>10</td><td>320</td><td>204 → 截断为 32</td><td><span class="badge badge-green">100%</span></td></tr>
 <tr><td>32</td><td>1,024</td><td>64 → 截断为 32</td><td><span class="badge badge-green">100%</span></td></tr>
-<tr><td>40</td><td>1,280</td><td>51</td><td>~80%</td></tr>
-<tr><td>64</td><td>2,048</td><td>32</td><td><span class="badge badge-yellow">50%</span></td></tr>
-<tr><td>100</td><td>3,200</td><td>20</td><td><span class="badge badge-red">~31%</span></td></tr>
-<tr><td>128</td><td>4,096</td><td>16</td><td><span class="badge badge-red">~25%</span></td></tr>
-<tr><td>200</td><td>6,400</td><td>10</td><td><span class="badge badge-red">~16%</span></td></tr>
+<tr><td>40</td><td>1,280</td><td>51 → 截断为 32</td><td><span class="badge badge-green">≤100%</span></td></tr>
+<tr><td>64</td><td>2,048</td><td>32</td><td><span class="badge badge-green">≤100%</span></td></tr>
+<tr><td>100</td><td>3,200</td><td>20</td><td><span class="badge badge-yellow">≤62.5%</span></td></tr>
+<tr><td>128</td><td>4,096</td><td>16</td><td><span class="badge badge-red">≤50%</span></td></tr>
+<tr><td>200</td><td>6,400</td><td>10</td><td><span class="badge badge-red">≤31.3%</span></td></tr>
 </tbody></table></div>
-<blockquote class="note"><strong>解读：</strong>上述数字按 Turing 32 Warp/SM 上限计算（由于 Turing 下调为 32，高于 32 的寄存器约束 Warp 数均截断为 32）。寄存器用量每翻倍，驻留 Warp 大致减半。</blockquote>
+<blockquote class="note"><strong>解读：</strong>上述只是寄存器总量除法给出的上界；实际还要按 block/warp 的寄存器分配粒度向上取整，并与线程、warp、block 和 shared-memory 限制取最小值。Turing 最大 32 warps，因此 64 regs/thread 的寄存器理论上界仍是 100%，旧版 50% 已修正。</blockquote>
 
 <h3 id="sec3-4">3.3 两个完整案例对比</h3>
 
@@ -1047,7 +1053,7 @@ ResidentGroups = min(16, 8, 8, 16, 8) = 8
 ResidentWarps  = 8 × 4 = 32
 Occupancy      = 32 / 32 = 100%
 
-→ 五大约束全部充足，SM 满负荷运转。</pre></code></div>
+→ 五大约束全部充足，SM 达到此模型的资源驻留上限。</code></pre></div>
 
 <div class="card"><div class="card-title"><span class="badge badge-red">案例 B</span> groupshared = 16KB，Shared 成为瓶颈 → Occupancy 仅 50%</div>
 <pre><code>// [numthreads(128, 1, 1)]  ·  RegPerThread = 32  ·  SharedPerGroup = 16KB
@@ -1071,14 +1077,14 @@ ResidentGroups = min(16, 8, 8, 16, 4) = 4   ← 卡在 Shared Memory
 ResidentWarps  = 4 组 × 4 Warp/组 = 16 Warp
 Occupancy      = 16 ÷ 32 = 50%
 
-→ GPR 和线程槽都充足，但 16KB groupshared 锁死了并行度。</pre></code></div>
+→ GPR 和线程槽都充足，但 16KB groupshared 限制了此例的驻留数。</code></pre></div>
 
 <blockquote class="warning"><strong>瓶颈定位结论：</strong>案例 B 的 GPR（16组）和线程上限（8组）均有余量，但 Shared Memory 只允许 4 组同时驻留。如果 Shader 已经计算密集、设备内存访问很少，应优先砍掉或缩小 groupshared 来释放并行度。</blockquote>
 
 <h3 id="sec3-5">3.4 直接套用的通用公式</h3>
 <pre><code>// ═══ 输入：你的 Shader 参数 ═══
 ThreadsPerGroup = Nx × Ny × Nz           // [numthreads] 声明的每组线程总数
-RegPerThread    = ?                       // DXC/FXC 编译报告中的每线程寄存器数
+RegPerThread    = ?                       // 从最终目标 ISA/厂商分析器或 profiler 取得
 SharedPerGroup  = ?                       // Shader 中 groupshared 数组的字节数，0 表示未使用
 
 // ═══ 输出：Occupancy ═══
@@ -1188,7 +1194,7 @@ Occupancy      = ResidentWarps / 32</code></pre>
 
 <h4>前置核心特性</h4>
 <div class="table-wrap"><table><thead><tr><th>特性</th><th>含义</th></tr></thead><tbody>
-<tr><td><strong>位置</strong></td><td>SM 片上 SRAM，速度远超 L2 和设备内存</td></tr>
+<tr><td><strong>位置</strong></td><td>SM 片上、程序显式管理的存储；访问代价通常低于片外内存，但受 Bank Conflict、同步、占用率和架构影响</td></tr>
 <tr><td><strong>作用域</strong></td><td>仅同一个 ThreadGroup 内所有线程可读可写，跨 Block 完全隔离</td></tr>
 <tr><td><strong>生命周期</strong></td><td>Block 全部线程执行完毕直接销毁；持久化必须手动写入 UAV 资源</td></tr>
 <tr><td><strong>分配规则</strong></td><td>按整块 Block 占用 SM 共享内存池；占用量直接影响常驻 Block/Warp 数</td></tr>
@@ -1203,7 +1209,7 @@ Occupancy      = ResidentWarps / 32</code></pre>
 <p><strong>典型：</strong>高斯模糊、纹理下采样、卷积滤波。</p></div>
 
 <div class="card"><div class="card-title"><span class="badge badge-blue">场景 2</span> 线程组内并行归约（求和 / 最大 / 最小）</div>
-<p>Block 内 128 线程统计一组数据总和或极值：各线程把局部结果写入 groupshared → 逐层两两合并 → 仅最后结果写一次 UAV。无需 groupshared 时，所有线程结果只能写回设备内存再串行汇总，开销大几倍到几十倍。</p>
+<p>Block 内 128 线程统计一组数据总和或极值：各线程可把局部结果写入 groupshared 后逐层合并，也可先用 Wave intrinsic 再跨 Wave 汇总。没有 groupshared 不代表“只能写回显存并串行处理”；最佳路径取决于 Wave 大小、组规模、同步和目标 GPU。</p>
 <p><strong>典型：</strong>遮挡统计、粒子总量求和、包围盒极值、Mipmap 生成。</p></div>
 
 <div class="card"><div class="card-title"><span class="badge badge-yellow">场景 3</span> 线程间临时互相传递数据（同 Block 内数据交换）</div>
@@ -1220,7 +1226,7 @@ Occupancy      = ResidentWarps / 32</code></pre>
 <h4>二、不推荐 / 禁用 groupshared 的场景</h4>
 <div class="table-wrap"><table><thead><tr><th>场景</th><th>原因</th><th>后果</th></tr></thead><tbody>
 <tr><td><strong>单线程独立运算，组内无数据共享</strong></td><td>线程全程独立计算，不和本组其他线程交互</td><td>白白占用 SM Shared 配额，减少常驻 Block/Warp，降低 Occupancy</td></tr>
-<tr><td><strong>单组 shared 过大，成为 SM 瓶颈</strong></td><td>如 16 KB/组压到 Occupancy 50%（见 §3.5）</td><td>寄存器有余，但 shared 锁死并行度</td></tr>
+<tr><td><strong>单组 shared 过大，成为 SM 瓶颈</strong></td><td>例如本页 Occupancy 案例中进一步增大每组用量时</td><td>寄存器有余，但 shared 限制并行驻留</td></tr>
 <tr><td><strong>需要跨 Block / 跨 SM 交换数据</strong></td><td>shared 仅限本组 Block，不同 Block 即使同一个 SM 也无法互访</td><td>跨 Block 通信只能用 UAV 等设备资源 + 原子操作 + 正确的 pass/同步设计</td></tr>
 <tr><td><strong>需要长久保存数据</strong></td><td>Block 执行结束 shared 直接清空，不保留任何内容</td><td>持久数据必须从 shared 拷贝到 UAV 资源</td></tr>
 </tbody></table></div>
@@ -1250,30 +1256,30 @@ Occupancy      = ResidentWarps / 32</code></pre>
 </blockquote>
 
 <h3 id="sec4-5">4.5 寄存器溢出（Register Spill）与编译限制</h3>
-<blockquote class="warning"><strong>寄存器溢出是 Shader 性能的隐形杀手。</strong>Spill &gt; 0 时，任何 Occupancy 优化均为无效优化——先清零溢出。</blockquote>
+<blockquote class="warning"><strong>Spill 是需要测量的候选瓶颈，不是唯一优先级。</strong>local-memory 访问可能命中缓存，也可能增加 DRAM 流量；降低 spill 还可能牺牲 occupancy、增加重算或拆分 pass。以目标 GPU 的实际耗时和动态内存流量判断。</blockquote>
 
-<h4>两种触发场景</h4>
+<h4>编译与运行边界</h4>
 <div class="table-wrap"><table>
 <thead><tr><th>场景</th><th>说明</th></tr></thead>
 <tbody>
-<tr><td><strong>场景 A：单线程超 255 寄存器</strong></td><td>单线程需要 &gt; 255 个寄存器 → <strong>编译器直接报错，编译不通过</strong>，不会溢出到内存。这是 SASS 指令编码硬限制（寄存器操作数字段 8 bit = 0~255）。</td></tr>
-<tr><td><strong>场景 B：SM 总寄存器不够容纳计划驻留 Warp</strong></td><td>单线程 ≤ 255，但 SM 总寄存器不足以容纳计划驻留的 Warp → 编译器主动降级，将部分变量放到 <strong>Local Memory</strong>（本质 = 显存 DRAM 私有区域）。</td></tr>
+<tr><td><strong>目标代码生成</strong></td><td>后端根据 live range、目标 ISA、launch bounds/寄存器约束等决定物理 GPR、重算与 <strong>local-memory placement</strong>。255 是所列 NVIDIA Compute Capability 的最大可分配寄存器数，不是“源码超过 255 个值就必然报错”的规则。</td></tr>
+<tr><td><strong>运行时驻留</strong></td><td>运行时依据编译后的每 block 寄存器、shared memory、thread/warp 与 block 槽决定驻留数；不会为了达到某个计划 Warp 数动态 spill。若一个 block 的编译后资源需求无法在 SM 上容纳，启动才会资源失败。</td></tr>
 </tbody></table></div>
 
 <h4>Local Memory 的本质</h4>
 <div class="table-wrap"><table>
 <thead><tr><th>属性</th><th>说明</th></tr></thead>
 <tbody>
-<tr><td><strong>物理本质</strong></td><td>全局显存 (DRAM) 的私有区域，每线程独立分配</td></tr>
-<tr><td><strong>访问延迟</strong></td><td>约 400~600 周期（与显存一致，比寄存器慢几百倍）</td></tr>
-<tr><td><strong>缓存路径</strong></td><td>走 L1 / L2 Cache，命中时延迟降低但仍远慢于寄存器</td></tr>
+<tr><td><strong>地址空间</strong></td><td>线程私有的逻辑地址空间，物理后备位于设备内存</td></tr>
+<tr><td><strong>访问代价</strong></td><td>取决于 L1/L2 命中、合并、依赖和可隐藏延迟，不使用固定周期数</td></tr>
+<tr><td><strong>缓存路径</strong></td><td>可经 L1 / L2；必须用动态 local load/store 和 DRAM bytes 判断实际代价</td></tr>
 </tbody></table></div>
 
 <h4>触发溢出的典型代码</h4>
 <pre><code>// 危险：局部大数组
 float4 PSMain(PSInput input) : SV_TARGET
 {
-    float arr[64];                    // 每线程 64×1=64 个 GPR
+    float arr[64];                    // 大局部数组；动态索引常导致 local-memory placement
     for (int i = 0; i &lt; 64; i++)
         arr[i] = sin(input.uv.x * i);
     float sum = 0;
@@ -1283,15 +1289,15 @@ float4 PSMain(PSInput input) : SV_TARGET
 
 <h4>避免溢出的手段</h4>
 <ul>
-<li><strong>不声明局部大数组</strong> — 放到 <code>StructuredBuffer</code> / <code>ByteAddressBuffer</code>（显存）</li>
-<li><strong>Compute Shader 中用 groupshared</strong> — 片上 SRAM，比 Local Memory（显存）快十几倍</li>
-<li><strong>拆分复杂 Shader</strong> — 一个超大 Shader 裂成多个小 Pass（Kernel Fission）</li>
+<li><strong>重写局部大数组</strong> — 常量索引的小对象更易标量化；若数据本来是全局输入，再考虑 <code>StructuredBuffer</code> / <code>ByteAddressBuffer</code>，不要为了“避免 spill”盲目增加设备内存访问</li>
+<li><strong>Compute Shader 中评估 groupshared</strong> — 适合组内复用，但占用 Shared 配额、需要显式同步，且不是寄存器的通用替代品</li>
+<li><strong>评估拆分复杂 Shader</strong> — Kernel/Pass fission 可缩短 live range，也会增加中间资源、调度和带宽成本</li>
 <li><strong>控制循环展开</strong> — 过度展开会增加临时变量，推高寄存器压力</li>
 </ul>
 
 <blockquote class="important"><strong>常见误区纠正：</strong>寄存器不够 <em>不会</em> 自动用 Shared Memory。Shared Memory 是独立的片上 SRAM，必须手动用 <code>groupshared</code> 声明，不会自动充当寄存器溢出的目标。溢出降级的目标是 <strong>Local Memory (显存)</strong>。</blockquote>
 
-</section></section>
+</section>
 
 <!-- ═══════════ SEC 5 ═══════════ -->
 <section id="sec5">
@@ -1904,4 +1910,3 @@ Occupancy       = min(32, ResidentGroups * WarpsPerGroup) / 32</code></pre>
 
 </body>
 </html>
-

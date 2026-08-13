@@ -3,165 +3,47 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="AMD GCN 与 RDNA 2 的 CU/WGP、Wave、LDS、缓存、Ray Accelerator 和渲染性能边界。">
+<meta name="content-status" content="reviewed">
+<meta name="last-reviewed" content="2026-08-13">
+<meta name="content-scope" content="AMD GCN 1.x 至 Vega、RDNA 2；现代 RDNA/CDNA 请转现代架构专题">
 <title>AMD GCN / RDNA 2 架构详解 — 从 Compute Unit 到 Workgroup Processor</title>
-<style>
-:root {
-  --bg: #f7f9f8;
-  --bg-alt: #edf2f2;
-  --bg-card: #ffffff;
-  --border: #d8e0e3;
-  --text: #17242b;
-  --text-muted: #5c6b73;
-  --accent: #087f7b;
-  --accent2: #b96f00;
-  --green: #477b3b;
-  --red: #b7433d;
-  --yellow: #b96f00;
-  --purple: #71558f;
-  --code-bg: #f0f4f4;
-  --sidebar-w: 280px;
-  --header-h: 56px;
-  --radius: 6px;
-  font-size: 15px;
-}
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth;scroll-padding-top:80px}
-body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans SC',sans-serif;background:var(--bg);color:var(--text);line-height:1.75;display:flex;min-height:100vh}
-a{color:var(--accent);text-decoration:none}
-a:hover{text-decoration:underline}
-
-/* ── Sidebar ── */
-.sidebar{
-  position:fixed;top:0;left:0;bottom:0;width:var(--sidebar-w);
-  background:var(--bg-alt);border-right:1px solid var(--border);
-  overflow-y:auto;z-index:100;padding:16px 0;
-}
-.sidebar-header{
-  padding:8px 20px 16px;border-bottom:1px solid var(--border);margin-bottom:8px;
-}
-.sidebar-header .title{font-size:14px;font-weight:700;color:var(--text);line-height:1.4}
-.sidebar-header .subtitle{font-size:11px;color:var(--text-muted);margin-top:2px}
-.sidebar nav{display:flex;flex-direction:column}
-.sidebar nav a{
-  display:block;padding:5px 20px;font-size:13px;color:var(--text-muted);
-  border-left:2px solid transparent;transition:all .15s;
-}
-.sidebar nav a:hover{color:var(--text);background:rgba(0,0,0,.03);text-decoration:none}
-.sidebar nav a.active{color:var(--accent);border-left-color:var(--accent);background:rgba(8,127,123,.06)}
-.sidebar nav a.l2{padding-left:34px;font-size:12px}
-.sidebar nav a.l3{padding-left:48px;font-size:12px}
-
-/* ── Main ── */
-.main{margin-left:var(--sidebar-w);flex:1;max-width:960px;min-width:0;padding:40px 48px 80px}
-
-/* ── Typography ── */
-h1{font-size:1.8em;font-weight:800;margin:0 0 8px;color:#17242b;border-bottom:2px solid var(--border);padding-bottom:12px}
-h2{font-size:1.35em;font-weight:700;margin:40px 0 12px;color:#1a2c35;border-bottom:1px solid var(--border);padding-bottom:8px}
-h3{font-size:1.1em;font-weight:600;margin:28px 0 8px;color:#1a2c35}
-h4{font-size:1em;font-weight:600;margin:20px 0 6px;color:var(--text)}
-
-p{margin:8px 0}
-ul,ol{padding-left:22px;margin:6px 0}
-li{margin:3px 0}
-strong{color:#17242b}
-code{font-family:'Cascadia Code','Fira Code','JetBrains Mono','Consolas',monospace;font-size:.88em;background:var(--code-bg);border:1px solid var(--border);color:var(--accent2);border-radius:4px;padding:2px 6px}
-pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:16px 20px;overflow-x:auto;margin:12px 0;line-height:1.55}
-pre code{background:none;border:none;padding:0;color:var(--text);font-size:.85em}
-blockquote{border-left:3px solid var(--accent);padding:8px 16px;margin:12px 0;background:rgba(8,127,123,.03);border-radius:0 var(--radius) var(--radius) 0;color:var(--text-muted)}
-blockquote.warning{border-left-color:var(--red);background:rgba(183,67,61,.03)}
-blockquote.important{border-left-color:var(--purple);background:rgba(113,85,143,.03)}
-blockquote.note{border-left-color:var(--green);background:rgba(71,123,59,.03)}
-
-/* ── Tables ── */
-.table-wrap{overflow-x:auto;margin:12px 0}
-table{width:100%;border-collapse:collapse;font-size:.92em}
-thead{background:var(--bg-alt)}
-th{text-align:left;padding:10px 14px;border:1px solid var(--border);font-weight:600;color:#3b4c54;white-space:nowrap}
-td{padding:8px 14px;border:1px solid var(--border)}
-tr:nth-child(even){background:rgba(0,0,0,0)}
-tr:hover{background:rgba(8,127,123,.04)}
-
-/* ── Badges ── */
-.badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:.78em;font-weight:600}
-.badge-green{background:rgba(71,123,59,.1);color:var(--green)}
-.badge-red{background:rgba(183,67,61,.1);color:var(--red)}
-.badge-yellow{background:rgba(185,111,0,.1);color:var(--yellow)}
-.badge-blue{background:rgba(49,95,168,.1);color:var(--accent)}
-.badge-purple{background:rgba(113,85,143,.1);color:var(--purple)}
-
-/* ── Hero ── */
-.hero{padding:16px 0 8px}
-.hero .meta{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
-
-/* ── Card ── */
-.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:18px 22px;margin:14px 0}
-.card-title{font-weight:700;color:#17242b;margin-bottom:8px;display:flex;align-items:center;gap:8px}
-
-/* ── GPU Diagrams ── */
-.gpu-diagram{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:28px 24px 24px;margin-bottom:28px;overflow-x:auto;font-size:13px;line-height:1.5;color:var(--text)}
-.gpu-diagram-title{text-align:center;color:var(--text);font-size:15px;font-weight:700;margin:0 0 18px;letter-spacing:.4px}
-.gpu-diagram-note{text-align:center;color:var(--text-muted);font-size:13px;margin-top:14px;padding:9px 14px;background:rgba(8,127,123,.04);border-radius:var(--radius);border:1px dashed var(--border)}
-
-/* ── Responsive ── */
-@media(max-width:900px){
-  .sidebar{display:none}
-  .main{margin-left:0;width:100%;max-width:100%;min-width:0;padding:24px 20px 60px}
-}
-</style>
-<link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="./styles.css"><script src="./site-data.js" defer></script><script src="./site.js" defer></script>
 </head>
-<body>
-
-<!-- ═══════════ SIDEBAR ═══════════ -->
-<aside class="sidebar" id="sidebar">
-  <div class="sidebar-header">
-    <div class="title">AMD GCN / RDNA 2<br>架构详解</div>
-    <div class="subtitle">Compute Unit → Workgroup Processor</div>
-  </div>
-  <nav>
-    <a href="#s1" class="l1">1. GCN 架构总览</a>
-    <a href="#s1-1" class="l2">1.1 Compute Unit 结构</a>
-    <a href="#s1-2" class="l2">1.2 SIMD 执行模型</a>
-    <a href="#s1-3" class="l2">1.3 缓存与内存层级</a>
-    <a href="#s1-4" class="l2">1.4 GCN 各代演进</a>
-    <a href="#s2" class="l1">2. RDNA 2 架构总览</a>
-    <a href="#s2-1" class="l2">2.1 Workgroup Processor</a>
-    <a href="#s2-2" class="l2">2.2 Wave32 与双计算单元</a>
-    <a href="#s2-3" class="l2">2.3 Infinity Cache</a>
-    <a href="#s2-4" class="l2">2.4 Ray Accelerator</a>
-    <a href="#s3" class="l1">3. GCN vs RDNA 2 核心对比</a>
-    <a href="#s4" class="l1">4. 渲染与游戏视角</a>
-    <a href="#s4-1" class="l2">4.1 Nanite 场景中的架构考量</a>
-    <a href="#s4-2" class="l2">4.2 纹理与 RT 压缩</a>
-    <a href="#s5" class="l1">5. 与 NVIDIA 架构对照</a>
-    <a href="#s6" class="l1">6. 延伸阅读</a>
-  </nav>
-</aside>
-
-<!-- ═══════════ MAIN CONTENT ═══════════ -->
-<main class="main">
-
-<!-- HERO -->
-<section class="hero" id="top">
-  <h1>AMD GCN / RDNA 2 架构深度详解</h1>
-  <div class="meta">
-    <span class="badge badge-red">GCN 1.0 → 5.1</span>
-    <span class="badge badge-purple">RDNA 2</span>
-    <span class="badge badge-yellow">Compute Unit</span>
-    <span class="badge badge-green">Wave32 / Wave64</span>
-  </div>
-  <blockquote class="note">
-    <strong>定位：</strong>从 GCN（2011-2019）到 RDNA 2（2020）的架构演进，深入理解 Compute Unit (CU)、Workgroup Processor (WGP)、Infinity Cache 和 Ray Accelerator 的设计哲学与差异。<br>
-    <strong>核心问题：</strong>为什么 RDNA 2 将 SIMD 宽度从 16 翻倍到 32？Infinity Cache 如何替代宽显存总线？GCN 的哪些设计局限在 RDNA 中被根本性解决？
-  </blockquote>
-</section>
+<body class="knowledge-page">
+  <header class="article-header"><div class="article-shell">
+    <p class="kicker">AMD · GPU MICROARCHITECTURE</p>
+    <h1>AMD GCN / RDNA 2 架构深度详解</h1>
+    <p class="article-lede"><strong>定位：</strong>从 GCN（2011-2019）到 RDNA 2（2020）的架构演进，深入理解 Compute Unit (CU)、Workgroup Processor (WGP)、Infinity Cache 和 Ray Accelerator 的设计哲学与差异。<strong>核心问题：</strong>SIMD16/Wave64 到 SIMD32/Wave32 改变了什么？Infinity Cache 在哪些访问中减少外部 GDDR6 流量？GCN 到 RDNA 的变化如何影响 Shader、LDS、缓存与光追调优？</p>
+    <p style="margin-top:16px"><span class="badge badge-red">GCN 1.0 → 5.1</span> <span class="badge badge-purple">RDNA 2</span> <span class="badge badge-yellow">Compute Unit</span> <span class="badge badge-green">Wave32 / Wave64</span></p>
+  </div></header>
+  <main id="main-content"><div class="article-shell article-layout">
+    <nav class="article-toc" aria-label="本页目录"><strong>本页目录</strong>
+      <a href="#s1">1. GCN 架构总览</a>
+      <a href="#s1-1" class="sub">1.1 Compute Unit 结构</a>
+      <a href="#s1-2" class="sub">1.2 SIMD 执行模型</a>
+      <a href="#s1-3" class="sub">1.3 缓存与内存层级</a>
+      <a href="#s1-4" class="sub">1.4 GCN 各代演进</a>
+      <a href="#s2">2. RDNA 2 架构总览</a>
+      <a href="#s2-1" class="sub">2.1 Workgroup Processor</a>
+      <a href="#s2-2" class="sub">2.2 Wave32 与双计算单元</a>
+      <a href="#s2-3" class="sub">2.3 Infinity Cache</a>
+      <a href="#s2-4" class="sub">2.4 Ray Accelerator</a>
+      <a href="#s3">3. GCN vs RDNA 2 核心对比</a>
+      <a href="#s4">4. 渲染与游戏视角</a>
+      <a href="#s4-1" class="sub">4.1 Nanite 场景中的架构考量</a>
+      <a href="#s4-2" class="sub">4.2 纹理与 RT 压缩</a>
+      <a href="#s5">5. 与 NVIDIA 架构对照</a>
+      <a href="#s6">6. 延伸阅读</a>
+    </nav>
+    <article>
 
 <!-- ═══════════ SEC 1: GCN ═══════════ -->
 <section id="s1">
 <h2>1. GCN 架构总览</h2>
-<blockquote class="important">
+<div class="callout important">
   <strong>GCN (Graphics Core Next)</strong> 是 AMD 于 2011 年推出并持续演进至 2019 年的 GPU 微架构，横跨 Radeon HD 7000 到 Radeon VII / RX Vega 系列。它是 AMD 从 VLIW 架构转向纯 SIMD 的标志性转折。
-</blockquote>
+</div>
 
 <h3 id="s1-1">1.1 Compute Unit (CU) — 基本计算单元</h3>
 <p>GCN 的核心复现单元是 <strong>Compute Unit (CU)</strong>。每个 CU 是自包含的执行组织，包含完整的调度、执行和缓存资源：</p>
@@ -182,7 +64,7 @@ tr:hover{background:rgba(8,127,123,.04)}
       <div class="ds-row">
         <div class="ds-block">
           <span class="ds-block-title">标量单元 (Scalar Unit)</span>
-          <span class="ds-block-detail">512 × 32-bit 寄存器 · 单 cycle 执行</span>
+          <span class="ds-block-detail">512 × 32-bit 标量寄存器（图示目标）· 延迟与吞吐依指令</span>
         </div>
         <div class="ds-block">
           <span class="ds-block-title">分支与常量处理</span>
@@ -221,7 +103,7 @@ tr:hover{background:rgba(8,127,123,.04)}
 </div>
 
 <h4>CU 内部关键资源</h4>
-<div class="table-wrap">
+<div class="table-scroll">
 <table>
 <thead><tr><th>资源</th><th>容量/数量</th><th>作用</th></tr></thead>
 <tbody>
@@ -270,8 +152,8 @@ tr:hover{background:rgba(8,127,123,.04)}
       </div>
     </div>
     <div style="margin-top:14px; padding:10px 14px; background:rgba(113,85,143,.06); border-left:3px solid var(--purple); border-radius:0 4px 4px 0; font-size:.82em; color:var(--purple); font-weight:600">
-      每条向量指令至少需要 4 个周期才能覆盖整个 Wavefront<br>
-      这就是为什么 GCN 需要大量驻留 Wavefront 来隐藏指令延迟
+      对图示 GCN SIMD16 / Wave64，向量指令分四个 16-lane 批次覆盖一个 Wavefront；<br>
+      这是吞吐组织，不等于所有指令具有固定四周期依赖延迟。多 Wavefront 可帮助隐藏数据与管线等待。
     </div>
   </div>
 </div>
@@ -279,13 +161,13 @@ tr:hover{background:rgba(8,127,123,.04)}
 <h4>Wavefront 驻留与 Occupancy</h4>
 <ul>
   <li><strong>每个 CU 最多同时驻留 40 个 Wavefront：</strong>4 组 SIMD × 10 个 Wavefront/SIMD</li>
-  <li><strong>实际 Occupancy 由 VGPR 限制：</strong>256KB VGPR / CU，如果一个 Shader 每个线程用 32 个 VGPR → 每个 Wavefront 消耗 32×64×4B = 8KB → 最多 256/8 = 32 个 Wavefront。实际调度器上限 40，但 VGPR 通常先成为瓶颈</li>
+  <li><strong>VGPR 上界示例：</strong>若目标 CU 的 VGPR 池为 256KB、Wave64 每线程分配 32 个 32-bit VGPR，则未计分配粒度时每 Wave 逻辑占 8KB，VGPR 上界为 32 Waves；最终还要取架构 Wave 上限、SIMD 分配粒度、SGPR、LDS 与工作组限制的最小值。</li>
   <li><strong>LDS 也是约束：</strong>64KB LDS / CU，每个工作组分配一块 → 驻留工作组数受 LDS 总量限制</li>
 </ul>
 
-<blockquote class="warning">
-  <strong>GCN 的 Occupancy 困境：</strong>SIMD-16 的窄宽度意味着每条指令需要 4+ 周期才能覆盖 Wavefront，要求很高的 Wavefront 并发来隐藏延迟。但 VGPR 和 LDS 又常常在 Wavefront 数量上去之前先耗尽。这是 GCN 架构的根本矛盾之一。
-</blockquote>
+<div class="callout danger">
+  <strong>工程取舍：</strong>GCN 需要在 Wavefront 并发、每 Wave 的 VGPR/LDS、内存复用和指令级并行之间平衡。较高 Occupancy 有助于隐藏等待，但不是越高越好，也不是 GCN 独有的“根本矛盾”。
+</div>
 
 <h3 id="s1-3">1.3 缓存与内存层级</h3>
 
@@ -300,15 +182,15 @@ tr:hover{background:rgba(8,127,123,.04)}
           <div style="display:flex; gap:8px; flex-wrap:wrap">
             <div class="ds-block ds-block-func" style="flex:1; min-width:140px">
               <span class="ds-block-title">VGPR</span>
-              <span class="ds-block-detail">256KB / CU · ~1 cycle<br>线程私有向量寄存器</span>
+              <span class="ds-block-detail">256KB / CU（图示目标）<br>线程私有向量寄存器</span>
             </div>
             <div class="ds-block ds-block-func" style="flex:1; min-width:140px">
               <span class="ds-block-title">SGPR</span>
-              <span class="ds-block-detail">512 × 32-bit · ~1 cycle<br>Wavefront 共享标量</span>
+              <span class="ds-block-detail">512 × 32-bit（图示目标）<br>Wavefront 共享标量</span>
             </div>
             <div class="ds-block ds-block-func" style="flex:1; min-width:140px">
               <span class="ds-block-title">LDS</span>
-              <span class="ds-block-detail">64KB · ~20-30 cycles<br>工作组内线程共享</span>
+              <span class="ds-block-detail">64KB / CU（图示目标）<br>工作组内线程共享，冲突影响吞吐</span>
             </div>
           </div>
         </div>
@@ -327,7 +209,7 @@ tr:hover{background:rgba(8,127,123,.04)}
       <div class="ds-row">
         <div class="ds-block ds-block-accent" style="flex:1; text-align:center">
           <span class="ds-block-title">L2 Cache — 全芯片统一</span>
-          <span class="ds-block-detail">512KB ~ 4MB · ~150-200 cycles 命中<br>原子操作汇聚 · 跨 CU 数据复用</span>
+          <span class="ds-block-detail">容量按具体 GCN 芯片/SKU<br>跨 CU 数据复用；命中延迟需按目标实测</span>
         </div>
       </div>
 
@@ -336,7 +218,7 @@ tr:hover{background:rgba(8,127,123,.04)}
       <div class="ds-row">
         <div class="ds-block" style="flex:1; text-align:center; background:#f5f7f6">
           <span class="ds-block-title">VRAM — GDDR5 / HBM / HBM2</span>
-          <span class="ds-block-detail">2GB ~ 16GB · ~400-600 cycles · 带宽 256GB/s ~ 1TB/s+</span>
+          <span class="ds-block-detail">容量、内存类型与带宽按具体产品；外部访问受排队与局部性影响</span>
         </div>
       </div>
     </div>
@@ -353,7 +235,7 @@ tr:hover{background:rgba(8,127,123,.04)}
 
 <h3 id="s1-4">1.4 GCN 各代演进</h3>
 
-<div class="table-wrap">
+<div class="table-scroll">
 <table>
 <thead><tr><th>代际</th><th>代号</th><th>代表 GPU</th><th>年份</th><th>关键改进</th></tr></thead>
 <tbody>
@@ -390,7 +272,7 @@ tr:hover{background:rgba(8,127,123,.04)}
   <td>Vega</td>
   <td>RX Vega 64, Vega 56</td>
   <td>2017</td>
-  <td><strong>NCU (Next-gen CU)</strong> 重设计：双倍 LDS（64KB→可扩展到 128KB/Wavefront）；FP16 双倍速率（Rapid Packed Math）；HBCC 高带宽缓存控制器；Draw Stream Binning Rasterizer（Tile-based 光栅化）</td>
+  <td><strong>NCU (Next-gen CU)</strong> 重设计；Rapid Packed Math 提高适用 FP16 运算吞吐；加入 HBCC 与 Draw Stream Binning Rasterizer。LDS 仍是 CU 级资源，不能写成“128KB/Wavefront”</td>
 </tr>
 <tr>
   <td><strong>GCN 5.1</strong></td>
@@ -404,8 +286,8 @@ tr:hover{background:rgba(8,127,123,.04)}
 </div>
 
 <h4>GCN 演进的核心主线</h4>
-<div class="card">
-<div class="card-title"><span class="badge badge-red">GCN 十年主线</span></div>
+<div class="k-card">
+<h3><span class="badge badge-red">GCN 十年主线</span></h3>
 <ul>
   <li><strong>显存带宽：</strong>从 256-bit GDDR5 → 512-bit GDDR5 → 4096-bit HBM → HBM2，始终在为带宽而战</li>
   <li><strong>异步计算：</strong>ACE 单元从 2→8 个，支持图形与计算管线并行执行，DirectX 12 / Vulkan 异步计算受益</li>
@@ -419,9 +301,9 @@ tr:hover{background:rgba(8,127,123,.04)}
 <!-- ═══════════ SEC 2: RDNA 2 ═══════════ -->
 <section id="s2">
 <h2>2. RDNA 2 架构总览</h2>
-<blockquote class="important">
+<div class="callout important">
   <strong>RDNA 2 (Radeon DNA 2)</strong> 是 AMD 于 2020 年发布的架构，用于 Radeon RX 6000 系列、PlayStation 5、Xbox Series X|S。它是 GCN 后的根本性重构——从"以吞吐量为导向的计算架构"转变为"以低延迟、高频为导向的游戏架构"。
-</blockquote>
+</div>
 
 <h3 id="s2-1">2.1 Workgroup Processor (WGP) — 替代 CU 的新组织</h3>
 <p>RDNA 2 用 <strong>WGP (Workgroup Processor)</strong> 替代了 GCN 的独立 CU 作为基本调度单位。一个 WGP 包含<strong>两个 CU</strong>，它们共享部分资源：</p>
@@ -435,12 +317,12 @@ tr:hover{background:rgba(8,127,123,.04)}
       <!-- 共享资源 -->
       <div class="ds-row" style="flex-direction:column">
         <div class="ds-block ds-block-func" style="text-align:center">
-          <span class="ds-block-title" style="color:var(--purple)">共享资源 — 双 CU 共用</span>
+          <span class="ds-block-title" style="color:var(--purple)">WGP 范围资源总览（包含共享项与每 CU 独立项）</span>
           <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; justify-content:center">
-            <span style="display:inline-block;padding:2px 8px;background:rgba(113,85,143,.08);border-radius:3px;font-size:.75em;color:var(--purple);font-weight:600">LDS: 128KB, 32 Bank</span>
+            <span style="display:inline-block;padding:2px 8px;background:rgba(113,85,143,.08);border-radius:3px;font-size:.75em;color:var(--purple);font-weight:600">LDS: 64KB/CU，RDNA 2 为 <span data-fact="amd.rdna2.lds_banks">64 banks</span></span>
             <span style="display:inline-block;padding:2px 8px;background:rgba(113,85,143,.08);border-radius:3px;font-size:.75em;color:var(--purple);font-weight:600">L0 指令: 32KB</span>
             <span style="display:inline-block;padding:2px 8px;background:rgba(113,85,143,.08);border-radius:3px;font-size:.75em;color:var(--purple);font-weight:600">纹理单元: 8个</span>
-            <span style="display:inline-block;padding:2px 8px;background:rgba(185,111,0,.1);border-radius:3px;font-size:.75em;color:var(--yellow);font-weight:700">Ray Accelerator: 1个</span>
+            <span style="display:inline-block;padding:2px 8px;background:rgba(185,111,0,.1);border-radius:3px;font-size:.75em;color:var(--yellow);font-weight:700">Ray Accelerator: 1/CU（2/WGP）</span>
           </div>
         </div>
       </div>
@@ -458,7 +340,7 @@ tr:hover{background:rgba(8,127,123,.04)}
             <div>SIMD32-A: 32 ALU</div>
             <div>SIMD32-B: 32 ALU</div>
             <div style="margin-top:2px">VGPR: 128KB / CU</div>
-            <div style="margin-top:4px"><span class="ds-badge accent">Wave32: 1周期</span> <span class="ds-badge yellow">Wave64: 2周期</span></div>
+            <div style="margin-top:4px"><span class="ds-badge accent">Wave32: 原生宽度</span> <span class="ds-badge yellow">Wave64: 分两次覆盖 lane</span></div>
           </div>
         </div>
         <div class="ds-block ds-block-accent" style="flex:1; min-width:0">
@@ -472,7 +354,7 @@ tr:hover{background:rgba(8,127,123,.04)}
             <div>SIMD32-A: 32 ALU</div>
             <div>SIMD32-B: 32 ALU</div>
             <div style="margin-top:2px">VGPR: 128KB / CU</div>
-            <div style="margin-top:4px"><span class="ds-badge accent">Wave32: 1周期</span> <span class="ds-badge yellow">Wave64: 2周期</span></div>
+            <div style="margin-top:4px"><span class="ds-badge accent">Wave32: 原生宽度</span> <span class="ds-badge yellow">Wave64: 分两次覆盖 lane</span></div>
           </div>
         </div>
       </div>
@@ -484,7 +366,7 @@ tr:hover{background:rgba(8,127,123,.04)}
       </div>
     </div>
   </div>
-  <div class="gpu-diagram-note"><strong>关键变化 vs GCN：</strong>SIMD 宽度 16→32，VGPR 256KB→128KB/CU（但每个 SIMD 效率更高），LDS 64KB→128KB/WGP（双 CU 共享）。Ray Accelerator 是全新硬件。</div>
+  <div class="gpu-diagram-note"><strong>关键变化 vs GCN：</strong>RDNA 的原生 Wave32 与 WGP 组织改变了发射/调度方式。两个 CU 合计拥有两份 CU 级 LDS；不能把它描述成任意 workgroup 可跨 CU 使用的一块 128KB LDS。RDNA 2 每 CU 加入一个 Ray Accelerator。</div>
 </div>
 
 <h3 id="s2-2">2.2 Wave32 与双计算单元 — 执行模型的根本改变</h3>
@@ -518,8 +400,8 @@ tr:hover{background:rgba(8,127,123,.04)}
         </div>
         <div style="text-align:center;color:var(--text-muted);font-size:.8em">CU 总计 64 ALU</div>
         <div style="margin-top:8px;padding:6px 10px;background:rgba(183,67,61,.08);border-radius:4px;font-size:.78em">
-          <strong style="color:var(--red)">Wave64:</strong> 需要 4 周期 / 指令<br>
-          <strong style="color:var(--red)">Wave32:</strong> 需要 2 周期（非原生）
+          <strong style="color:var(--red)">Wave64:</strong> SIMD16 需分四个 lane-quarter 覆盖<br>
+          <strong style="color:var(--red)">Wave32:</strong> 不是 GCN 的通用原生执行模式
         </div>
       </div>
     </div>
@@ -538,8 +420,8 @@ tr:hover{background:rgba(8,127,123,.04)}
         </div>
         <div style="text-align:center;color:var(--text-muted);font-size:.8em">CU 总计 64 ALU（每 SIMD 32-wide）</div>
         <div style="margin-top:8px;padding:6px 10px;background:rgba(71,123,59,.08);border-radius:4px;font-size:.78em">
-          <strong style="color:var(--green)">Wave32:</strong> 仅需 1 周期 / 指令（原生）<br>
-          <strong style="color:var(--green)">Wave64:</strong> 需要 2 周期（兼容模式）
+          <strong style="color:var(--green)">Wave32:</strong> 与 SIMD32 lane 宽度匹配<br>
+          <strong style="color:var(--green)">Wave64:</strong> 分两个 half-wave 覆盖 lane
         </div>
       </div>
     </div>
@@ -548,31 +430,26 @@ tr:hover{background:rgba(8,127,123,.04)}
 
 <h4>Wave32 的核心优势</h4>
 <ul>
-  <li><strong>更低的延迟：</strong>Wave32 只需 1 个周期就能执行完整个 Wave 的指令，指令完成延迟减半</li>
-  <li><strong>更少的寄存器压力：</strong>Wave32 只包含 32 个线程，比 GCN 的 Wave64 寄存器需求少一半 → 更省 VGPR → 可驻留更多 Wave</li>
+  <li><strong>更匹配 SIMD32：</strong>Wave32 可由 SIMD32 以原生宽度发射；这描述发射宽度，不意味着任意指令固定 1-cycle 完成。</li>
+  <li><strong>更细粒度的执行：</strong>每个 Wave32 包含更少 work-items，单 wave 的 VGPR/LDS 足迹可能降低，但驻留数还取决于每线程 VGPR、workgroup、硬件上限和分配粒度。</li>
   <li><strong>更少的分支发散：</strong>32 线程的子组比 64 线程的子组更容易保持控制流一致 → 像素着色器等分支密集场景受益</li>
-  <li><strong>更好的 Occupancy：</strong>VGPR 减半意味着同样的寄存器容量可以容纳双倍的 Wave32，调度灵活度大增</li>
+  <li><strong>Occupancy 需要重算：</strong>Wave32 改变每 wave 的线程数和调度粒度，不能直接声称 VGPR 减半或 resident waves 必然翻倍。</li>
 </ul>
 
-<blockquote class="note">
-  <strong>为什么不像 NVIDIA 那样只用 Wave32？</strong>RDNA 2 仍支持 Wave64 模式（在 SIMD32 上用 2 个周期执行），因为某些计算密集型 Kernel 在 Wave64 下指令发射效率更高（发射一次覆盖更多线程）。这是一个保留的兼容选项，不是默认推荐。
-</blockquote>
+<div class="callout note">
+  <strong>为什么仍有 Wave64？</strong>RDNA 支持 Wave32 和 Wave64，不同 shader stage、编译器策略和算法可能选择不同宽度。Wave64 的一次逻辑 wave 会由 SIMD32 分阶段覆盖 lane；具体指令 latency/throughput 仍由 ISA 指令决定。
+</div>
 
-<div class="card">
-<div class="card-title"><span class="badge badge-green">Occupancy 对比</span> 同样 Shader (32 VGPR / Thread)</div>
-<pre><code>// GCN: Wave64, 每线程用 32 VGPR
-//   VGPR 占用 = 32 VGPR × 64 thread × 4B = 8KB per Wave
-//   256KB / CU → 最多 32 个 Wavefront
-//   → 但调度器上限 40，所以 VGPR 是瓶颈
-
-// RDNA 2: Wave32, 同样 Shader 每线程用 32 VGPR
-//   VGPR 占用 = 32 VGPR × 32 thread × 4B = 4KB per Wave32
-//   128KB / CU → 最多 32 个 Wave32
-//   → 同样驻留 32 个 Wave × 32 线程 = 1024 线程/CU
-//   → 但每个 Wave32 完成更快 (1 cycle vs 4 cycles)！
-
-// 实际效果：RDNA 2 可以用更多的 Wave32
-// 驻留更灵活地隐藏延迟，特别是像素着色器场景</code></pre>
+<div class="k-card">
+<h3><span class="badge badge-green">Occupancy 核算</span> 不跨架构直接除总字节</h3>
+<pre><code>// 正确流程：
+// 1. 从目标 AMD GPU 的 ISA/编译统计取得 VGPR/SGPR 和 wave mode。
+// 2. 加入 workgroup size、LDS/workgroup、wave slots 与分配粒度。
+// 3. 用 Radeon GPU Analyzer / Radeon GPU Profiler 查看限制资源。
+// 4. 对 Wave32/Wave64 版本比较 GPU 时间、VALU 利用率、发散和缓存流量。
+//
+// “同样每线程 32 VGPR”不代表跨 GCN/RDNA 有相同的物理分区、
+// resident-wave 上限或指令吞吐，不能只用 KB ÷ wave footprint 下结论。</code></pre>
 </div>
 
 <h3 id="s2-3">2.3 Infinity Cache — 片上大容量 L3</h3>
@@ -588,21 +465,21 @@ tr:hover{background:rgba(8,127,123,.04)}
         <div style="display:flex; gap:6px; flex-wrap:wrap">
           <div class="ds-block ds-block-func" style="flex:1; min-width:100px; text-align:center; padding:8px">
             <span class="ds-block-title" style="font-size:.75em">L0 向量</span>
-            <span class="ds-block-detail" style="font-size:.7em">16KB/CU · ~1 cycle</span>
+            <span class="ds-block-detail" style="font-size:.7em">16KB/CU · 命中延迟按目标测量</span>
           </div>
           <div class="ds-block ds-block-func" style="flex:1; min-width:100px; text-align:center; padding:8px">
             <span class="ds-block-title" style="font-size:.75em">L0 标量</span>
-            <span class="ds-block-detail" style="font-size:.7em">8KB/CU · ~1 cycle</span>
+            <span class="ds-block-detail" style="font-size:.7em">8KB/CU · 命中延迟按目标测量</span>
           </div>
           <div class="ds-block ds-block-func" style="flex:1; min-width:100px; text-align:center; padding:8px">
             <span class="ds-block-title" style="font-size:.75em">L0 指令</span>
-            <span class="ds-block-detail" style="font-size:.7em">32KB/WGP · ~1 cycle</span>
+            <span class="ds-block-detail" style="font-size:.7em">32KB/WGP · 命中延迟按目标测量</span>
           </div>
         </div>
         <div style="text-align:center;color:#8ca0a6;font-size:.85em">▼</div>
         <div class="ds-block ds-block-accent" style="text-align:center">
           <span class="ds-block-title">L1 Cache</span>
-          <span class="ds-block-detail">128KB / Shader Array · 可配置为 cache 或 scratchpad</span>
+          <span class="ds-block-detail">128KB / Shader Array（图示 SKU）· 硬件管理缓存；不要与软件管理 LDS 混同</span>
         </div>
         <div style="text-align:center;color:#8ca0a6;font-size:.85em">▼</div>
         <div class="ds-block ds-block-accent" style="text-align:center">
@@ -625,32 +502,31 @@ tr:hover{background:rgba(8,127,123,.04)}
   <div class="gpu-diagram-note"><strong>Infinity Cache 的设计哲学：</strong>不靠增加显存总线宽度（如 GCN 的 512-bit / 4096-bit HBM）来提升带宽，而是用大容量 L3 缓存降低对显存的访问次数。</div>
 </div>
 
-<h4>Infinity Cache 如何替代宽显存总线</h4>
-<div class="table-wrap">
+<h4>Infinity Cache 如何降低外部总线压力</h4>
+<div class="table-scroll">
 <table>
-<thead><tr><th>指标</th><th>GCN 传统方案 (Fiji / Vega)</th><th>RDNA 2 方案 (RX 6900 XT)</th></tr></thead>
+<thead><tr><th>指标</th><th>代表性 HBM GCN 产品 (Fiji / Vega)</th><th>RDNA 2 示例 (RX 6900 XT)</th></tr></thead>
 <tbody>
 <tr><td><strong>显存类型</strong></td><td>HBM / HBM2</td><td>GDDR6</td></tr>
 <tr><td><strong>显存总线宽度</strong></td><td>4096-bit</td><td>256-bit</td></tr>
 <tr><td><strong>显存带宽</strong></td><td>~512 GB/s (HBM) / ~1TB/s (HBM2)</td><td>~512 GB/s (GDDR6)</td></tr>
 <tr><td><strong>L3 容量</strong></td><td>无独立 L3</td><td>128 MB</td></tr>
-<tr><td><strong>有效带宽 (含缓存)</strong></td><td>≈ 理论带宽</td><td><strong>最高 2.17× 理论带宽</strong>（L3 命中）</td></tr>
-<tr><td><strong>功耗</strong></td><td>HBM 接口功耗高</td><td>GDDR6 接口功耗低 + L3 功耗可控</td></tr>
-<tr><td><strong>成本</strong></td><td>HBM 互连 + 硅中介层 = 昂贵</td><td>标准 GDDR6 PCB = 低成本</td></tr>
+<tr><td><strong>Cache 作用</strong></td><td>产品没有 RDNA 2 命名的 Infinity Cache 层</td><td>L3 命中可避免对应 GDDR6 事务；不能把命中流量换算成固定“等效带宽倍数”</td></tr>
+<tr><td><strong>系统取舍</strong></td><td>HBM 提供宽接口，需要先进封装</td><td>GDDR6 + 大 L3 在板级总线、芯片面积、功耗与命中工作集间取舍</td></tr>
 </tbody>
 </table>
 </div>
 
 <h4>Infinity Cache 对游戏的实际影响</h4>
 <ul>
-  <li><strong>1080p/1440p 下命中率极高：</strong>这些分辨率下的帧缓冲 + 纹理工作集可以大部分驻留在 128MB L3 中 → 实际体验接近等效 ~1 TB/s 带宽</li>
-  <li><strong>4K 时命中率下降：</strong>4K 帧缓冲约 33MB，加上高分辨率纹理 → 128MB L3 容量不足 → miss 增多 → 退回到 512 GB/s 原始带宽，成为 4K 下的瓶颈</li>
-  <li><strong>光追下压力更大：</strong>BVH 数据 + 更多纹理采样 + 更多中间缓冲 → L3 miss rate 进一步上升</li>
+  <li><strong>分辨率不是唯一变量：</strong>更高分辨率通常增加颜色/深度与部分工作集，但纹理、几何、重用和压缩共同决定命中率。</li>
+  <li><strong>容量不是驻留保证：</strong>128MB 是物理容量，不代表某组帧缓冲/纹理可由应用锁定或完整驻留。</li>
+  <li><strong>光追工作集不同：</strong>BVH、材质与 Denoiser 会引入新的访问；是否降低 L3 命中必须由目标场景的 RGP Counter 证明。</li>
 </ul>
 
-<blockquote class="warning">
-  <strong>工程直觉：</strong>Infinity Cache 是一个容量换带宽的策略。它不是免费的——128MB 的 SRAM 占用大量芯片面积。RDNA 2 用这个面积换来了窄显存总线的低成本和低功耗，代价是 4K 和光追场景下的带宽可能不足。RDNA 3 的 chiplet 设计部分是为了解决这个问题。
-</blockquote>
+<div class="callout danger">
+  <strong>工程直觉：</strong>Infinity Cache 用片上面积提高重用、减少外部事务；工作集不命中时仍受 GDDR 带宽约束。不要把所有 4K/光追差异都归因于它，也不要把 RDNA 3 chiplet 的设计目标简化成只解决这一项。
+</div>
 
 <h3 id="s2-4">2.4 Ray Accelerator — 第一代硬件光追</h3>
 <p>RDNA 2 在每个 CU 中集成了一个 <strong>Ray Accelerator</strong>，用于硬件加速光线遍历和求交：</p>
@@ -681,24 +557,22 @@ tr:hover{background:rgba(8,127,123,.04)}
 </div>
 
 <h4>与 NVIDIA RT Core 的对比</h4>
-<div class="table-wrap">
+<div class="table-scroll">
 <table>
-<thead><tr><th>特性</th><th>RDNA 2 Ray Accelerator</th><th>NVIDIA RT Core (Turing)</th></tr></thead>
+<thead><tr><th>可比较层</th><th>RDNA 2 Ray Accelerator</th><th>NVIDIA Turing RT Core</th></tr></thead>
 <tbody>
-<tr><td><strong>BVH 遍历</strong></td><td>硬件加速</td><td>硬件加速</td></tr>
-<tr><td><strong>三角形求交</strong></td><td>硬件加速</td><td>硬件加速</td></tr>
-<tr><td><strong>加速结构粒度</strong></td><td>每个 CU 一个 RA</td><td>每个 SM 一个 RT Core</td></tr>
-<tr><td><strong>光追与着色并行</strong></td><td>不能并行（占用 CU 执行时间）</td><td>可部分并行（RT Core 遍历时 SM 可执行其他指令）</td></tr>
-<tr><td><strong>运动模糊光追</strong></td><td>Shader 软件处理</td><td>硬件支持 Motion BVH</td></tr>
-<tr><td><strong>透明度微图</strong></td><td>不支持</td><td>不支持（Ada 引入）</td></tr>
-<tr><td><strong>光追性能/光栅比</strong></td><td>约 0.3-0.5× 同等光栅性能</td><td>约 0.5-0.7× 同等光栅性能</td></tr>
+<tr><td><strong>公开功能</strong></td><td>为包围盒/三角形相交与遍历路径提供硬件支持</td><td>为包围盒/三角形相交与遍历路径提供硬件支持</td></tr>
+<tr><td><strong>组织标签</strong></td><td>官方资料按每 CU 一个 RA 描述</td><td>官方资料按每 SM 一个 RT Core 描述</td></tr>
+<tr><td><strong>API 暴露</strong></td><td colspan="2">应用通过 DXR/Vulkan Ray Tracing 等能力与加速结构接口编程，而不是直接调度一个 RA/RT Core</td></tr>
+<tr><td><strong>不能据单元名比较</strong></td><td colspan="2">内部遍历、栈、调度和并行方式不由单元数量一一公开；同场景性能还包含 Build、Shader、内存与 Denoiser</td></tr>
+<tr><td><strong>扩展能力</strong></td><td colspan="2">Motion、Micromap、Ray Query 等必须按 API Feature、驱动和具体代际查询，不能从“第一代”标签外推</td></tr>
 </tbody>
 </table>
 </div>
 
-<blockquote class="note">
-  RDNA 2 的光追设计更"轻薄"——Ray Accelerator 仅处理最核心的遍历和求交，不像 NVIDIA 那样有独立的 RT Core 流水线深度。这导致光追性能低于同代 NVIDIA，但芯片面积和功耗开销也更小。
-</blockquote>
+<div class="callout note">
+  公共资料不足以支持“某家一定能与着色并行、另一家一定不能”或固定“光追/光栅性能比”。可信比较需要相同 API、场景、画质、Build 策略、Shader、Denoiser、驱动和功耗条件。
+</div>
 
 </section>
 
@@ -706,7 +580,7 @@ tr:hover{background:rgba(8,127,123,.04)}
 <section id="s3">
 <h2>3. GCN vs RDNA 2 核心对比</h2>
 
-<div class="table-wrap">
+<div class="table-scroll">
 <table>
 <thead><tr><th>特性</th><th>GCN (以 Vega 为例)</th><th>RDNA 2 (RX 6000)</th><th>变化程度</th></tr></thead>
 <tbody>
@@ -729,46 +603,45 @@ tr:hover{background:rgba(8,127,123,.04)}
   <td><span class="badge badge-red">根本改变</span></td>
 </tr>
 <tr>
-  <td><strong>Wave 执行延迟</strong></td>
-  <td>4 周期/向量指令</td>
-  <td>1 周期/Wave32 指令</td>
-  <td><span class="badge badge-green">4 倍改善</span></td>
+  <td><strong>lane 覆盖方式</strong></td>
+  <td>SIMD16 分阶段覆盖 Wave64</td>
+  <td>SIMD32 匹配 Wave32；Wave64 分两阶段</td>
+  <td>不能换算成任意指令 4 倍低延迟</td>
 </tr>
 <tr>
-  <td><strong>指令发射率</strong></td>
-  <td>1 向量指令/CU/周期</td>
-  <td>1 向量指令/CU/周期</td>
-  <td>持平</td>
+  <td><strong>向量发射组织</strong></td>
+  <td>4 个 SIMD16 以分阶段方式执行 Wave64</td>
+  <td>每 CU 2 个 SIMD32 原生执行 Wave32</td>
+  <td>吞吐需按具体指令、dual issue、依赖和 ISA 口径比较</td>
 </tr>
 <tr>
-  <td><strong>VGPR/CU</strong></td>
-  <td>256KB</td>
-  <td>128KB</td>
-  <td><span class="badge badge-yellow">减半</span></td>
+  <td><strong>VGPR 物理组织</strong></td>
+  <td>64 KiB/SIMD × 4 = 256 KiB/CU（Vega 口径）</td>
+  <td>128 KiB/SIMD × 2 = 256 KiB/CU；WGP 含两个 CU</td>
+  <td>总量不能直接换算 occupancy；Wave 大小与分配粒度也变化</td>
 </tr>
 <tr>
-  <td><strong>SGPR</strong></td>
-  <td>512 × 32-bit</td>
-  <td>106 × 32-bit</td>
-  <td><span class="badge badge-yellow">减少</span></td>
+  <td><strong>SGPR / SALU</strong></td>
+  <td colspan="2">两者都保留 Wave-uniform 的标量状态/执行路径，但文件组织、可分配数与指令能力按具体 ISA/目标变化</td>
+  <td>不跨层级比较裸计数</td>
 </tr>
 <tr>
   <td><strong>LDS 容量</strong></td>
   <td>64KB / CU</td>
-  <td>128KB / WGP (双 CU 共享)</td>
-  <td><span class="badge badge-green">翻倍</span></td>
+  <td>64KB / CU（WGP 含两份 CU 级 LDS）</td>
+  <td>workgroup 不跨 CU 任意共享 128KB</td>
 </tr>
 <tr>
   <td><strong>L1 Cache</strong></td>
   <td>16KB 向量 + 16KB 标量</td>
-  <td>32KB L0 向量+标量 + 128KB L1/Array</td>
-  <td><span class="badge badge-green">显著提升</span></td>
+  <td>每 CU L0、WGP 指令/常量缓存与 Array 级 L1 的新层次；容量按架构资料</td>
+  <td>组织改变，不能用单一“L1 大小”横比</td>
 </tr>
 <tr>
   <td><strong>L2 Cache</strong></td>
-  <td>2-4MB</td>
-  <td>4MB</td>
-  <td>接近</td>
+  <td>按 Vega SKU</td>
+  <td>按 RX 6000 SKU</td>
+  <td>产品级容量，不是 GCN/RDNA 2 固定值</td>
 </tr>
 <tr>
   <td><strong>L3 (Infinity Cache)</strong></td>
@@ -784,33 +657,30 @@ tr:hover{background:rgba(8,127,123,.04)}
 </tr>
 <tr>
   <td><strong>典型频率</strong></td>
-  <td>~1.5 GHz</td>
-  <td>~2.2-2.5 GHz</td>
-  <td><span class="badge badge-green">+50%</span></td>
+  <td colspan="2">由具体 SKU、功耗限制、温度与实际工作负载决定</td>
+  <td>不作为架构固定常量</td>
 </tr>
 <tr>
-  <td><strong>IPC 提升</strong></td>
-  <td>基准</td>
-  <td>~25% (同频率)</td>
-  <td><span class="badge badge-green">显著</span></td>
+  <td><strong>IPC / 吞吐</strong></td>
+  <td colspan="2">随指令组合、Wave 模式、缓存命中、编译器和频率归一化方法变化</td>
+  <td>用同一基准与完整条件比较</td>
 </tr>
 <tr>
   <td><strong>能效比</strong></td>
-  <td>基准</td>
-  <td>~50% 提升 (同功耗)</td>
-  <td><span class="badge badge-green">显著</span></td>
+  <td colspan="2">同时受工艺、SKU、显存、板卡功耗、频率和软件影响</td>
+  <td>不能只归因于 CU/WGP 结构</td>
 </tr>
 <tr>
   <td><strong>DX12 Ultimate</strong></td>
-  <td>部分 (VRS via driver)</td>
-  <td>全支持</td>
-  <td><span class="badge badge-blue">新特性</span></td>
+  <td>按具体 GCN 产品的 feature query</td>
+  <td>RX 6000 系列提供 DXR、VRS、Mesh Shader 与 Sampler Feedback 能力</td>
+  <td>运行时仍查询 feature tier</td>
 </tr>
 </tbody>
 </table>
 </div>
 
-<h4>架构设计哲学的根本转变</h4>
+<h4>架构设计取向的变化</h4>
 
 <div class="gpu-diagram">
   <div class="gpu-diagram-title">GCN vs RDNA 2 设计哲学对比</div>
@@ -821,7 +691,7 @@ tr:hover{background:rgba(8,127,123,.04)}
         <li>SIMD16 窄宽度：需要大量 Wavefront 填充</li>
         <li>Wave64 大粒度：每个 Wave 占更多 VGPR/LDS</li>
         <li>高延迟执行：靠 Wavefront 切换隐藏延迟</li>
-        <li>HBM 宽总线：不计成本的带宽方案</li>
+        <li>显存方案因产品而异：GCN 产品既有 GDDR5，也有 Fiji/Vega 等 HBM 产品</li>
         <li>GPGPU 优先：计算与图形能力均衡</li>
       </ul>
     </div>
@@ -829,7 +699,7 @@ tr:hover{background:rgba(8,127,123,.04)}
       <span class="df-col-title">RDNA 2 哲学：低延迟、高频游戏架构</span>
       <ul style="font-size:.82em; margin:0; padding-left:18px; line-height:1.8">
         <li>SIMD32 宽单元：原生 Wave32，指令完成快</li>
-        <li>Wave32 小粒度：更省寄存器，更多 Wave 驻留</li>
+        <li>Wave32 小粒度：调度更灵活；实际 VGPR/驻留由 kernel 与硬件限制决定</li>
         <li>低延迟 + 高频：IPC 提升 + 频率提升双管齐下</li>
         <li>Infinity Cache + GDDR6：经济高效方案</li>
         <li>游戏优先：图形 IPC 优化，光追硬件加速</li>
@@ -847,76 +717,66 @@ tr:hover{background:rgba(8,127,123,.04)}
 <h3 id="s4-1">4.1 Nanite 场景中的架构考量</h3>
 <p>Nanite 类虚拟几何系统对 GPU 架构有特定要求。从 GCN 到 RDNA 2 的演进直接影响了 Nanite 类工作负载的性能：</p>
 
-<div class="table-wrap">
+<div class="table-scroll">
 <table>
 <thead><tr><th>Nanite 工作负载特征</th><th>GCN 表现</th><th>RDNA 2 表现</th></tr></thead>
 <tbody>
 <tr>
   <td><strong>大量小三角形光栅化</strong></td>
-  <td>SIMD16 效率低：小三角形导致大量 Lane 空闲，Wave64 浪费更多</td>
-  <td>Wave32 减少空闲 Lane；Primitive Unit 改进后对微小三角形更友好</td>
+  <td>小三角形主要影响固定功能光栅、quad/helper-lane 利用率与后续像素着色，不能只归因于 SIMD16</td>
+  <td>前端与 Wave32 可能改变表现；应分别测量 cluster culling、raster 和 shading</td>
 </tr>
 <tr>
   <td><strong>软件光栅化 (Compute Shader)</strong></td>
-  <td>Wave64 在大分支下发散严重；VGPR 压力大导致 Occupancy 受限</td>
-  <td>Wave32 发散损失减半；128KB LDS/WGP 允许更大 Tile 分块</td>
+  <td>Wave64 内控制流不一致可能增加执行掩码浪费；资源压力取决于具体 kernel</td>
+  <td>Wave32 缩小发散域，但损失不会固定“减半”；tile 仍受每 CU 64KB LDS 等资源限制</td>
 </tr>
 <tr>
   <td><strong>虚拟纹理页表访问</strong></td>
-  <td>L1 16KB 太小，页表查询频繁 miss</td>
-  <td>L0+L1 缓存级联 + Infinity Cache 显著降低页表访问延迟</td>
+  <td>命中率取决于页表层级、访问相干性与工作集，不能只凭 L1 容量判定</td>
+  <td>额外缓存层级可能帮助复用；需测量 cache/TLB 与 memory-stall 指标</td>
 </tr>
 <tr>
   <td><strong>Visibility Buffer 写入</strong></td>
-  <td>L2 容量小 → 写入 miss 多 → DRAM 带宽压力</td>
-  <td>Infinity Cache 吸收大量 VisBuffer 读写，降低 DRAM 压力</td>
+  <td>带宽还受格式、覆盖率、压缩和写合并影响</td>
+  <td>Infinity Cache 是否服务并命中该访问是实现/工作负载问题</td>
 </tr>
 <tr>
   <td><strong>材质采样 (Texture Fetch)</strong></td>
-  <td>纹理 L1 独立但容量有限，Nanite 大量材质采样易 miss</td>
-  <td>Infinity Cache 缓存纹理数据 → 高命中率 → 接近 HBM 级有效带宽</td>
+  <td>材质、mip、过滤、压缩和屏幕局部性共同决定缓存行为</td>
+  <td>不能保证高命中或“接近 HBM”；用 RGP/引擎统计定位瓶颈</td>
 </tr>
 </tbody>
 </table>
 </div>
 
-<blockquote class="note">
-  <strong>控制台视角：</strong>PlayStation 5 和 Xbox Series X 均基于 RDNA 2。UE5 Nanite 在控制台上的性能优化直接受益于 RDNA 2 的 Wave32 + Infinity Cache（控制台版本）架构。这也是为什么 PC 端 RDNA 2 (RX 6000) 在 Nanite 场景下表现出色。
-</blockquote>
+<div class="callout note">
+  <strong>控制台视角：</strong>PlayStation 5 与 Xbox Series X|S 使用 AMD 定制 RDNA 2 系 GPU，但不能把桌面 RX 6000 的全部微架构特性直接移植到定制 SoC。公开官方规格没有把 Infinity Cache 列为两台主机的确定特性，因此本站不再声称存在“控制台版 Infinity Cache”。
+</div>
 
 <h3 id="s4-2">4.2 DCC (Delta Color Compression) — 纹理与 RT 压缩</h3>
-<p>AMD 的 DCC 是所有 GCN+RDNA GPU 的通用无损压缩机制，对 Nanite 的 VisBuffer 和多 RT 后处理至关重要：</p>
+<p>DCC 是 AMD 部分代际和资源路径使用的无损颜色压缩机制，由驱动/硬件管理。支持范围、metadata 布局、可压缩格式和压缩率依架构与资源用法变化，不能概括为“所有 GCN+RDNA 对所有资源通用”。</p>
 
-<div class="card">
-<div class="card-title"><span class="badge badge-yellow">DCC 核心机制</span></div>
+<div class="k-card">
+<h3><span class="badge badge-yellow">DCC 核心机制</span></h3>
 <pre><code>// DCC (Delta Color Compression)
-// 工作原理：256 字节的 color tile 独立压缩
-
-// 平坦区域（天空、纯色墙）：
-//   所有像素颜色相同 → 压缩率 8:1 甚至更高
-//   一个 256B tile → 32B 或更小
-
-// 渐变区域：
-//   颜色连续变化 → 压缩率 2:1 ~ 4:1
-
-// 高噪声区域（HDR 原始值、法线贴图）：
-//   像素值随机 → 压缩率接近 1:1 (无压缩)
+// 内部 tile/metadata 布局是架构与驱动实现细节。
+// 平坦或相关性强的数据通常更容易压缩，高熵数据通常更差；
+// 不给固定 8:1 / 4:1 比率，实际节省由 RGP 的带宽/压缩指标验证。
 
 // 对 Nanite 的意义：
 //   VisBuffer 多为 uint 格式 → DCC 压缩率不高
 //   但最终着色 RT 的平坦区域多 → DCC 有显著收益
 
-// GCN DCC vs RDNA 2 DCC：
-//   GCN 4.0+ (Polaris) → 基础 DCC
-//   RDNA 2 → 增强 DCC (更高压缩比，更少带宽)</code></pre>
+// 不同代际支持边界以 AMD 对应架构与驱动文档为准。</code></pre>
 </div>
 
 <h4>RDNA 2 渲染管线效率提升的关键因素</h4>
 <ul>
-  <li><strong>Primitive Unit 改进：</strong>对 Nanite 类微小三角形的剔除效率提升——原语丢弃加速器 (PDA) 在 RDNA 2 中获得增强</li>
-  <li><strong>LDS 翻倍至 128KB/WGP：</strong>Compute Shader Tile 算法可以用更大的 Tile，减少 Global Memory 往返</li>
-  <li><strong>Wave32 高效执行：</strong>像素着色器、软件光栅化等存在大量控制流的 Shader，Wave32 比 Wave64 利用率更高</li>
-  <li><strong>Infinity Cache 缓存纹理：</strong>多材质采样场景下，频繁访问的纹理页驻留在 L3 中，避免 GDDR6 带宽瓶颈</li>
+  <li><strong>Primitive / Geometry 前端：</strong>RDNA 系列重组了图形前端与原语处理，但不能据此承诺“Nanite 微三角形固定提速”；UE 的 SW/HW raster 分类、驱动和场景必须实测</li>
+  <li><strong>CU 级 LDS：</strong>WGP 有两个 CU，但单个 workgroup 不能任意把它当成一块跨 CU 128KB scratchpad</li>
+  <li><strong>Wave32：</strong>缩小控制流一致性的作用域，但是否比 Wave64 更快取决于 shader 和编译器选择</li>
+  <li><strong>Infinity Cache：</strong>可降低部分访问的外部 GDDR6 流量；命中率和收益必须由目标产品实测</li>
 </ul>
 
 </section>
@@ -924,20 +784,20 @@ tr:hover{background:rgba(8,127,123,.04)}
 <!-- ═══════════ SEC 5: 与 NVIDIA 对照 ═══════════ -->
 <section id="s5">
 <h2>5. 与 NVIDIA 架构对照</h2>
-<blockquote class="important">
+<div class="callout important">
   将 AMD 和 NVIDIA 架构直接按数值对比容易产生误导——CUDA Core 和 Stream Processor 的计数口径不同，Warp 和 Wavefront 的执行模型差异也导致"核心数"对比无意义。下面聚焦概念层级和设计差异。
-</blockquote>
+</div>
 
-<div class="table-wrap">
+<div class="table-scroll">
 <table>
 <thead><tr><th>概念</th><th>NVIDIA</th><th>AMD GCN</th><th>AMD RDNA 2</th></tr></thead>
 <tbody>
 <tr><td><strong>执行组织</strong></td><td>SM</td><td>CU</td><td>WGP (2×CU)</td></tr>
 <tr><td><strong>子组宽度</strong></td><td>Warp = 32 (固定)</td><td>Wavefront = 64</td><td>原生 Wave32，兼容 Wave64</td></tr>
 <tr><td><strong>向量 ALU 组织</strong></td><td>多组 SIMD 流水线</td><td>4 × SIMD16</td><td>2 × SIMD32 per CU</td></tr>
-<tr><td><strong>标量/向量分离</strong></td><td>统一调度器处理</td><td>独立 Scalar Unit + Vector Unit</td><td>独立 Scalar Unit + Vector Unit</td></tr>
-<tr><td><strong>片上共享内存</strong></td><td>Shared Memory (与 L1 共池)</td><td>LDS (独立 64KB)</td><td>LDS (独立 128KB/WGP)</td></tr>
-<tr><td><strong>L1 策略</strong></td><td>与 Shared 统一可配</td><td>L1 与 LDS 物理分离</td><td>L0 私有 + L1 Array 级</td></tr>
+<tr><td><strong>标量/向量组织</strong></td><td>按目标 SM/ISA 分析 uniform 与 per-lane 指令路径</td><td>SGPR/SALU + VGPR/VALU</td><td>SGPR/SALU + VGPR/VALU</td></tr>
+<tr><td><strong>片上共享内存</strong></td><td>Shared Memory（物理关系按 NVIDIA 代际变化）</td><td>LDS（64KB/CU）</td><td>LDS（64KB/CU；WGP 含两个 CU）</td></tr>
+<tr><td><strong>局部缓存策略</strong></td><td>L1/Texture/Shared 的物理关系随 NVIDIA 代际变化</td><td>L1 与 LDS 分离</td><td>每 CU L0 + Array 级 L1；LDS 独立</td></tr>
 <tr><td><strong>主要缓存层级</strong></td><td>L1 → L2</td><td>L1 → L2</td><td>L0 → L1 → L2 → Infinity Cache</td></tr>
 <tr><td><strong>硬件光追</strong></td><td>RT Core (独立流水线)</td><td>无</td><td>Ray Accelerator (集成 CU)</td></tr>
 <tr><td><strong>矩阵加速</strong></td><td>Tensor Core (独立流水线)</td><td>无（FP16 双倍速替代）</td><td>无独立矩阵核心（RDNA 3 引入）</td></tr>
@@ -947,10 +807,10 @@ tr:hover{background:rgba(8,127,123,.04)}
 
 <h4>关键设计差异</h4>
 <ul>
-  <li><strong>标量单元独立性：</strong>AMD 一直保留独立的标量执行路径（SGPR + Scalar ALU），处理 Wave 一致的分支、循环和基地址计算。NVIDIA 在 Volta 之前没有对标量/向量做这种显式分离。</li>
-  <li><strong>LDS 物理独立：</strong>AMD LDS 与 L1 Cache 物理上独立，不存在 NVIDIA 那种"L1 和 Shared Memory 抢 SRAM 池"的问题。代价是灵活性更低。</li>
-  <li><strong>缓存层级更深：</strong>RDNA 2 的 L0 → L1 → L2 → L3 四层缓存是 AMD 的独特设计，L0 提供极低延迟。</li>
-  <li><strong>Warp vs Wavefront：</strong>NVIDIA Warp 固定 32 且从 Fermi 至今不变。AMD 从 Wave64 到 Wave32 的转变是 RDNA 最重要的执行模型改进。</li>
+  <li><strong>标量单元：</strong>AMD ISA 显式区分 SGPR/SALU 与 VGPR/VALU，便于表达 Wave-uniform 工作。与 NVIDIA 比较时应回到目标 ISA/吞吐，而不是把“独立”直接换算成性能优势。</li>
+  <li><strong>LDS 物理独立：</strong>所述 AMD 架构中 LDS 与自动缓存是不同资源；这避免 L1/Shared 动态切分，也意味着容量与使用方式有自己的硬上限。不能简单评价为更快或更慢。</li>
+  <li><strong>缓存层次：</strong>RDNA 2 可按 L0 → Array 级 L1 → L2 → 产品级 Infinity Cache 理解局部到全局复用；延迟、可见范围、容量和命中收益按 SKU/访问类型测量。</li>
+  <li><strong>Warp vs Wavefront：</strong>NVIDIA CUDA 的 Warp size 为 32；GCN 以 Wave64 为主，RDNA 原生 Wave32 并支持 Wave64。选择影响发散域、寄存器/LDS 占用和工作组映射，不存在无条件更优宽度。</li>
 </ul>
 
 </section>
@@ -959,8 +819,8 @@ tr:hover{background:rgba(8,127,123,.04)}
 <section id="s6">
 <h2>6. 延伸阅读</h2>
 
-<div class="card">
-<div class="card-title"><span class="badge badge-blue">知识地图</span> 相关专题</div>
+<div class="k-card">
+<h3><span class="badge badge-blue">知识地图</span> 相关专题</h3>
 <ul>
   <li><a href="./index.html">GPU 架构知识地图：从渲染到 AI</a> — 全系列总目录</li>
   <li><a href="./cache-l1l2.html">GPU L1 / L2 Cache 深度详解</a> — NVIDIA 多代缓存架构对比</li>
@@ -972,56 +832,31 @@ tr:hover{background:rgba(8,127,123,.04)}
 </div>
 
 <h4>外部参考</h4>
-<div class="table-wrap">
+<div class="table-scroll">
 <table>
 <thead><tr><th>主题</th><th>来源</th></tr></thead>
 <tbody>
 <tr><td>RDNA 2 架构白皮书</td><td><a href="https://www.amd.com/en/technologies/rdna.html" target="_blank" rel="noopener">AMD RDNA Architecture</a></td></tr>
 <tr><td>RDNA 2 ISA 手册</td><td><a href="https://gpuopen.com/rdna-2-isa-reference-guide/" target="_blank" rel="noopener">AMD RDNA 2 ISA Reference Guide (GPUOpen)</a></td></tr>
 <tr><td>GCN 架构白皮书</td><td><a href="https://www.amd.com/content/dam/amd/en/documents/radeon-tech-docs/instruction-set-architectures/gcn3-instruction-set-architecture.pdf" target="_blank" rel="noopener">AMD GCN 3 ISA Manual</a></td></tr>
-<tr><td>Vega NCU 架构</td><td><a href="https://en.wikichip.org/wiki/amd/microarchitectures/vega" target="_blank" rel="noopener">WikiChip: AMD Vega Microarchitecture</a></td></tr>
+<tr><td>Vega ISA / NCU 背景</td><td><a href="https://gpuopen.com/amd-gpu-architecture-programming-documentation/" target="_blank" rel="noopener">AMD GPUOpen：GPU Architecture Programming Documentation</a></td></tr>
 <tr><td>RDNA 2 与 Infinity Cache</td><td><a href="https://gpuopen.com/learn/amd-rdna-2-instruction-set-architecture/" target="_blank" rel="noopener">GPUOpen: RDNA 2 ISA Deep Dive</a></td></tr>
 <tr><td>DCC 无损压缩</td><td><a href="https://gpuopen.com" target="_blank" rel="noopener">AMD GPUOpen · DCC 技术文档</a></td></tr>
 <tr><td>RDNA 3 Chiplet 演进</td><td><a href="https://www.amd.com/en/technologies/rdna.html" target="_blank" rel="noopener">AMD RDNA 3 Architecture</a></td></tr>
 <tr><td>ROCm HIP 硬件映射</td><td><a href="https://rocm.docs.amd.com/projects/HIP/en/develop/understand/hardware_implementation.html" target="_blank" rel="noopener">ROCm HIP Hardware Implementation</a></td></tr>
+<tr><td>PlayStation 5 官方硬件规格</td><td><a href="https://blog.playstation.com/2020/03/18/unveiling-new-details-of-playstation-5-hardware-technical-specs/" target="_blank" rel="noopener">Sony Interactive Entertainment: PS5 technical specifications</a></td></tr>
+<tr><td>Xbox Series X 官方架构</td><td><a href="https://news.xbox.com/en-us/2020/07/14/a-closer-look-at-xbox-velocity-architecture/" target="_blank" rel="noopener">Microsoft Xbox Wire: Xbox Velocity Architecture</a></td></tr>
 </tbody>
 </table>
 </div>
 
-<blockquote class="note">
+<div class="callout note">
   <strong>本文档重点关注 AMD GCN（1.0 → 5.1）和 RDNA 2 架构。</strong>RDNA 3 引入了 chiplet 设计、双发射 SIMD 单元和 AI Accelerator，RDNA 4 进一步增强了光追和 AI 能力。NVIDIA 架构对照仅用于概念层级定位，不构成"谁更好"的判断——实际性能取决于具体工作负载、软件优化和产品定位。
-</blockquote>
+</div>
 </section>
 
-</main>
-
-<!-- ═══════════ JS: 侧边栏滚动高亮 ═══════════ -->
-<script>
-(function(){
-  const nav = document.querySelectorAll('.sidebar nav a');
-  const sections = [];
-  nav.forEach(a => {
-    const id = a.getAttribute('href').slice(1);
-    const el = document.getElementById(id);
-    if (el) sections.push({ id, el, link: a });
-  });
-
-  function highlight() {
-    let current = '';
-    const top = window.scrollY + 100;
-    for (let i = sections.length - 1; i >= 0; i--) {
-      if (sections[i].el.offsetTop <= top) { current = sections[i].id; break; }
-    }
-    nav.forEach(a => {
-      const id = a.getAttribute('href').slice(1);
-      a.classList.toggle('active', id === current);
-    });
-  }
-
-  window.addEventListener('scroll', highlight, { passive: true });
-  highlight();
-})();
-</script>
-
+    </article>
+  </div></main>
+  <footer class="article-footer"><div class="article-shell">内容版本 2.0.0 · 最后技术复核 2026-08-13 · AMD GCN 1.x 至 Vega 与 RDNA 2 专题。</div></footer>
 </body>
 </html>

@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
+  <meta name="description" content="从图形渲染、AI 计算、内存层级、互连和性能方法建立可验证的 GPU 架构知识地图。">
+  <meta name="content-status" content="reviewed">
+  <meta name="last-reviewed" content="2026-08-13">
+  <meta name="content-scope" content="PC/数据中心 GPU，D3D12/HLSL 与 CUDA 为主；厂商和代际差异显式标注">
   <title>GPU 架构知识地图：从渲染到 AI</title>
   <style>
     :root {
@@ -1014,6 +1018,8 @@
     }
   </style>
 <link rel="stylesheet" href="./styles.css">
+<script src="./site-data.js" defer></script>
+<script src="./site.js" defer></script>
 </head>
 <body>
   <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
@@ -1033,6 +1039,7 @@
         <a href="#ai">AI</a>
         <a href="#memory">内存</a>
         <a href="#performance">性能</a>
+        <a href="#guides">专题</a>
         <a href="./gcn-rdna.html">AMD 架构</a>
         <a href="#corrections">纠错</a>
         <a href="#sources">依据</a>
@@ -1046,7 +1053,7 @@
         <div>
           <div class="title-kicker">
             <span class="status">端到端知识地图</span>
-            <span class="status secondary">两篇原文整合 + 官方校正</span>
+            <span class="status secondary">14 页专题 · 官方依据复核</span>
           </div>
           <h1>从一条工作负载，看懂整颗 GPU</h1>
           <p class="lede">
@@ -1058,6 +1065,7 @@
             <a class="command" href="#corrections">先看原文纠错</a>
             <a class="command" href="./thread-architecture.html">线程架构手册</a>
             <a class="command" href="./gcn-rdna.html">GCN / RDNA 2 架构</a>
+            <a class="command" href="#guides">浏览全部专题</a>
           </div>
         </div>
 
@@ -1154,7 +1162,7 @@
             <article class="event" data-vendor="nvidia"><span class="event-year">2022</span><h3>Hopper：数据搬运成为一等公民</h3><p>H100 引入 TMA、Thread Block Cluster、Distributed Shared Memory 与 Transformer Engine，强调计算和搬运的异步流水化。<a class="ref" href="#src-hopper">[N6]</a></p><span class="tag">TMA</span><span class="tag">FP8</span></article>
             <article class="event" data-vendor="intel"><span class="event-year">2022–2026</span><h3>Xe HPG → Xe2</h3><p>Intel 独立 GPU 将 XVE、XMX 矩阵引擎和 RTU 光追单元放入统一图形/计算架构，Sub-group 宽度由实现与编译选择；当前专业 B70 也基于 Xe2。<a class="ref" href="#src-intel-xe">[I1]</a><a class="ref" href="#src-intel-xe2">[I4]</a></p><span class="tag">XMX</span><span class="tag">RTU</span></article>
             <article class="event" data-vendor="platform"><span class="event-year">2023–2025</span><h3>Chiplet 与异构封装分流</h3><p>MI300A 在一个封装内统一 CPU、GPU 与 HBM；MI300X/MI325X 则是纯 GPU。GH200 是 Grace CPU 与 Hopper GPU 通过一致性 NVLink-C2C 组成的 Superchip，三者不能笼统视为同一种结构。<a class="ref" href="#src-amd-cdna">[A2]</a><a class="ref" href="#src-gh200">[N7]</a></p><span class="tag">封装</span><span class="tag">一致性</span></article>
-            <article class="event" data-vendor="platform"><span class="event-year">2024–2026</span><h3>Blackwell / RDNA 4 / CDNA 4–5 / Rubin</h3><p>专用矩阵、低精度、神经渲染、高带宽内存、双裸片和机架级互连一起演进。Rubin 在 2026 年采用双计算裸片、HBM4 与 NVLink 6；AMD 当前资料也已列出面向 Helios 机架的 CDNA 5 / MI455X。<a class="ref" href="#src-blackwell">[N8]</a><a class="ref" href="#src-rubin">[N9]</a><a class="ref" href="#src-amd-rdna">[A1]</a><a class="ref" href="#src-amd-cdna">[A2]</a></p><span class="tag">FP4</span><span class="tag">HBM4</span></article>
+            <article class="event" data-vendor="platform"><span class="event-year">2024–2026</span><h3>Blackwell / RDNA 4 / CDNA 4–5 / Rubin</h3><p>专用矩阵、低精度、神经渲染、高带宽内存、Chiplet/先进封装和机架级互连一起演进。截至 2026-08-13，Vera Rubin 已由 NVIDIA 宣布进入量产爬坡，采用 HBM4 与 NVLink 6；AMD 当前资料也已公开 CDNA 5 / MI455X。具体供货、性能和配置仍按产品/系统文档核验。<a class="ref" href="#src-blackwell">[N8]</a><a class="ref" href="#src-rubin">[N9]</a><a class="ref" href="#src-amd-rdna">[A1]</a><a class="ref" href="#src-amd-cdna">[A2]</a></p><span class="tag">FP4</span><span class="tag">HBM4</span></article>
           </div>
         </div>
 
@@ -1196,7 +1204,7 @@
               <table class="arch-sm-table">
                 <tr><th>32bit GPR 总数</th><td><strong>65536（64K）</strong></td></tr>
                 <tr><th>片上共享内存总容量</th><td>64KB</td></tr>
-                <tr><th>单线程块最大共享内存</th><td>48KB（DX12 下限制 32KB）</td></tr>
+                <tr><th>单线程块最大共享内存</th><td>64KB（CUDA 超过 48KB 需 dynamic shared + opt-in；HLSL groupshared 为 32KB/组）</td></tr>
                 <tr><th>单 SM 最大驻留 Warp</th><td><strong>32 个（1024 线程）</strong></td></tr>
                 <tr><th>单 SM FP32 CUDA 核心</th><td>64 个</td></tr>
               </table>
@@ -1205,17 +1213,17 @@
               <div class="arch-app-box">
                 <h3>核心架构变化</h3>
                 <ul>
-                  <li><span class="app-label rt">RT</span> 第一代 RT Core：硬件加速 BVH 遍历与射线-三角形求交，光追首次达到游戏可用帧率。</li>
-                  <li><span class="app-label tc">TC</span> 第二代 Tensor Core（Volta 为第 1 代）：新增 INT8/INT4，驱动 DLSS 1.0/2.0 超分辨率。</li>
-                  <li><span class="app-label gfx">SM</span> FP32 与 INT32 单元独立并发执行，通用 Shader 效率提升。</li>
+                  <li><span class="app-label rt">RT</span> 第一代 RT Core：为 BVH 遍历与射线-三角形求交提供固定功能加速，使混合光栅/光追成为该产品线的重点路径。</li>
+                  <li><span class="app-label tc">TC</span> 第二代 Tensor Core（Volta 为第 1 代）：扩展低精度矩阵路径，并被 DLSS 等图形工作流使用；具体版本支持由游戏、驱动和 SDK 决定。</li>
+                  <li><span class="app-label gfx">SM</span> Turing SM 可让某些 FP32 与 INT32 指令流并发推进；收益取决于指令混合与依赖。</li>
                 </ul>
               </div>
               <div class="arch-app-box" style="margin-top:12px;">
                 <h3>游戏开发落地</h3>
                 <ul>
-                  <li>光追反射替代 SSR、光追阴影替代 CSM、RTAO 替代 SSAO。</li>
-                  <li>API 层首次对接 DXR / Vulkan Ray Query，新增 Ray Gen、Hit、Miss Shader。</li>
-                  <li>64KB 共享内存 + 1024 线程成为行业通用 Compute Shader 设计基准。</li>
+                  <li>项目可把部分反射、阴影或 AO 切换为光追/混合方案；SSR、CSM、SSAO 仍常作为低成本路径或 fallback。</li>
+                  <li>DXR/Vulkan Ray Tracing 暴露 Ray Generation、Hit、Miss 等可编程阶段；Inline Ray Query 是另一套能力，需单独查询 API/驱动支持。</li>
+                  <li>Turing 的 64KB Shared/SM 与 1024 threads/SM 是 CC 7.5 资源上限，不是跨厂商 Compute Shader 设计常量。</li>
                 </ul>
               </div>
             </div>
@@ -1229,9 +1237,9 @@
               <div class="arch-chip-tag"><span class="cc-tag">SM 8.6</span><span class="cc-node" style="background:#fdecea;color:#b7433d;">三星 8nm</span><span>RTX 30 系 · GA102</span></div>
               <table class="arch-sm-table">
                 <tr><th>32bit GPR 总数</th><td><strong>65536（64K）</strong></td></tr>
-                <tr><th>片上共享内存总容量</th><td>100KB（L1+Shared 统一池最大 128KB）</td></tr>
+                <tr><th>片上共享内存总容量</th><td><span data-fact="nvidia.cc86.max_shared_sm">100KB</span>（统一数据缓存共 128KB）</td></tr>
                 <tr><th>单线程块最大共享内存</th><td>99KB</td></tr>
-                <tr class="fix-row"><th>单 SM 最大驻留 Warp</th><td><strong>48 个（1536 线程）</strong> ← 已修正</td></tr>
+                <tr class="fix-row"><th>单 SM 最大驻留 Warp</th><td><strong data-fact="nvidia.cc86.max_warps_sm">48 个（1536 线程）</strong> ← 已修正</td></tr>
                 <tr><th>单 SM FP32 CUDA 核心</th><td><strong>128 个（双 FP32 通路）</strong></td></tr>
               </table>
               <div class="correction-callout">
@@ -1242,9 +1250,9 @@
               <div class="arch-app-box">
                 <h3>核心架构变化</h3>
                 <ul>
-                  <li><span class="app-label rt">RT</span> 第二代 RT Core：光线求交与着色计算并行执行，光追性能较 Turing 提升约 2 倍。</li>
-                  <li><span class="app-label tc">TC</span> 第三代 Tensor Core：TF32/BF16/结构化稀疏，DLSS 2.x 成为 3A 标配。注意：<strong>不支持 DLSS 3 帧生成</strong>（Ada 专属）。</li>
-                  <li><span class="app-label gfx">SM</span> FP32 核心翻倍（64→128），Warp 上限从 Turing 的 32 提升至 48。</li>
+                  <li><span class="app-label rt">RT</span> 第二代 RT Core 改进遍历/求交硬件能力；端到端光追收益依场景、Shader、Denoiser、驱动与画质，不保留固定倍数。</li>
+                  <li><span class="app-label tc">TC</span> 第三代 Tensor Core 扩展 TF32/BF16/结构化稀疏等路径；DLSS 版本与 Frame Generation 支持应按 RTX 型号、游戏集成和当前 SDK 查询。</li>
+                  <li><span class="app-label gfx">SM</span> GA10x 增加可执行 FP32 的数据通路，标称 FP32 lane 口径由 64 变为 128；部分通路与整数能力共享，不能把计数翻倍直接当作 Shader 性能翻倍。Warp 上限从 32 提升至 48。</li>
                   <li><span class="app-label ai">Mem</span> 新增 cp.async 异步拷贝指令：全局→共享内存无需经过寄存器。</li>
                 </ul>
               </div>
@@ -1252,9 +1260,9 @@
                 <h3>游戏开发落地</h3>
                 <ul>
                   <li>RTGI 全局光照落地 3A（《地铁：离去 增强版》《赛博朋克 2077》）。</li>
-                  <li>Compute Shader 算力翻倍：GPU 视锥剔除、粒子系统、后处理批量迁移 GPU。</li>
+                  <li>双 FP32 数据路径提高特定指令混合的理论吞吐机会；GPU 剔除、粒子和后处理仍需看整数、访存、发散与 Occupancy。</li>
                   <li>共享内存提升至 100KB，Tile 算法可用更大 Tile；Warp 48 提升 Occupancy 上限。</li>
-                  <li>Reflex 低延迟技术随 Ampere 引入，降低端到端输入延迟。</li>
+                  <li>Reflex 提供游戏/驱动协作的低延迟路径；实际端到端延迟变化需按 CPU/GPU 受限状态、帧率、显示链路与具体集成测量。</li>
                 </ul>
               </div>
             </div>
@@ -1268,9 +1276,9 @@
               <div class="arch-chip-tag"><span class="cc-tag">SM 8.0</span><span class="cc-node" style="background:#eaf0fa;color:#315fa8;">台积电 7nm</span><span>A100 · 纯计算卡（无 RT Core）</span></div>
               <table class="arch-sm-table">
                 <tr><th>32bit GPR 总数</th><td><strong>65536（64K）</strong></td></tr>
-                <tr><th>片上共享内存总容量</th><td><strong>164KB</strong></td></tr>
+                <tr><th>片上共享内存总容量</th><td><strong data-fact="nvidia.cc80.max_shared_sm">164KB</strong></td></tr>
                 <tr><th>单线程块最大共享内存</th><td>163KB</td></tr>
-                <tr><th>单 SM 最大驻留 Warp</th><td><strong>64 个（2048 线程）</strong></td></tr>
+                <tr><th>单 SM 最大驻留 Warp</th><td><strong data-fact="nvidia.cc80.max_warps_sm">64 个（2048 线程）</strong></td></tr>
                 <tr><th>单 SM FP32 CUDA 核心</th><td>64 个（无双 FP32 通路）</td></tr>
                 <tr><th>RT Core</th><td><strong>无</strong></td></tr>
               </table>
@@ -1284,15 +1292,15 @@
                 <ul>
                   <li><span class="app-label tc">TC</span> 第三代 Tensor Core + TF32/BF16/FP64 Tensor + 结构化稀疏。</li>
                   <li><span class="app-label ai">MIG</span> 多实例 GPU：硬件切分为最多 7 个隔离实例，适配云原生多租户。</li>
-                  <li><span class="app-label gfx">SM</span> 共享内存暴涨至 164KB，支持超大 Tile 分块计算与复杂组内规约。</li>
+                  <li><span class="app-label gfx">SM</span> Shared/SM 上限为 164KB；更大 Tile 是否更优仍受寄存器、Block 驻留、同步和复用限制。</li>
                 </ul>
               </div>
               <div class="arch-app-box" style="margin-top:12px;">
                 <h3>游戏开发管线中的角色</h3>
                 <ul>
-                  <li>不直接运行实时游戏——承担离线 AI 模型训练、光照烘焙等重计算底座角色。</li>
-                  <li>作为 DLSS 定制模型训练平台，间接支撑消费级 DLSS 画质迭代。</li>
-                  <li>云游戏渲染节点与自动化测试农场。</li>
+                  <li>A100 面向 AI/HPC，不具备 GeForce 图形产品的完整实时渲染功能组合；适合作为离线训练、仿真和批处理计算资源。</li>
+                  <li>可用于图形相关模型、资产工具或测试分析的后端计算，但是否用于某个商业 DLSS 模型不能由架构规格表推断。</li>
+                  <li>部署前需核对所需图形 API、编码器、虚拟化、显示和软件许可；“数据中心 GPU”不自动等于云游戏渲染卡。</li>
                 </ul>
               </div>
             </div>
@@ -1306,9 +1314,9 @@
               <div class="arch-chip-tag"><span class="cc-tag">SM 8.9</span><span class="cc-node" style="background:#fdecea;color:#b7433d;">台积电 4N</span><span>RTX 40 系 · AD102</span></div>
               <table class="arch-sm-table">
                 <tr><th>32bit GPR 总数</th><td><strong>65536（64K）</strong></td></tr>
-                <tr><th>片上共享内存总容量</th><td>100KB</td></tr>
+                <tr><th>片上共享内存总容量</th><td data-fact="nvidia.cc89.max_shared_sm">100KB</td></tr>
                 <tr><th>单线程块最大共享内存</th><td>99KB</td></tr>
-                <tr><th>单 SM 最大驻留 Warp</th><td><strong>48 个（1536 线程）</strong>——与 Ampere 消费级相同</td></tr>
+                <tr><th>单 SM 最大驻留 Warp</th><td><strong data-fact="nvidia.cc89.max_warps_sm">48 个（1536 线程）</strong>——与 Ampere 消费级相同</td></tr>
                 <tr><th>单 SM FP32 CUDA 核心</th><td><strong>128 个</strong></td></tr>
               </table>
             </div>
@@ -1316,8 +1324,8 @@
               <div class="arch-app-box">
                 <h3>核心架构变化</h3>
                 <ul>
-                  <li><span class="app-label rt">RT</span> 第三代 RT Core：SER 着色器执行重排序（硬件解 Warp 发散）+ Opacity Micromap（硬件加速 Alpha 测试光追求交），整体光追性能较 Ampere 提升 2-4 倍。</li>
-                  <li><span class="app-label tc">TC</span> 第四代 Tensor Core + 光流加速器：驱动 DLSS 3 帧生成（AI 直接生成完整中间帧，帧率近乎翻倍）。</li>
+                  <li><span class="app-label rt">RT</span> 第三代 RT Core 配合 Shader Execution Reordering 与 Opacity Micromap 等功能；SER 是应用/编译/驱动协作的重排机制，不是自动消除所有 Warp 发散。</li>
+                  <li><span class="app-label tc">TC</span> 第四代 Tensor Core + 光流加速器支持 DLSS 3 帧生成；显示帧率、输入延迟和图像质量必须分别评估。</li>
                   <li><span class="app-label gfx">SM</span> Warp 上限维持 48——Warp 数的提升实际发生在 Turing→Ampere 消费级。</li>
                 </ul>
               </div>
@@ -1325,9 +1333,9 @@
                 <h3>游戏开发落地</h3>
                 <ul>
                   <li>全路径追踪（RT Overdrive）从技术 Demo 变为可落地画质选项（《赛博朋克 2077：往日之影》）。</li>
-                  <li>SER 硬件解 Warp 发散：光追 Shader 开发从"手动抠分支"变为"优先写对逻辑，硬件自动优化"。</li>
-                  <li>DLSS 3 帧生成突破 CPU draw call 瓶颈；开发需处理 UI、粒子等插帧易错元素。</li>
-                  <li>Opacity Micromap 大幅降低植被/铁丝网等半透明物体的光追开销。</li>
+                  <li>SER 可在支持的工作流中重组部分光追工作，但 Shader 数据布局、路径复杂度和 API 使用仍需优化与测量。</li>
+                  <li>DLSS Frame Generation 可在某些 CPU 受限场景提高显示帧输出，但不会减少原始模拟/输入延迟；开发还需处理 UI、粒子和帧间不连续元素。</li>
+                  <li>Opacity Micromap 可把部分 alpha-tested 几何的不透明/透明信息编码进加速结构；收益取决于资产、Build 成本、显存和光线路径。</li>
                 </ul>
               </div>
             </div>
@@ -1341,9 +1349,9 @@
               <div class="arch-chip-tag"><span class="cc-tag">SM 9.0</span><span class="cc-node" style="background:#eaf0fa;color:#315fa8;">台积电 4N</span><span>H100 · 纯计算卡</span></div>
               <table class="arch-sm-table">
                 <tr><th>32bit GPR 总数</th><td><strong>65536（64K）</strong></td></tr>
-                <tr><th>片上共享内存总容量</th><td><strong>228KB</strong></td></tr>
+                <tr><th>片上共享内存总容量</th><td><strong data-fact="nvidia.cc90.max_shared_sm">228KB</strong></td></tr>
                 <tr><th>单线程块最大共享内存</th><td>227KB</td></tr>
-                <tr><th>单 SM 最大驻留 Warp</th><td><strong>64 个（2048 线程）</strong></td></tr>
+                <tr><th>单 SM 最大驻留 Warp</th><td><strong data-fact="nvidia.cc90.max_warps_sm">64 个（2048 线程）</strong></td></tr>
                 <tr><th>单 SM FP32 CUDA 核心</th><td><strong>128 个</strong></td></tr>
                 <tr><th>RT Core</th><td><strong>无</strong></td></tr>
               </table>
@@ -1352,18 +1360,18 @@
               <div class="arch-app-box">
                 <h3>核心架构变化</h3>
                 <ul>
-                  <li><span class="app-label tc">TC</span> 第四代 Tensor Core + Transformer Engine：原生 FP8 混合精度，Transformer 训练推理性能数倍提升。</li>
-                  <li><span class="app-label ai">TBC</span> Thread Block Cluster：最多 16 个线程块组成集群，跨 SM 直接访问彼此共享内存（DSMEM），无需绕路全局显存。</li>
+                  <li><span class="app-label tc">TC</span> 第四代 Tensor Core + Transformer Engine 支持 FP8 混合精度路径；性能和精度收益依模型、算子、配方与软件版本。</li>
+                  <li><span class="app-label ai">TBC</span> Thread Block Cluster：可移植 cluster size 上限为 8 blocks；设备可能支持更大非可移植值，必须查询。Distributed Shared Memory 与 Cluster scope 仍需显式同步和容量核算。</li>
                   <li><span class="app-label ai">TMA</span> Tensor Memory Accelerator：硬件级异步张量内存拷贝。</li>
-                  <li><span class="app-label gfx">SM</span> 共享内存突破 200KB，超大 Tile 矩阵运算、全局规约显著减少全局内存访问。</li>
+                  <li><span class="app-label gfx">SM</span> Shared/SM 上限超过 200KB；Tile、Pipeline stage 与驻留之间仍需按目标矩阵形状权衡。</li>
                 </ul>
               </div>
               <div class="arch-app-box" style="margin-top:12px;">
                 <h3>与游戏开发的间接关系</h3>
                 <ul>
-                  <li>离线光照烘焙、物理模拟预计算、导航网格生成，大幅压缩项目迭代时间。</li>
-                  <li>训练游戏专属 DLSS 定制模型、NPC 大语言模型、智能敌人行为模型。</li>
-                  <li>云游戏渲染节点与自动化测试农场。</li>
+                  <li>可承担适合 CUDA/AI/HPC 的离线光照、物理模拟、资产处理或训练任务；是否缩短迭代取决于软件适配和数据管线。</li>
+                  <li>适合训练/服务游戏相关模型，但模型能力、成本与时延不是 GPU 架构单独决定的。</li>
+                  <li>H100 不提供 GeForce/专业图形卡的完整实时渲染功能组合；自动化测试若需要真实目标图形路径，应使用匹配的 GPU。</li>
                 </ul>
               </div>
             </div>
@@ -1377,28 +1385,28 @@
               <div class="arch-chip-tag"><span class="cc-tag">SM 12.0</span><span class="cc-node" style="background:#fdecea;color:#b7433d;">台积电 4N</span><span>RTX 50 系 · GB202</span></div>
               <table class="arch-sm-table">
                 <tr><th>32bit GPR 总数</th><td><strong>65536（64K）</strong></td></tr>
-                <tr><th>片上共享内存总容量</th><td>99KB（默认 49KB，需手动开启上限）</td></tr>
+                <tr><th>片上共享内存总容量</th><td data-fact="nvidia.cc12x.max_shared_sm">100KB</td></tr>
                 <tr><th>单线程块最大共享内存</th><td>99KB</td></tr>
-                <tr><th>单 SM 最大驻留 Warp</th><td><strong>48 个（1536 线程）</strong></td></tr>
-                <tr><th>单 SM FP32 CUDA 核心</th><td><strong>128 个，整数吞吐翻倍</strong></td></tr>
+                <tr><th>单 SM 最大驻留 Warp</th><td><strong data-fact="nvidia.cc12x.max_warps_sm">48 个（1536 线程）</strong></td></tr>
+                <tr><th>单 SM FP32 CUDA 核心</th><td><strong>128 个</strong>；整数/浮点吞吐按指令与调优指南核验</td></tr>
               </table>
             </div>
             <div>
               <div class="arch-app-box">
                 <h3>核心架构变化</h3>
                 <ul>
-                  <li><span class="app-label rt">RT</span> 第四代 RT Core：三角形簇求交引擎（Triangle Cluster Intersection），光追吞吐提升 60%+，适配 Nanite 级海量几何。</li>
-                  <li><span class="app-label tc">TC</span> 第五代 Tensor Core：支持 FP4/FP6 超低精度，驱动 DLSS 4 多帧生成与神经渲染（Neural Shaders）。</li>
-                  <li><span class="app-label gfx">SM</span> 整数吞吐翻倍：地址计算、索引运算等整数密集型负载瓶颈缓解，GPU-driven 几何管线更高效。</li>
+                  <li><span class="app-label rt">RT</span> 第四代 RT Core 增加面向更复杂几何/三角形簇的能力；实际支持和收益按 DXR Feature、驱动与场景验证。</li>
+                  <li><span class="app-label tc">TC</span> 第五代 Tensor Core 与神经着色相关能力服务 DLSS 4 等低精度 AI 图形路径；具体格式、模型与功能由目标 GPU、驱动和 SDK 共同决定。</li>
+                  <li><span class="app-label gfx">SM</span> 调度与整数/浮点数据路径继续演进；不能从单个理论管线数字保证 GPU-driven 几何端到端提速。</li>
                 </ul>
               </div>
               <div class="arch-app-box" style="margin-top:12px;">
                 <h3>游戏开发落地</h3>
                 <ul>
-                  <li>超大开放世界全场景光追：不再需要为性能裁剪场景几何或限制光追距离。</li>
-                  <li>DLSS 4 多帧生成 + 神经渲染：AI 从性能优化工具升级为核心画质生成组件（神经材质、神经抗锯齿）。</li>
-                  <li>Nanite 级流式几何 + 三角形簇光追：海量三角面场景的渲染开销显著降低。</li>
-                  <li>共享内存与 Warp 上限与 Ada 持平，现有 Shader 无缝迁移，项目升级成本极低。</li>
+                  <li>更复杂的光追几何与神经渲染成为可选优化路径，但场景复杂度、光线距离、采样数和 Denoiser 仍需明确预算。</li>
+                  <li>DLSS 4 多帧生成、Ray Reconstruction 等功能需分别评估显示帧率、基础渲染帧率、延迟、伪影和集成成本。</li>
+                  <li>三角形簇相关硬件能力不等于 UE Nanite 自动获得固定加速；必须核对引擎版本、API 暴露、驱动和 capture。</li>
+                  <li>Shared/Warp 上限相近有利于复用部分调优经验，但新 ISA、驱动和功能路径仍要求兼容性与性能回归测试。</li>
                 </ul>
               </div>
             </div>
@@ -1412,9 +1420,9 @@
               <div class="arch-chip-tag"><span class="cc-tag">SM 10.0</span><span class="cc-node" style="background:#eaf0fa;color:#315fa8;">台积电 4NP</span><span>B100/B200/GB200</span></div>
               <table class="arch-sm-table">
                 <tr><th>32bit GPR 总数</th><td><strong>65536（64K）</strong></td></tr>
-                <tr><th>片上共享内存总容量</th><td><strong>228KB</strong></td></tr>
+                <tr><th>片上共享内存总容量</th><td><strong data-fact="nvidia.cc100.max_shared_sm">228KB</strong></td></tr>
                 <tr><th>单线程块最大共享内存</th><td>227KB</td></tr>
-                <tr><th>单 SM 最大驻留 Warp</th><td><strong>64 个（2048 线程）</strong></td></tr>
+                <tr><th>单 SM 最大驻留 Warp</th><td><strong data-fact="nvidia.cc100.max_warps_sm">64 个（2048 线程）</strong></td></tr>
                 <tr><th>单 SM FP32 CUDA 核心</th><td><strong>128 个</strong></td></tr>
                 <tr><th>RT Core</th><td><strong>无</strong></td></tr>
               </table>
@@ -1423,9 +1431,9 @@
               <div class="arch-app-box">
                 <h3>核心特性</h3>
                 <ul>
-                  <li><span class="app-label tc">TC</span> 第五代 Tensor Core：FP4/FP6 + 张量内存加速器，大模型推理能效比大幅提升。</li>
-                  <li><span class="app-label ai">EGM</span> 统一内存扩展：CPU-GPU 缓存一致性扩展显存，大模型无需显式数据拷贝。</li>
-                  <li><span class="app-label ai">Ultra</span> GB300 Blackwell Ultra：单卡 288GB HBM3e，FP4 推理较 GB200 提升 1.5 倍，配套 NVL72 机架 72 卡互联。</li>
+                  <li><span class="app-label tc">TC</span> 第五代 Tensor Core 扩展低精度矩阵与数据搬运能力；端到端推理能效必须按模型、精度配方、系统功耗和软件版本报告。</li>
+                  <li><span class="app-label ai">Memory</span> 数据中心 Blackwell 通过 HBM、NVLink/C2C 与系统软件管理更大的内存层级；统一地址/一致性不等于本地 HBM 性能，也不自动消除数据规划。</li>
+                  <li><span class="app-label ai">Ultra</span> GB300 NVL72 属于机架级配置；容量、精度峰值和应用结果必须按 GPU、Superchip、Compute Tray 与整机口径分别报告。</li>
                 </ul>
               </div>
             </div>
@@ -1445,7 +1453,7 @@
                 <tr><td><strong>Ampere DC</strong></td><td>8.0</td><td>64K</td><td>164KB</td><td>64</td><td>2048</td><td><span style="color:var(--coral);font-weight:800;">—</span></td><td>第 3 代</td></tr>
                 <tr><td><strong>Ada Lovelace</strong></td><td>8.9</td><td>64K</td><td>100KB</td><td>48</td><td>1536</td><td>第 3 代</td><td>第 4 代</td></tr>
                 <tr><td><strong>Hopper</strong></td><td>9.0</td><td>64K</td><td>228KB</td><td>64</td><td>2048</td><td><span style="color:var(--coral);font-weight:800;">—</span></td><td>第 4 代</td></tr>
-                <tr><td><strong>Blackwell 消费级</strong></td><td>12.0</td><td>64K</td><td>99KB</td><td>48</td><td>1536</td><td>第 4 代</td><td>第 5 代</td></tr>
+                <tr><td><strong>Blackwell 消费级</strong></td><td>12.0</td><td>64K</td><td>100KB</td><td>48</td><td>1536</td><td>第 4 代</td><td>第 5 代</td></tr>
                 <tr><td><strong>Blackwell DC</strong></td><td>10.0</td><td>64K</td><td>228KB</td><td>64</td><td>2048</td><td><span style="color:var(--coral);font-weight:800;">—</span></td><td>第 5 代</td></tr>
               </tbody>
             </table>
@@ -1461,20 +1469,20 @@
             </div>
             <div class="banner-card">
               <strong>数据中心计算卡演进线</strong>
-              <p>共享内存持续翻倍 64→164→228KB；Warp 稳定维持 64；核心升级集中在 Thread Block Cluster、TMA、低精度（FP8/FP4）、超大显存与机架级互联，面向大规模并行与 AI 算力密度。</p>
+              <p>A100/H100/Blackwell 数据中心 SKU 的 Shared、Warp 和功能并非简单翻倍序列；核心演进包括 Thread Block Cluster、TMA、低精度、HBM 与机架级互联，具体上限以 Compute Capability 和 SKU 为准。</p>
             </div>
           </div>
 
           <div class="arch-app-box" style="margin-top:16px;">
-            <h3>Vera Rubin（2026 下半年预告 · GTC 2025）—— AI Agent 时代</h3>
+            <h3>Vera Rubin（截至 2026-08-13 已进入量产爬坡）</h3>
             <div class="dual-track">
               <div class="track-col">
                 <h4>已知核心信息</h4>
-                <p>Rubin GPU + Vera CPU + NVLink 6 + ConnectX-9 + BlueField-4 DPU；单卡最高 288GB HBM4；NVL72 机架推理性能较 Blackwell GB300 提升 3.3 倍，推理 Token 成本降低 10 倍；面向 Agentic AI、强化学习、百万 Token 长上下文推理等下一代 AI 负载。</p>
+                <p>官方平台由 Rubin GPU、Vera CPU、NVLink 6、ConnectX-9、BlueField-4 与 Spectrum-6 等组成。当前 Rubin GPU 产品页列出最高 288GB HBM4 与 22TB/s 标称带宽，并注明部分规格为 preliminary/up to；本站不转录缺少同等条件的营销加速倍数。</p>
               </div>
               <div class="track-col">
                 <h4>对游戏开发的潜在影响</h4>
-                <p>更强大的 AI 算力底座将进一步加速神经渲染、AI 资产生成、定制化 DLSS 模型训练的迭代速度；云游戏端侧推理成本持续降低。最终规格以正式发布为准。</p>
+                <p>更高低精度吞吐、内存与互联可能缩短神经渲染/资产生成训练，但对游戏管线的影响属于工程推断，需要具体模型、质量和系统基准；不能从机架营销数据直接推出编辑器或云游戏收益。</p>
               </div>
             </div>
           </div>
@@ -1482,11 +1490,11 @@
           <div class="arch-app-box" style="margin-top:16px;">
             <h3>演进趋势总结（引擎架构师 × AI 架构师）</h3>
             <ul>
-              <li><strong>基础执行模型高度兼容：</strong>Warp=32、GPR 总量 64K、三大约束木桶模型全程不变，旧版 Compute Shader 无需重写即可跨代运行。</li>
-              <li><strong>两条路线分化加剧：</strong>消费级稳定在 ~100KB 共享内存 + 48 Warp，数据中心持续翻倍到 228KB + 64 Warp。</li>
-              <li><strong>渲染管线持续升级：</strong>纯光栅 → 光栅+光追混合 → 全路径追踪，硬件光追从"画质彩蛋"变成"核心渲染手段"。</li>
-              <li><strong>AI 从辅助变核心：</strong>从 DLSS 超分 → DLSS 3 帧生成 → DLSS 4 神经渲染，Tensor Core 算力占比已超通用 CUDA 核心。</li>
-              <li><strong>专用硬件替代通用计算：</strong>RT Core、Tensor Core、SER、TMA、光流加速器等高频操作逐步硬件化，优化重心从"抠指令细节"转向"调用专用加速单元"。</li>
+              <li><strong>编程模型相对稳定，资源上限持续变化：</strong>NVIDIA Warp 在所列代际为 32 lanes，但每 SM Warp、GPR、Shared、Block 和指令能力必须按 Compute Capability 查询；旧 Shader 还受 API/Shader Model/驱动兼容性约束。</li>
+              <li><strong>产品线不能只按架构品牌合并：</strong>消费图形和数据中心 SKU 在显存、互联、FP64、RT、虚拟化与可靠性能力上可能明显不同。</li>
+              <li><strong>渲染路径更加多样：</strong>纯光栅、混合光追和路径追踪会长期共存；项目按目标平台、画质、功耗和帧预算选择组合，不能把代际演进理解为旧路径被统一替代。</li>
+              <li><strong>AI 进入实时图形关键路径：</strong>超分、Ray Reconstruction、帧生成与神经材质扩大了低精度矩阵计算的作用，但通用 Shader、纹理、光栅和带宽仍不可替代。</li>
+              <li><strong>专用硬件与通用计算协作：</strong>RT、Matrix、TMA、光流等机制加速特定步骤，应用仍需正确的数据布局、同步、调度、Fallback 和端到端测量。</li>
             </ul>
           </div>
         </div>
@@ -1745,11 +1753,11 @@
         </div>
 
         <div class="memory-pyramid" aria-label="GPU 内存层级">
-          <div class="mem-tier"><span class="tier-icon" style="color:var(--green)">⬡</span><strong>Registers 寄存器</strong><span class="tier-scope">线程私有</span><span class="tier-latency">~1 cycle</span><div class="tier-meta">64K×32bit / SM · 操作数与线程状态 · 过多→Spill · <a class="tier-deep" href="./register.html">深读 →</a></div></div>
-          <div class="mem-tier"><span class="tier-icon" style="color:var(--amber)">⬡</span><strong>Shared Memory 共享内存</strong><span class="tier-scope">工作组共享</span><span class="tier-latency">~20-30 cycles</span><div class="tier-meta">Turing 64KB→Hopper 228KB · 显式管理 · Bank/冲突/广播 · <a class="tier-deep" href="./shared-memory.html">深读 →</a></div></div>
-          <div class="mem-tier"><span class="tier-icon" style="color:var(--teal)">⬡</span><strong>L1 / Texture Cache</strong><span class="tier-scope">SM局部</span><span class="tier-latency">~28 cycles</span><div class="tier-meta">与Shared共用统一池 · 硬件管理 · 缓存线与预取 · <a class="tier-deep" href="./cache-l1l2.html">深读 →</a></div></div>
-          <div class="mem-tier"><span class="tier-icon" style="color:var(--blue)">⬡</span><strong>L2 Cache</strong><span class="tier-scope">全芯片共享</span><span class="tier-latency">~200 cycles</span><div class="tier-meta">连接执行阵列与显存控制器 · 吸收跨单元复用 · <a class="tier-deep" href="./cache-l1l2.html">深读 →</a></div></div>
-          <div class="mem-tier"><span class="tier-icon" style="color:var(--violet)">⬡</span><strong>VRAM / HBM 显存</strong><span class="tier-scope">设备显存</span><span class="tier-latency">~400-800 cycles</span><div class="tier-meta">GDDR6X/HBM2e/HBM3 · 容量与带宽主力 · 格式选型 · <a class="tier-deep" href="./vram-bandwidth.html">深读 →</a></div></div>
+          <div class="mem-tier"><span class="tier-icon" style="color:var(--green)">⬡</span><strong>Registers 寄存器</strong><span class="tier-scope">线程私有</span><span class="tier-latency">指令直接使用</span><div class="tier-meta">容量/分配按架构 · 操作数与线程状态 · 压力过高可能 Spill · <a class="tier-deep" href="./register.html">深读 →</a></div></div>
+          <div class="mem-tier"><span class="tier-icon" style="color:var(--amber)">⬡</span><strong>Shared Memory 共享内存</strong><span class="tier-scope">工作组共享</span><span class="tier-latency">片上 · 冲突相关</span><div class="tier-meta">容量按架构 · 显式管理 · Bank/冲突/广播 · <a class="tier-deep" href="./shared-memory.html">深读 →</a></div></div>
+          <div class="mem-tier"><span class="tier-icon" style="color:var(--teal)">⬡</span><strong>L1 / Texture Cache</strong><span class="tier-scope">SM局部</span><span class="tier-latency">命中依路径/格式</span><div class="tier-meta">与 Shared 的物理关系分代变化 · 硬件管理 · <a class="tier-deep" href="./cache-l1l2.html">深读 →</a></div></div>
+          <div class="mem-tier"><span class="tier-icon" style="color:var(--blue)">⬡</span><strong>L2 Cache</strong><span class="tier-scope">全芯片共享</span><span class="tier-latency">命中避免 DRAM 事务</span><div class="tier-meta">连接执行阵列与显存控制器 · 吸收跨单元复用 · <a class="tier-deep" href="./cache-l1l2.html">深读 →</a></div></div>
+          <div class="mem-tier"><span class="tier-icon" style="color:var(--violet)">⬡</span><strong>VRAM / HBM 显存</strong><span class="tier-scope">设备显存</span><span class="tier-latency">片外 · 排队相关</span><div class="tier-meta">GDDR/HBM · 容量与带宽主力 · 格式选型 · <a class="tier-deep" href="./vram-bandwidth.html">深读 →</a></div></div>
           <div class="mem-tier"><span class="tier-icon" style="color:#596970">⬡</span><strong>Host / Peer / Network</strong><span class="tier-scope">系统集群</span><span class="tier-latency">ms级</span><div class="tier-meta">PCIe/NVLink/NVSwitch · CPU-GPU传输 · AllReduce · <a class="tier-deep" href="./host-network.html">深读 →</a></div></div>
         </div>
 
@@ -1879,13 +1887,41 @@
       </div>
     </section>
 
+    <section class="band" id="guides">
+      <div class="shell section">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">11 · Reviewed guides</p>
+            <h2>从知识地图进入可复核专题</h2>
+            <p class="lede">每页都声明适用范围、技术复核日期和官方依据。带架构常量的关键数字接入统一事实注册表；实现相关结论明确要求在目标 GPU、驱动和工具版本上复测。</p>
+          </div>
+          <p class="section-note">建议顺序：线程与存储 → 同步与虚拟内存 → 图形/AI → 编译与实验 → 跨厂商与 Nanite。</p>
+        </div>
+        <div class="knowledge-guide-grid">
+          <a class="knowledge-guide-card" href="./thread-architecture.html"><span>执行</span><strong>线程与 Occupancy</strong><p>ThreadGroup、Warp/Wave、发散、驻留与资源约束。</p></a>
+          <a class="knowledge-guide-card" href="./register.html"><span>存储</span><strong>寄存器与 Spill</strong><p>目标 ISA、活跃区间、Local Memory 与可证伪优化。</p></a>
+          <a class="knowledge-guide-card" href="./shared-memory.html"><span>存储</span><strong>Shared Memory / LDS</strong><p>Bank、冲突、广播、Tiling 和容量对 Occupancy 的影响。</p></a>
+          <a class="knowledge-guide-card" href="./cache-l1l2.html"><span>存储</span><strong>L1 / L2 Cache</strong><p>合并访问、sector、缓存提示与跨代边界。</p></a>
+          <a class="knowledge-guide-card" href="./vram-bandwidth.html"><span>系统</span><strong>VRAM 与带宽</strong><p>GDDR/HBM、实际流量、压缩、模型与纹理内存账本。</p></a>
+          <a class="knowledge-guide-card" href="./host-network.html"><span>系统</span><strong>主机与多 GPU 互连</strong><p>PCIe、NVLink/NVSwitch、C2C、RDMA 与 Collective。</p></a>
+          <a class="knowledge-guide-card" href="./memory-model.html"><span>正确性</span><strong>同步、内存模型与虚拟内存</strong><p>Barrier、可见性、作用域、分页、迁移与驻留。</p></a>
+          <a class="knowledge-guide-card" href="./graphics-raytracing.html"><span>图形</span><strong>图形流水线与光追</strong><p>Quad、Early-Z、输出合并、BLAS/TLAS 与 DXR 发散。</p></a>
+          <a class="knowledge-guide-card" href="./ai-kernels.html"><span>AI</span><strong>AI Kernel、精度与量化</strong><p>GEMM、Attention、KV Cache、训练内存和低精度验证。</p></a>
+          <a class="knowledge-guide-card" href="./compiler-profiling.html"><span>方法</span><strong>编译栈与性能实验</strong><p>DXIL/PTX/SPIR-V、目标 ISA、Profiler 与回归协议。</p></a>
+          <a class="knowledge-guide-card" href="./gcn-rdna.html"><span>AMD</span><strong>GCN / RDNA 2</strong><p>Wave、CU/WGP、LDS、Infinity Cache 与控制台边界。</p></a>
+          <a class="knowledge-guide-card" href="./modern-architectures.html"><span>跨厂商</span><strong>现代 GPU 架构</strong><p>NVIDIA、AMD、Intel、Apple 的能力映射与可移植策略。</p></a>
+          <a class="knowledge-guide-card" href="./nanite-gpu-workflow.html"><span>UE 5.5.4</span><strong>Nanite GPU 工作流</strong><p>Cluster、Hierarchy、Page、Culling、Raster 与 VisBuffer。</p></a>
+        </div>
+      </div>
+    </section>
+
     <section class="band" id="sources">
       <div class="shell section">
         <div class="section-head">
           <div>
-            <p class="eyebrow">11 · Evidence ledger</p>
+            <p class="eyebrow">12 · Evidence ledger</p>
             <h2>依据与版本边界</h2>
-            <p class="lede">页面按 2026-08-06 可查资料整理。厂商性能倍数多受具体产品、软件版本和基准条件限制，因此正文优先保留架构事实，不把营销倍数当普遍规律。</p>
+            <p class="lede">全站于 2026-08-13 进行技术复核。厂商性能倍数受具体产品、软件版本和基准条件限制，因此正文优先保留架构事实，不把营销倍数当普遍规律。</p>
           </div>
           <p class="section-note">来源等级：官方规范/厂商架构文档与原始论文用于定论；两篇用户指定文章用于主题覆盖和问题线索。</p>
         </div>
@@ -1894,8 +1930,8 @@
           <article class="source-box original">
             <h3>用户指定的两篇主线文章</h3>
             <ul class="source-list">
-              <li id="src-original-wechat"><span class="source-id">[O1]</span><a href="https://mp.weixin.qq.com/s/bUsLtt4viMx1w-gya0wh8Q?click_id=1" target="_blank" rel="noreferrer">拆解英伟达GPU核心知识</a><span class="source-meta">架构师技术联盟，Hardy，2026-08-06。用于 CUDA/AI/互连主线；具体比例和跨代概括已校正。</span></li>
-              <li id="src-original-blog"><span class="source-id">[O2]</span><a href="https://www.cnblogs.com/timlly/p/11471507.html" target="_blank" rel="noreferrer">深入GPU硬件架构及运行机制</a><span class="source-meta">博客园，2019。用于历史、渲染、SIMT、内存与优化主线；RTX/Pascal 等过时错误已修正。</span></li>
+              <li id="src-original-wechat"><span class="source-id">[O1]</span><a href="https://mp.weixin.qq.com/s/bUsLtt4viMx1w-gya0wh8Q?click_id=1" target="_blank" rel="noreferrer">拆解英伟达GPU核心知识</a><span class="source-meta">用户提供材料之一，仅用于追溯待审说法；本站事实结论以同节厂商/规范/论文来源为准。</span></li>
+              <li id="src-original-blog"><span class="source-id">[O2]</span><a href="https://www.cnblogs.com/timlly/p/11471507.html" target="_blank" rel="noreferrer">深入GPU硬件架构及运行机制</a><span class="source-meta">用户提供材料之一，仅作为历史背景与错误清单输入，不作为微架构数字的权威来源。</span></li>
             </ul>
           </article>
 
@@ -1943,7 +1979,7 @@
 
   <footer>
     <div class="shell">
-      <p>GPU 架构知识地图 · 两篇指定文章整合与事实修订版 · 2026-08-06</p>
+      <p>GPU 架构知识地图 · 内容版本 2.0.0 · 技术复核 2026-08-13</p>
       <p><a href="#map">回到总地图</a> · <a href="./thread-architecture.html">打开线程架构手册</a></p>
     </div>
   </footer>
@@ -2158,7 +2194,7 @@
     });
 
     const progress = document.getElementById("readingProgress");
-    const navLinks = [...document.querySelectorAll(".nav a")];
+    const navLinks = [...document.querySelectorAll('.nav a[href^="#"]')];
     const observedSections = navLinks.map((link) => document.querySelector(link.getAttribute("href"))).filter(Boolean);
     function updateScrollState() {
       const max = document.documentElement.scrollHeight - window.innerHeight;

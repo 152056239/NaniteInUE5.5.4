@@ -3,6 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="GPU 与主机、多 GPU 和跨节点通信：PCIe、NVLink、NVSwitch、GPUDirect、RDMA 与 AllReduce 的方向和聚合口径。">
+<meta name="content-status" content="reviewed">
+<meta name="last-reviewed" content="2026-08-13">
+<meta name="content-scope" content="离散 GPU 与 NVIDIA 数据中心互连为主；带宽均标明单向或双向聚合口径">
 <title>GPU 互联与主机通信深度详解 — PCIe · NVLink · NVSwitch · GPU Direct · AllReduce</title>
 <style>
 :root {
@@ -173,6 +177,8 @@ tr:hover{background:rgba(8,127,123,.04)}
 }
 </style>
 <link rel="stylesheet" href="./styles.css">
+<script src="./site-data.js" defer></script>
+<script src="./site.js" defer></script>
 </head>
 <body>
 
@@ -223,39 +229,40 @@ tr:hover{background:rgba(8,127,123,.04)}
 <h2>1. 互联技术基础</h2>
 <p>GPU 与外部世界通信有三条路径：<strong>与 CPU + 系统内存通信</strong>（PCIe / NVLink-C2C）、<strong>GPU 之间通信</strong>（NVLink / NVSwitch / PCIe P2P）、<strong>跨节点通信</strong>（InfiniBand / Ethernet + GPU Direct RDMA）。理解这三条路径的带宽与延迟特征，是优化一切 GPU 应用的基础。</p>
 
-<div class="bw-chart">
-  <div class="bw-row"><div class="bw-label">PCIe 3.0 ×16</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-pcie" style="width:8%">~16 GB/s</div></div></div>
-  <div class="bw-row"><div class="bw-label">PCIe 4.0 ×16</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-pcie" style="width:16%">~32 GB/s</div></div></div>
-  <div class="bw-row"><div class="bw-label">PCIe 5.0 ×16</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-pcie" style="width:32%">~64 GB/s</div></div></div>
-  <div class="bw-row"><div class="bw-label">NVLink 3 (A100)</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-nvlink" style="width:300%">600 GB/s (12 links)</div></div></div>
-  <div class="bw-row"><div class="bw-label">NVLink 4 (H100)</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-nvlink" style="width:450%">900 GB/s (18 links)</div></div></div>
-  <div class="bw-row"><div class="bw-label">NVLink 5 (B100/B200)</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-nvlink" style="width:900%">1800 GB/s (18 links)</div></div></div>
-  <div class="bw-row"><div class="bw-label">NVLink-C2C (GH200)</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-c2c" style="width:225%">450 GB/s</div></div></div>
-  <div class="bw-row"><div class="bw-label">InfiniBand NDR400</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-ib" style="width:25%">50 GB/s (per port)</div></div></div>
-  <div class="bw-row"><div class="bw-label">InfiniBand NDR (4×)</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-ib" style="width:100%">200 GB/s (4 ports)</div></div></div>
+<div class="bw-chart" role="img" aria-label="互联标称带宽对比，按 NVLink 5 每 GPU 双向聚合 1800 GB/s 归一化；不同项目的方向和聚合范围见正文">
+  <div class="bw-row"><div class="bw-label">PCIe 3.0 ×16</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-pcie" style="width:1%">~16 GB/s 单向</div></div></div>
+  <div class="bw-row"><div class="bw-label">PCIe 4.0 ×16</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-pcie" style="width:2%">~32 GB/s 单向</div></div></div>
+  <div class="bw-row"><div class="bw-label">PCIe 5.0 ×16</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-pcie" style="width:4%">~64 GB/s 单向</div></div></div>
+  <div class="bw-row"><div class="bw-label">NVLink 3 (A100)</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-nvlink" style="width:33.3%">600 GB/s/GPU 双向聚合</div></div></div>
+  <div class="bw-row"><div class="bw-label">NVLink 4 (H100)</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-nvlink" style="width:50%">900 GB/s/GPU 双向聚合</div></div></div>
+  <div class="bw-row"><div class="bw-label">NVLink 5 (B100/B200)</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-nvlink" style="width:100%">1800 GB/s/GPU 双向聚合</div></div></div>
+  <div class="bw-row"><div class="bw-label">NVLink-C2C (GH200)</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-c2c" style="width:25%">450 GB/s 单向</div></div></div>
+  <div class="bw-row"><div class="bw-label">InfiniBand NDR400</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-ib" style="width:3%">50 GB/s/port 单向线速</div></div></div>
+  <div class="bw-row"><div class="bw-label">InfiniBand NDR (4×)</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-ib" style="width:11.1%">200 GB/s 单向线速</div></div></div>
 </div>
+<blockquote class="note">图中同时存在“单链路单向”和“每 GPU 双向聚合”口径，只用于量级感知，不能直接当作应用吞吐比较。协议开销、拓扑、peer 数、消息大小和并发都会降低有效带宽。</blockquote>
 
 <h3 id="s1-1">1.1 PCIe — 通用互联总线</h3>
 
-<blockquote class="important"><strong>核心事实：</strong>所有 CPU-GPU 数据必须跨越 PCIe Root Complex。即使有 NVLink，与系统内存（host memory）的通信仍然走 PCIe。</blockquote>
+<blockquote class="important"><strong>适用边界：</strong>传统离散 PCIe GPU 与普通主机内存通信通常经过 PCIe Root Complex。Grace Hopper 等一致性 CPU-GPU Superchip、集成/UMA GPU 和其他 C2C 架构不符合这条简化规则；NVLink-C2C 正是本站后文的反例。</blockquote>
 
 <div class="table-wrap">
 <table>
 <thead><tr><th>代际</th><th>每 Lane 速率</th><th>编码</th><th>×16 单向带宽</th><th>×16 双向总带宽</th><th>代表 GPU</th></tr></thead>
 <tbody>
 <tr><td>PCIe 3.0</td><td>8 GT/s</td><td>128b/130b ~1 GB/s/lane</td><td>~16 GB/s</td><td>~32 GB/s</td><td>Pascal P100, V100</td></tr>
-<tr><td>PCIe 4.0</td><td>16 GT/s</td><td>128b/130b ~2 GB/s/lane</td><td>~32 GB/s</td><td>~64 GB/s</td><td>A100, RTX 3090</td></tr>
-<tr><td>PCIe 5.0</td><td>32 GT/s</td><td>128b/130b ~4 GB/s/lane</td><td>~64 GB/s</td><td>~128 GB/s</td><td>H100, RTX 4090</td></tr>
-<tr><td>PCIe 6.0</td><td>64 GT/s</td><td>PAM4 + FEC ~7.6 GB/s/lane</td><td>~121 GB/s</td><td>~242 GB/s</td><td>未来 (预计 2026+)</td></tr>
+<tr><td>PCIe 4.0</td><td>16 GT/s</td><td>128b/130b ~2 GB/s/lane</td><td>~32 GB/s</td><td>~64 GB/s</td><td>A100, RTX 3090；RTX 4090 仍为 <span data-fact="nvidia.rtx4090.pcie">PCIe 4.0</span></td></tr>
+<tr><td>PCIe 5.0</td><td>32 GT/s</td><td>128b/130b ~4 GB/s/lane</td><td>~64 GB/s</td><td>~128 GB/s</td><td>H100 PCIe, RTX 5090</td></tr>
+<tr><td>PCIe 6.0</td><td>64 GT/s</td><td>PAM4 + FEC；有效 payload 依协议开销</td><td>约 121 GB/s 理论编码后量级</td><td>约 242 GB/s 双向合计量级</td><td>规范代际；目标 GPU 是否支持按产品查询</td></tr>
 </tbody></table></div>
 
 <div class="card">
 <div class="card-title"><span class="badge badge-yellow">关键瓶颈</span> PCIe 带宽 vs GPU 计算吞吐</div>
-<p>H100 的 HBM3 带宽为 <strong>3.35 TB/s</strong>，而 PCIe 5.0 ×16 仅 <strong>64 GB/s</strong>——相差 <strong>50 倍</strong>。这意味着：</p>
+<p>以 H100 SXM 的约 <strong>3.35 TB/s</strong> 标称 HBM 带宽和 PCIe 5.0 ×16 的约 <strong>64 GB/s</strong> 单向理论 payload 量级相比，纸面比值约为 52。两者不是相同访问层级，且应用可达比例不同；这个比较只说明 Host 链路通常远窄于本地显存，不是传输时间的直接换算。</p>
 <ul>
-  <li>任何需要 CPU 参与的数据路径，都会被 PCIe 带宽严格限制</li>
-  <li>这就是为什么 AI 训练必须让数据留在 GPU 显存中，避免 Host-Device 往返</li>
-  <li>这也是 GPU Direct 技术存在的根本原因：绕过 CPU/系统内存，让 GPU 直接与 NIC / 存储 / 其他 GPU 通信</li>
+  <li>频繁搬运大块数据的离散 GPU 路径容易受 PCIe 带宽、延迟或同步限制；少量控制数据则可能由延迟主导。</li>
+  <li>训练/渲染通常尽量提高设备侧驻留与复用，但容量、流送、检查点和 CPU 处理仍可能需要传输。</li>
+  <li>GPUDirect 类机制让合适的 NIC、存储或 Peer GPU 路径减少 CPU bounce/copy 与软件参与；是否可用及实际路径必须查询拓扑、IOMMU、驱动和设备支持。</li>
 </ul>
 </div>
 
@@ -286,21 +293,21 @@ tr:hover{background:rgba(8,127,123,.04)}
 
 <h3 id="s1-2">1.2 NVLink / NVSwitch — NVIDIA 专用高速互联</h3>
 
-<blockquote class="note"><strong>NVLink</strong> 是 NVIDIA 专有的 GPU-to-GPU 高带宽互联，每个 link 由多对差分信号组成。最新 <strong>NVSwitch</strong> 将节点内所有 GPU 全互联（all-to-all），每个 GPU 可同时以全带宽与任何其他 GPU 通信。</blockquote>
+<blockquote class="note"><strong>NVLink</strong> 是 NVIDIA 的高带宽互连。NVSwitch 提供高 radix 的交换拓扑，让 GPU 之间无需由应用关心固定直连路径；但“每个 GPU 同时以全部聚合带宽与每一个 peer 通信”不成立。每 GPU 端口总量、交换结构和并发流量仍需共享。</blockquote>
 
 <div class="table-wrap">
 <table>
-<thead><tr><th>代际</th><th>每 Link 带宽</th><th>每 GPU Link 数</th><th>GPU 总带宽</th><th>代表 GPU</th><th>关键改进</th></tr></thead>
+<thead><tr><th>代际</th><th>每 Link 双向聚合</th><th>每 GPU Link 数</th><th>每 GPU 双向聚合</th><th>代表 GPU</th><th>口径说明</th></tr></thead>
 <tbody>
-<tr><td>NVLink 1</td><td>20 GB/s</td><td>4</td><td>80 GB/s</td><td>Pascal P100</td><td>第一代，仅 GPU-GPU</td></tr>
-<tr><td>NVLink 2</td><td>25 GB/s</td><td>6</td><td>150 GB/s</td><td>Volta V100</td><td>增加 link 数，支持 IBM POWER9</td></tr>
-<tr><td>NVLink 3</td><td>50 GB/s</td><td>12</td><td>600 GB/s</td><td>Ampere A100</td><td>带宽/数量翻倍，引入 NVSwitch</td></tr>
-<tr><td>NVLink 4</td><td>100 GB/s</td><td>18</td><td>900 GB/s</td><td>Hopper H100</td><td>每 link 带宽翻倍，引入 NVLink Network</td></tr>
-<tr><td>NVLink 5</td><td>200 GB/s</td><td>18</td><td>1800 GB/s</td><td>Blackwell B100/B200</td><td>再翻倍，支持 NVLink Switch 跨节点</td></tr>
+<tr><td>NVLink 1</td><td>40 GB/s</td><td>4</td><td>160 GB/s</td><td>Pascal P100</td><td>20 GB/s/方向/link</td></tr>
+<tr><td>NVLink 2</td><td>50 GB/s</td><td>6</td><td>300 GB/s</td><td>Volta V100</td><td>25 GB/s/方向/link</td></tr>
+<tr><td>NVLink 3</td><td>50 GB/s</td><td>12</td><td>600 GB/s</td><td>Ampere A100</td><td>每 GPU link 数相对 V100 增加；NVSwitch 在 Volta/NVLink 2 系统已出现</td></tr>
+<tr><td>NVLink 4</td><td>50 GB/s</td><td>18</td><td data-fact="nvidia.h100.nvlink_bidir">900 GB/s</td><td>Hopper H100</td><td>25 GB/s/方向/link；总量因 link 数增至 18</td></tr>
+<tr><td>NVLink 5</td><td>100 GB/s</td><td>18</td><td>1800 GB/s</td><td>Blackwell B100/B200</td><td>50 GB/s/方向/link</td></tr>
 </tbody></table></div>
 
 <h4>NVSwitch：从 Mesh 到全互联</h4>
-<p>没有 NVSwitch 时，N 个 GPU 需要 <strong>N(N-1)/2</strong> 条直连链路才能全互联（如 DGX-1 的 8×V100 cube mesh）。NVSwitch 将所有 GPU 连接到一个交换芯片，实现 <strong>all-to-all 全带宽通信</strong>：</p>
+<p>没有交换结构时，完全图需要 <strong>N(N-1)/2</strong> 条点到点连接，实际系统通常只能构造 mesh/cube 等受限拓扑。NVSwitch 提供 all-to-all 可达性和更一致的 peer 路径，但单个 pair 的有效带宽仍受每 GPU 总端口、交换路径和其他通信流竞争：</p>
 
 <div class="topo-diagram">
   <div class="topo-diagram-title">NVSwitch 拓扑 (8 GPU, DGX A100/H100)</div>
@@ -312,7 +319,7 @@ tr:hover{background:rgba(8,127,123,.04)}
       <div class="topo-node topo-node-gpu">GPU 3</div>
     </div>
     <div style="display:flex;flex-direction:column;align-items:center;gap:4px;margin:0 20px;">
-      <div style="font-size:10px;color:var(--green);">NVLink<br>50~200 GB/s × 链路数</div>
+      <div style="font-size:10px;color:var(--green);">NVLink<br>带宽按代际与链路数</div>
       <div style="display:flex;gap:4px;">
         <div class="topo-node topo-node-switch" style="width:70px;height:60px;">NVSwitch<br>0</div>
         <div class="topo-node topo-node-switch" style="width:70px;height:60px;">NVSwitch<br>1</div>
@@ -330,14 +337,14 @@ tr:hover{background:rgba(8,127,123,.04)}
     </div>
   </div>
   <div class="topo-diagram-note">
-    <strong>DGX H100：</strong>8×GPU，4×NVSwitch 3.0，每个 GPU 18 条 NVLink 4 → 900 GB/s/GPU 总带宽。任意 GPU 对之间享全双工 900 GB/s。<br>
-    <strong>DGX B200：</strong>8×GPU，NVLink 5 每 link 200 GB/s，GPU 总带宽 1800 GB/s。NVLink Switch 更可跨节点互联最多 576 GPU。
+    <strong>DGX H100：</strong>每 GPU 18 条 NVLink 4 → 900 GB/s/GPU 双向聚合接口能力；这是每 GPU 总量，不是任意一对 GPU 的独占 900 GB/s。<br>
+    <strong>DGX B200：</strong>8×GPU，NVLink 5 按本表统一为每 link 100 GB/s 双向聚合、每 GPU 1800 GB/s 双向聚合接口能力。系统的 peer/collective 可达带宽仍由拓扑、并发和消息大小决定。
   </div>
 </div>
 
 <h4>NVLink-C2C：Grace-Hopper 的 CPU-GPU 一致性互联</h4>
 
-<blockquote class="important">NVLink-C2C (Chip-to-Chip) 是 NVIDIA 为 Grace-Hopper (GH200) 超级芯片设计的 CPU-GPU 互联方案。不同于传统 PCIe 的 "分离内存" 模型，NVLink-C2C 使 CPU 和 GPU 的物理内存可以统一编址（通过硬件页表），带宽高达 <strong>450 GB/s</strong>，是 PCIe 5.0 的 <strong>7 倍</strong>。</blockquote>
+<blockquote class="important">NVLink-C2C 是 Grace-Hopper Superchip 的一致性 CPU-GPU 互连。常见口径为 <strong>450 GB/s 单向、900 GB/s 双向聚合</strong>，约为 PCIe 5.0 ×16 同口径单向理论带宽的 7 倍。统一地址与缓存一致性并不表示所有访问都等价于本地 HBM/LPDDR；NUMA 位置与迁移仍影响性能。</blockquote>
 
 <div class="diagram-struct">
   <div class="ds-outer" style="border-color:var(--purple)">
@@ -345,15 +352,15 @@ tr:hover{background:rgba(8,127,123,.04)}
     <div class="ds-row">
       <div class="ds-block ds-block-func" style="text-align:center;flex:1">
         <span class="ds-block-title">Grace CPU</span>
-        <span class="ds-block-detail">72 Arm Neoverse V2 Cores<br>LPDDR5X 480 GB</span>
+        <span class="ds-block-detail">72 Arm Neoverse V2 Cores<br>LPDDR5X 容量按 GH200 配置</span>
       </div>
       <div class="ds-block ds-block-accent" style="text-align:center;flex:1">
         <span class="ds-block-title">NVLink-C2C</span>
-        <span class="ds-block-detail"><strong>450 GB/s</strong> 双向<br>CPU ↔ GPU 直连</span>
+        <span class="ds-block-detail"><strong>450 GB/s/方向</strong><br>900 GB/s 双向聚合 · CPU ↔ GPU</span>
       </div>
       <div class="ds-block ds-block-highlight" style="text-align:center;flex:1">
         <span class="ds-block-title">Hopper GPU</span>
-        <span class="ds-block-detail">H100 class<br>HBM3 96 GB</span>
+        <span class="ds-block-detail">Hopper GPU<br>HBM 容量按 GH200 配置</span>
       </div>
     </div>
     <div style="text-align:center;padding:4px;color:#8ca0a6">▼ NVLink 4 (900 GB/s) ▼</div>
@@ -366,25 +373,25 @@ tr:hover{background:rgba(8,127,123,.04)}
   </div>
   <div style="padding:12px 16px;font-size:.82em;color:var(--text-muted);line-height:1.6">
     <strong style="color:var(--accent)">关键差异 vs PCIe：</strong><br>
-    <span style="color:var(--purple)">• CPU 可以直接访问 GPU HBM，无需显式 cudaMemcpy</span><br>
-    <span style="color:var(--purple)">• 硬件缓存一致性协议，两面看到同一物理地址</span><br>
-    <span style="color:var(--purple)">• 对大模型推理极关键：CPU 的大容量 LPDDR5X 可作为 GPU HBM 的溢出区</span>
+    <span style="color:var(--purple)">• CPU/GPU 可通过统一、缓存一致的地址空间访问对方内存；这可减少某些显式副本，但不保证本地内存级性能</span><br>
+    <span style="color:var(--purple)">• 页位置、访问方、粒度和 NUMA 路径仍决定带宽与延迟</span><br>
+    <span style="color:var(--purple)">• LPDDR 可扩展可访问容量；把它当作 HBM 的后备层时必须测量远程访问、迁移和工作集</span>
   </div>
 </div>
 
 <h3 id="s1-3">1.3 GPU Direct / RDMA — 绕过 CPU 的零拷贝通信</h3>
 
-<blockquote class="warning"><strong>没有 GPU Direct 的时代：</strong>GPU → GPU 显存 DMA → CPU 系统内存 bounce buffer → NIC 发送。每一步都是瓶颈。</blockquote>
+<blockquote class="warning"><strong>传统 staged 路径：</strong>某些 GPU↔NIC/存储传输需要经系统内存 bounce buffer，并由 CPU/驱动协调。GPUDirect RDMA/Storage 等机制在满足平台条件时可以缩短这条路径；“零拷贝”也不表示零 DMA、零同步或零协议开销。</blockquote>
 
 <div class="table-wrap">
 <table>
-<thead><tr><th>技术</th><th>路径</th><th>CPU 参与</th><th>带宽瓶颈</th><th>典型场景</th></tr></thead>
+<thead><tr><th>技术</th><th>数据路径</th><th>CPU/软件角色</th><th>带宽瓶颈</th><th>典型场景</th></tr></thead>
 <tbody>
 <tr><td>传统 cudaMemcpy</td><td>GPU → CPU → GPU</td><td>是（驱动发起）</td><td>PCIe ×2</td><td>单 GPU 小数据传输</td></tr>
-<tr><td>GPU Direct P2P</td><td>GPU → GPU (同一 PCIe 域)</td><td>否</td><td>PCIe / NVLink</td><td>多 GPU 间直接访问显存</td></tr>
-<tr><td>GPU Direct RDMA</td><td>GPU → NIC → 网络 → NIC → GPU</td><td>否（完全绕过）</td><td>网络带宽</td><td>分布式训练（跨节点）</td></tr>
-<tr><td>GPU Direct Storage</td><td>NVMe SSD → GPU (DMA)</td><td>否</td><td>PCIe</td><td>大规模数据集加载</td></tr>
-<tr><td>GPU Direct Video</td><td>采集卡 → GPU</td><td>否</td><td>PCIe</td><td>实时视频处理</td></tr>
+<tr><td>GPU Direct P2P</td><td>GPU → GPU (受拓扑/IOMMU 支持约束)</td><td>CPU/驱动负责建立与提交；payload 不经 CPU bounce buffer</td><td>PCIe / NVLink</td><td>多 GPU 间直接访问显存</td></tr>
+<tr><td>GPU Direct RDMA</td><td>GPU → NIC → 网络 → NIC → GPU</td><td>CPU/软件负责注册、队列和控制；payload 绕过 CPU 内存</td><td>PCIe、NIC、网络与拓扑</td><td>分布式训练（跨节点）</td></tr>
+<tr><td>GPU Direct Storage</td><td>NVMe 数据经 DMA 路径进入 GPU memory</td><td>仍有文件系统、I/O 提交和控制面开销</td><td>存储、PCIe、软件栈</td><td>大规模数据集加载</td></tr>
+<tr><td>视频采集直达 GPU</td><td>采集设备 → GPU memory</td><td>设备/驱动负责建立与控制</td><td>采集接口与 PCIe</td><td>实时视频处理</td></tr>
 </tbody></table></div>
 
 <h4>GPU Direct RDMA 数据流</h4>
@@ -416,7 +423,7 @@ tr:hover{background:rgba(8,127,123,.04)}
   </div>
   <div style="padding:10px 16px;text-align:center;font-size:.82em">
     <strong style="color:var(--accent)">完整路径：</strong>GPU 0 HBM → PCIe DMA → NIC 0 HCA → IB 网络 → NIC 1 HCA → GPU 1 HBM<br>
-    <strong style="color:var(--yellow)">零 CPU 内存参与，零 CPU 拷贝。延迟仅由硬件 DMA + 网络决定。</strong>
+    <strong style="color:var(--yellow)">payload 不经过 CPU bounce buffer；CPU、驱动、通信库仍参与内存注册、队列提交、同步与错误处理，延迟也包含软件和拓扑开销。</strong>
   </div>
 </div>
 
@@ -430,19 +437,19 @@ tr:hover{background:rgba(8,127,123,.04)}
 <tr><td>HDR100</td><td>50 Gbps/lane</td><td>100 Gbps (2×)</td><td>64b/66b</td><td>ConnectX-6 Dx</td></tr>
 <tr><td>NDR</td><td>100 Gbps/lane</td><td>400 Gbps (4×)</td><td>64b/66b</td><td>ConnectX-7</td></tr>
 <tr><td>NDR200</td><td>100 Gbps/lane</td><td>200 Gbps (2×)</td><td>64b/66b</td><td>ConnectX-7</td></tr>
-<tr><td>XDR</td><td>200 Gbps/lane</td><td>800 Gbps (4×)</td><td>64b/66b</td><td>ConnectX-8 (预计)</td></tr>
+<tr><td>XDR</td><td>200 Gbps/lane</td><td>800 Gbps (4×)</td><td>编码/FEC 口径按规范</td><td>对应适配器与端口能力按当前产品文档查询</td></tr>
 </tbody></table></div>
-<blockquote class="note">NDR 400 Gbps ≈ 50 GB/s 每端口。DGX H100 配备 8 张 ConnectX-7（每 GPU 配 1 张），理论总出口 = 400 GB/s。集群规模训练时，交换机通常使用 <strong>Fat-Tree</strong> 或 <strong>Dragonfly</strong> 拓扑消除超载比。</blockquote>
+<blockquote class="note">NDR 400 Gbit/s 的原始换算是 50 GB/s/port；有效 payload 还受编码、协议与消息处理影响。节点的 NIC 数、单/双端口和 GPU 映射必须按具体系统 BOM/拓扑查询。Fat-tree、Dragonfly 等网络也可能有不同 oversubscription，不能由拓扑名称直接推断无拥塞。</blockquote>
 
 </section>
 
 <!-- ═══════════ S2: 渲染视角 ═══════════ -->
 <section id="s2">
 <h2>2. 渲染视角</h2>
-<p>渲染管线中的 CPU-GPU 数据传输关注点与 AI 有本质不同：渲染是 <strong>单向流式</strong>（CPU 上传资源 → GPU 消费 → 输出帧），数据量相对固定但要求 <strong>低延迟、无卡顿</strong>。</p>
+<p>实时渲染常以 CPU→GPU 上传为主，但也包含 GPU→CPU 查询/捕获、存储直达、Peer 传输和统一内存平台。资源流量随场景、Streaming、动态几何和工具捕获变化；工程目标通常是把不可隐藏的传输和同步控制在帧预算内。</p>
 
 <h3 id="s2-1">2.1 CPU-GPU 数据上传</h3>
-<blockquote class="warning"><strong>核心瓶颈：</strong>纹理、几何顶点、常量缓冲区 —— 所有渲染资源在 GPU 能使用之前，必须先通过 PCIe 从系统内存传输到显存。这个过程的延迟直接决定帧时间预算。</blockquote>
+<blockquote class="warning"><strong>离散 GPU 的常规上传路径：</strong>CPU 生成或磁盘读入的纹理、几何和常量数据通常要经系统内存/Upload Heap 与 PCIe 到达 GPU-local 资源；DirectStorage、ReBAR、Peer 路径和统一内存 SoC 会改变数据流。上传只有落在关键路径或争用链路时才直接增加帧时间。</blockquote>
 
 <h4>上传管线（D3D12 / Vulkan）</h4>
 <ol class="step-flow">
@@ -455,8 +462,8 @@ tr:hover{background:rgba(8,127,123,.04)}
 <h4>持久映射缓冲区 (Persistent Mapped Buffer)</h4>
 <div class="card">
 <div class="card-title"><span class="badge badge-green">最佳实践</span> 避免每帧 map/unmap</div>
-<p>传统做法每帧 <code>Map()</code> → 写入 → <code>Unmap()</code>，每次 Map 都会触发内核态驱动调用和 TLB 刷新。</p>
-<p><strong>持久映射</strong>：在初始化时一次性 Map Upload Heap，保留 CPU 可写指针。每帧直接 <code>memcpy</code> 到该指针 + <code>MemoryBarrier</code> 确保 GPU 可见。</p>
+<p>D3D12 的 <code>ID3D12Resource::Map</code> 不会替应用执行 GPU 同步，反复 Map/Unmap 的成本也不能统一描述成“每次内核调用 + TLB 刷新”。对 CPU 可见的 upload heap，持久映射是 Microsoft 明确允许的常见做法。</p>
+<p><strong>持久映射</strong>：初始化时 Map 一次并保留 CPU 指针；每帧写入由 fence 保护的环形缓冲区区域。正确性依赖不覆盖 GPU 尚未消费的数据，不依赖一个笼统的 CPU <code>MemoryBarrier</code> 调用。</p>
 <pre><code>// 初始化：一次性 Map，保留指针
 void* pUploadData;
 uploadBuffer->Map(0, nullptr, &pUploadData);  // 持久映射
@@ -466,13 +473,13 @@ memcpy((uint8_t*)pUploadData + frameOffset, srcData, dataSize);
 commandList->CopyBufferRegion(dstBuffer, 0, uploadBuffer, frameOffset, dataSize);
 // pUploadData 不需要重新 Map</code></pre>
 <ul>
-  <li>减少内核态调用开销：从每帧 ~100μs 降为 0</li>
+  <li>减少反复调用和代码路径开销；具体收益必须在目标驱动和写入规模上测量，不写固定 100μs</li>
   <li>Upload Heap 用环形缓冲区管理，需要正确处理 fence 防止覆盖未完成传输的数据</li>
 </ul>
 </div>
 
 <h3 id="s2-2">2.2 Readback 策略</h3>
-<blockquote class="warning"><strong>GPU → CPU 读取是渲染管线中最慢的操作。</strong>GPU 写入的数据需经历：GPU L2 cache 回写 → VRAM → PCIe → 系统内存 → CPU 缓存失效。延迟可达 <strong>数百微秒到毫秒</strong>。</blockquote>
+<blockquote class="warning"><strong>Readback 容易制造同步点。</strong>离散 GPU 的结果通常要复制到 CPU 可读资源并等待 Fence；代价受字节数、队列积压、PCIe/统一内存拓扑和映射策略影响，没有通用的“数百微秒到毫秒”常数。把请求异步化并延迟消费，避免 CPU 在热路径等待。</blockquote>
 
 <h4>三种 Readback 策略对比</h4>
 <div class="table-wrap">
@@ -480,8 +487,8 @@ commandList->CopyBufferRegion(dstBuffer, 0, uploadBuffer, frameOffset, dataSize)
 <thead><tr><th>策略</th><th>延迟</th><th>GPU 停顿</th><th>适用场景</th></tr></thead>
 <tbody>
 <tr><td><strong>同步 Readback</strong><br><code>Map()</code> 后立即读取</td><td>最高（强制同步点）</td><td>是（GPU 空闲等 fence）</td><td>截图、调试</td></tr>
-<tr><td><strong>异步 Readback (1帧延迟)</strong><br>第 N 帧提交 Readback，第 N+1 帧读取</td><td>1 帧（16ms @ 60fps）</td><td>否</td><td>遮挡查询、统计数据</td></tr>
-<tr><td><strong>异步 Readback (N帧延迟)</strong><br>环形 Readback Buffer，多帧前提交</td><td>N 帧</td><td>否</td><td>非实时分析、性能 Profiling</td></tr>
+<tr><td><strong>异步 Readback (1帧延迟)</strong><br>第 N 帧提交，第 N+1 帧尝试读取</td><td>至少由提交/消费间隔决定</td><td>仅在 Fence 已完成时不等待</td><td>遮挡查询、统计数据</td></tr>
+<tr><td><strong>异步 Readback (N帧延迟)</strong><br>环形 Readback Buffer</td><td>应用选择的消费延迟</td><td>空间换等待概率；仍检查 Fence</td><td>非实时分析、性能采样</td></tr>
 </tbody></table></div>
 
 <pre><code>// 异步 Readback：第 N 帧提交，第 N+2 帧读取
@@ -504,7 +511,7 @@ if (fence->GetCompletedValue() >= g_ReadbackSlots[idx].fenceValue) {
 
 <h3 id="s2-3">2.3 多 GPU 渲染</h3>
 
-<blockquote class="warning">传统的 SLI (Scan Line Interleave) 和 CrossFire 在 D3D12 / Vulkan 时代已被废弃。现代多 GPU 渲染使用 <strong>显式多 GPU API</strong>。</blockquote>
+<blockquote class="warning">传统驱动隐式 SLI/CrossFire 的消费游戏覆盖已大幅收缩。D3D12/Vulkan 提供显式多适配器/设备组能力，但支持不等于应用自动扩展；资源复制、呈现、同步和负载划分由引擎承担。</blockquote>
 
 <h4>多 GPU 渲染策略</h4>
 <div class="table-wrap">
@@ -512,9 +519,9 @@ if (fence->GetCompletedValue() >= g_ReadbackSlots[idx].fenceValue) {
 <thead><tr><th>策略</th><th>分割方式</th><th>每 GPU 负载</th><th>GPU 间传输数据</th><th>适用引擎</th></tr></thead>
 <tbody>
 <tr><td><strong>AFR</strong> (Alternate Frame Rendering)</td><td>按帧轮流</td><td>完整帧</td><td>前一帧的 Render Target</td><td>旧 SLI（已废弃）</td></tr>
-<tr><td><strong>SFR</strong> (Split Frame Rendering)</td><td>屏幕空间分块</td><td>部分屏幕</td><td>几乎没有（除边界）</td><td>旧 CrossFire（已废弃）</td></tr>
+<tr><td><strong>SFR</strong> (Split Frame Rendering)</td><td>屏幕空间分块</td><td>部分屏幕</td><td>共享资源、边界与最终合成；依 Pass 而变</td><td>研究/专业或定制实现</td></tr>
 <tr><td><strong>CFR</strong> (Checkerboard Frame Rendering)</td><td>棋盘格模式</td><td>交错像素</td><td>深度/颜色缓冲区合并</td><td>研究 / 原型</td></tr>
-<tr><td><strong>显式 MGPU</strong> (D3D12/Vulkan)</td><td>由应用自定义</td><td>可变</td><td>显式 Copy 或 P2P</td><td>现代 AAA 引擎</td></tr>
+<tr><td><strong>显式 MGPU</strong> (D3D12/Vulkan)</td><td>由应用自定义</td><td>可变</td><td>显式 Copy、共享堆或 P2P（按能力）</td><td>专业、研究与少数定制引擎</td></tr>
 <tr><td><strong>Work-GPU 分配</strong></td><td>按任务分配 GPU</td><td>GPU0: 渲染, GPU1: Compute</td><td>中间结果</td><td>异步 Compute 卸载</td></tr>
 </tbody></table></div>
 
@@ -533,7 +540,7 @@ commandListGPU1->CopyResource(localRes1, crossAdapterRes);</code></pre>
 
 <div class="card">
 <div class="card-title"><span class="badge badge-yellow">现实</span> 多 GPU 渲染的现状</div>
-<p>在游戏渲染领域，多 GPU 已基本消亡（DX12 MGPU 支持率极低，< 0.1% 用户）。在专业可视化（CAD、电影渲染）和 VR（每眼一 GPU）中仍然有价值。核心难点不是 GPU 间带宽，而是 <strong>帧数据依赖关系的解耦难度极高</strong> —— 阴影、反射、后处理等效果都依赖前一 Pass 的完整帧数据。</p>
+<p>消费游戏很少为显式多 GPU 提供独立优化路径，但本站没有可靠总体占有率数据，因此删除“&lt;0.1% 用户”一类断言。专业可视化、离线渲染、仿真或特定 VR 方案仍可能受益。主要难点同时包括帧数据依赖、负载平衡、跨 GPU 传输/同步、显存复制、呈现路径和测试矩阵，不能归结为单一因素。</p>
 </div>
 
 </section>
@@ -664,10 +671,10 @@ Tree AllReduce 总传输量（每个 GPU）：2 × data
 <tr><td>带宽利用</td><td>极高（连续流式）</td><td>高（受限于聚合层）</td></tr>
 </tbody></table></div>
 
-<blockquote class="important"><strong>NCCL 的智能选择：</strong>NCCL 会自动检测硬件拓扑（NVLink 矩阵 + PCIe 树 + 网络），对小消息（latency-bound）选择 Tree，对大消息（bandwidth-bound）选择 Ring，并在同一训练作业中动态切换。在上层使用 PyTorch Distributed 时，<code>torch.distributed.all_reduce()</code> 的底层实现由 NCCL 透明处理。</blockquote>
+<blockquote class="important"><strong>NCCL 的选择边界：</strong>NCCL 会探测可见拓扑并按版本、collective、协议、消息大小和环境配置选择算法/通道；Ring、Tree 等不能固定映射为“大消息/小消息”的跨版本规则。PyTorch 使用 NCCL backend 时仍应保存 NCCL 版本、拓扑 dump、环境变量和 trace，并让自动选择与人工覆盖做 A/B。</blockquote>
 
 <h3 id="s3-3">3.3 通信-计算重叠</h3>
-<blockquote class="note">理想情况下，梯度同步（通信）应该完全被反向传播（计算）遮挡。实际中需要精心设计 bucketing 策略才能做到。</blockquote>
+<blockquote class="note">通信重叠的目标是缩短关键路径，不是保证“完全隐藏”。Bucket 就绪时间、collective 进度、Copy/SM/互连资源竞争和尾部 bucket 都会留下暴露通信，应从时间线测量 overlap 与 exposed communication。</blockquote>
 
 <h4>不重叠 vs 重叠</h4>
 <div class="topo-diagram">
@@ -693,7 +700,7 @@ Tree AllReduce 总传输量（每个 GPU）：2 × data
       <div class="overlap-content"><div class="overlap-block overlap-block-comp" style="width:20%;">Forward</div></div>
     </div>
     <div class="overlap-row">
-      <div class="overlap-time" style="font-weight:600;" rowspan="2">BWD + COMM</div>
+      <div class="overlap-time" style="font-weight:600;">BWD + COMM</div>
       <div class="overlap-content" style="display:flex;">
         <div class="overlap-block overlap-block-comp" style="width:10%;">Layer N</div>
         <div class="overlap-block overlap-block-comp" style="width:10%;">Layer N-1</div>
@@ -704,7 +711,7 @@ Tree AllReduce 总传输量（每个 GPU）：2 × data
     </div>
     <div class="overlap-row">
       <div class="overlap-time"></div>
-      <div class="overlap-content"><div class="overlap-block overlap-block-idle" style="width:50%;">剩余等待（极小）</div></div>
+      <div class="overlap-content"><div class="overlap-block overlap-block-idle" style="width:50%;">暴露通信（示意，需实测）</div></div>
     </div>
   </div>
 </div>
@@ -712,13 +719,12 @@ Tree AllReduce 总传输量（每个 GPU）：2 × data
 <h4>PyTorch FSDP：梯度分桶重叠</h4>
 <pre><code># FSDP (Fully Sharded Data Parallel) 的核心策略：
 # 1. 将模型参数分片到各 GPU（每个 GPU 只存 1/N 参数）
-# 2. Recompute 时 AllGather 需要的参数
-# 3. Backward 后 ReduceScatter 梯度 → 下一个 AllGather → 下一层计算
+# 2. 执行前按策略 AllGather 当前计算需要的参数
+# 3. Backward 中对梯度做 ReduceScatter，并按预取策略准备相邻模块参数
 
 # 通信与计算自然交叠：
-#   GPU i 在计算 layer L 的 backward 时，
-#   同时在 AllGather layer L+1 的参数（用于下一层），
-#   同时在 ReduceScatter layer L-1 的梯度（上一层完成）。
+#   具体 AllGather/ReduceScatter 顺序取决于模块遍历、prefetch 配置、
+#   wrapping 粒度与框架版本，应以 profiler timeline 为准。
 
 # 关键配置：降低通信量 = 参数分片；隐藏通信 = 与计算重叠。
 from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
@@ -732,14 +738,14 @@ model = FSDP(
 </code></pre>
 
 <div class="card">
-<div class="card-title"><span class="badge badge-purple">量化估算</span> 通信-计算比</div>
-<p>假设模型参数 P = 70B (Llama 2)，每个梯度 = 2 bytes (FP16) = 140 GB，N = 8 GPU，NVLink 4 互联：</p>
+<div class="card-title"><span class="badge badge-purple">理论下界</span> Ring AllReduce 通信量</div>
+<p>设每个 rank 的梯度 payload 为 <code>M</code> bytes、rank 数为 <code>N</code>。理想 Ring AllReduce 的每 rank 发送量为 <code>2 × (N-1)/N × M</code>；这是算法数据量，不含协议、分块、同步、拓扑竞争和计算重叠。</p>
 <ul>
-  <li>AllReduce 总通信量 (Ring)：每个 GPU 发送 ~2 × 140 GB = <strong>280 GB</strong></li>
-  <li>NVLink 4 理论时间：280 GB ÷ 450 GB/s (单向，900 GB/s 全双工的一半) ≈ <strong>0.62 秒</strong></li>
-  <li>Backward 计算时间（H100, 989 TFLOPS FP8, 理论峰值）：140 × 10¹² FLOP ÷ 989 × 10¹² ≈ <strong>0.14 秒</strong>（无重叠时通信是瓶颈）</li>
+  <li>例如 <code>N=8</code>、<code>M=140 GB</code> 时，理想发送量是 <strong>245 GB/rank</strong>，不是 280 GB。</li>
+  <li>通信时间下界应使用 NCCL 实际可达的单向链路/拓扑带宽，而不是直接拿每 GPU 双向聚合 900 GB/s 除。</li>
+  <li>模型参数量不能直接推导 backward FLOPs、FP8 可达率或最终迭代时间；应使用 NCCL tests 和框架 profiler 分别测量通信与计算。</li>
 </ul>
-<p><strong>通信是主要瓶颈，必须重叠！</strong></p>
+<p><strong>是否是通信瓶颈由实测决定。</strong>通信计算重叠只有在依赖允许、chunk 足够大且资源没有严重竞争时才会带来收益。</p>
 </div>
 
 </section>
@@ -755,7 +761,7 @@ model = FSDP(
   <li><strong>批量化小上传</strong>：将一帧内所有纹理/常量缓冲更新合并为单次 Copy，减少 PCIe 事务开销</li>
   <li><strong>分离 Upload 与 Copy Queue</strong>：Copy Queue 独立于 Direct Queue，可与渲染并行</li>
   <li><strong>避免 GPU→CPU Readback 在热路径中</strong>：遮挡查询、统计数据用异步 + 多帧延迟</li>
-  <li><strong>使用 GPU Upload Heaps (ReBAR/SAM)</strong>：支持 Resizable BAR 的 GPU 允许 CPU 直接访问全部显存，消除小 chunk 上传时的 driver copy</li>
+  <li><strong>评估 GPU upload heap / ReBAR 路径</strong>：仅在 OS、驱动、适配器与 D3D12 feature 支持时使用。CPU 可直接写 GPU-local 内存可能省去一次 Copy，但写合并行为、GPU 读性能、可映射范围和同步仍需查询/测量；ReBAR 不等于 CPU 可高效访问全部显存</li>
   <li><strong>预编译 PSO 与常量</strong>：初始化时一次性上传，避免运行时编译导致管线卡顿</li>
 </ul>
 </div>
@@ -763,12 +769,12 @@ model = FSDP(
 <div class="card">
 <div class="card-title"><span class="badge badge-blue">AI</span> 分布式训练通信优化清单</div>
 <ul>
-  <li><strong>启用 NCCL 通信-计算重叠</strong>：设置 <code>NCCL_ALGO=Ring</code>（大消息）、<code>NCCL_BUFFSIZE</code>（缓冲区大小）</li>
-  <li><strong>使用 FSDP / DeepSpeed ZeRO</strong>：分片模型参数 → 大幅降低单 GPU 通信量（ZeRO-3 每 GPU 通信量同数据并行基本一致但内存节省 ×N）</li>
+  <li><strong>验证 NCCL 通信-计算重叠</strong>：先保留自动算法选择，记录 trace；只在 A/B 证据支持时覆盖 <code>NCCL_ALGO</code>、protocol、channel 或 buffer 配置</li>
+  <li><strong>使用 FSDP / DeepSpeed ZeRO</strong>：主要收益是分片参数、梯度和/或优化器状态；通信量、峰值和频次由 stage、prefetch、模块粒度与 offload 决定，不承诺简单 ÷N</li>
   <li><strong>梯度累加 (Gradient Accumulation)</strong>：多步 mini-batch 累加后一次性 AllReduce → 减少通信频率</li>
-  <li><strong>混合精度训练 (AMP)</strong>：FP16 梯度减半通信 → 2× 通信速度提升。FP8 (H100) 再翻倍</li>
-  <li><strong>NVLink 与 IB 互联对称使用</strong>：NCCL 自动通过 NVLink 通信节点内梯度、通过 IB 通信节点间梯度</li>
-  <li><strong>InfiniBand SHARP</strong>：在交换机硬件上执行归约操作（in-network computing）→ 网络只传输归约结果，消除 GPU 侧计算开销并将数据量减半</li>
+  <li><strong>选择通信数据类型</strong>：只有 collective/bucket 实际以较窄类型传输，payload 才按位宽下降；协议开销、转换、误差反馈与可达带宽使时间不会自动按 2× 缩短，FP8 还需数值验证</li>
+  <li><strong>利用多层拓扑</strong>：NCCL 可能组合 NVLink/NVSwitch、PCIe、共享内存与网络路径；实际 route、rail 与 GPUDirect 能力由 topology dump 和 trace 验证</li>
+  <li><strong>评估 InfiniBand SHARP</strong>：支持的 collective/数据类型和网络配置可把部分归约卸载到网络；它不保证只传最终结果、数据量固定减半或消除所有 GPU 侧工作</li>
   <li><strong>Topology-aware 调度</strong>：让 NCCL 感知 NVSwitch 连接矩阵，避免跨 NVSwitch 域的通信瓶颈</li>
 </ul>
 </div>
@@ -778,8 +784,8 @@ model = FSDP(
 <ul>
   <li><strong>NVLink Bridge / NVSwitch</strong>：保持 GPU 在同一 NVSwitch 域内（DGX 内部 8 GPU 全互联），避免跨 PCIe 的 P2P</li>
   <li><strong>NUMA 亲和性</strong>：GPU 绑定到其 PCIe Root Complex 所在的 CPU socket，避免跨 socket 内存访问</li>
-  <li><strong>PCIe 拓扑检测</strong>：用 <code>nvidia-smi topo -m</code> 检查 GPU 间连接类型（NVLink / PIX / NODE / SYS），只在同 PIX 域内启用 P2P</li>
-  <li><strong>InfiniBand 网卡与 GPU 配比</strong>：DGX 配置 1 NIC:1 GPU，确保跨节点通信不产生内部带宽竞争</li>
+  <li><strong>PCIe/P2P 能力检测</strong>：用 <code>nvidia-smi topo -m</code> 与 CUDA peer-access 查询检查连接；PIX/NODE/SYS 是路径提示，不替代实际 P2P 支持、ACS/IOMMU 与带宽测试</li>
+  <li><strong>NIC、rail 与 GPU 亲和性</strong>：按具体系统的 NIC/port 数、PCIe Root、NUMA 和交换机拓扑分配 rank；不要假定所有 DGX/服务器都是 1 NIC:1 GPU</li>
 </ul>
 </div>
 
@@ -805,7 +811,7 @@ model = FSDP(
 </tbody></table></div>
 
 <blockquote class="note" style="margin-top:32px;">
-<strong>版本：</strong>2026.08 — 基于 NVIDIA Hopper/Blackwell 架构、DGX H100/B200 规格、NCCL 2.20+、InfiniBand NDR 400 当前公开发布数据。带宽数值为理论峰值；实际可达带宽受 PCIe 拓扑、NUMA 配置、消息大小与 NCCL 算法选择影响。<br>
+<strong>版本：</strong>内容版本 2.0.0，复核于 2026-08-13。产品数字绑定 Hopper/Blackwell 与 DGX/HGX H100/B200 的具体公开规格；不把某个 NCCL 小版本写成“当前版本”。带宽数值为理论/标称峰值，实际可达带宽受 PCIe 拓扑、NUMA、消息大小、协议与 Collective 算法影响。<br>
 <strong>数据来源：</strong>NVIDIA DGX 规格页、NCCL 文档、NVLink 白皮书、NVIDIA GPU Direct RDMA 开发者指南、PCI-SIG 官方规范、PyTorch FSDP 论文、Microsoft D3D12 文档。
 </blockquote>
 

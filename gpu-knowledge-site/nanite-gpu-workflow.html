@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="面向 UE 5.5.4 项目理解 Nanite 的离线构建、层级/Cluster 剔除、流送、软硬件光栅、可见性缓冲和材质解析。">
+  <meta name="content-status" content="reviewed"><meta name="last-reviewed" content="2026-08-13"><meta name="content-scope" content="UE 5.5.4 项目语境；官方公开概念与本仓库教学原型严格区分">
+  <title>Nanite GPU 工作流（UE 5.5.4 语境）</title>
+  <link rel="stylesheet" href="./styles.css"><script src="./site-data.js" defer></script><script src="./site.js" defer></script>
+</head>
+<body class="knowledge-page">
+  <header class="article-header"><div class="article-shell"><p class="kicker">UNREAL ENGINE 5.5.4 · NANITE</p><h1>Nanite GPU 工作流</h1><p class="article-lede">把“自动 LOD”展开成可验证的数据与 Pass：离线构建多分辨率 Cluster/Hierarchy/Page，运行时做实例与层级选择、可见性剔除、软/硬件光栅、Visibility Buffer 和材质解析。</p></div></header>
+  <main id="main-content"><div class="article-shell article-layout">
+    <nav class="article-toc" aria-label="本页目录"><strong>本页目录</strong><a href="#boundary">0. 版本边界</a><a href="#build">1. 离线构建</a><a href="#runtime">2. 运行时主链路</a><a href="#culling">3. 层级与剔除</a><a href="#raster">4. Raster / VisBuffer</a><a href="#streaming">5. 流送与驻留</a><a href="#systems">6. 系统边界</a><a href="#profile">7. 复现实验</a><a href="#sources">官方依据</a></nav>
+    <article>
+      <section id="boundary"><h2>0. 先锁定版本与证据等级</h2>
+        <div class="callout warning"><strong>本页的目标版本是 UE 5.5.4。</strong>Epic 在线文档会持续更新；其中新增到更高版本的功能不能自动视为 5.5.4 已实现。版本敏感的实现细节应以本地 5.5.4 Engine Source、RenderDoc/PIX 捕获和对应 CVAR 输出为准。</div>
+        <div class="table-scroll"><table><thead><tr><th>证据等级</th><th>可以支持的结论</th><th>不能支持</th></tr></thead><tbody><tr><td>UE 5.5.4 本地源码/Shader</td><td>该版本具体 Pass、数据结构、Permutation 与 CVAR</td><td>其他平台/版本必然同构</td></tr><tr><td>Epic 官方 Nanite 文档</td><td>公开功能、支持范围、通用工作流</td><td>未标版本的内部字段和固定性能数字</td></tr><tr><td>GPU Capture / Insights</td><td>当前机器、场景、配置的真实时间线和资源</td><td>所有场景的通用加速比</td></tr><tr><td>本仓库教学原型</td><td>被源码和实帧证明的简化子集</td><td>完整 UE Nanite 的等价实现</td></tr></tbody></table></div>
+        <p>本仓库 <code>learning_notes</code> 中的 031–038 教学链路目前用于理解 Hierarchy → ClusterCull → HWRaster → VisBuffer64；它明确缺少或简化了完整 Nanite 的多项能力，不能包装成 UE 5.5.4 生产实现。</p>
+      </section>
+      <section id="build"><h2>1. 离线构建：运行时效率来自资产预处理</h2>
+        <div class="pipeline"><span>高模 Mesh</span><i>→</i><span>切分 Cluster</span><i>→</i><span>简化与 Cluster Group</span><i>→</i><span>多分辨率 Hierarchy</span><i>→</i><span>压缩与 Page</span><i>→</i><span>Derived Data / Streaming</span></div>
+        <ul><li><strong>Cluster：</strong>比完整 Mesh 更细的几何处理/光栅单元，带有边界、误差和压缩几何数据。</li><li><strong>Hierarchy：</strong>让运行时从粗粒度节点开始，以屏幕误差和可见性决定停止或展开；它不是传统“整模型 LOD0/1/2”列表。</li><li><strong>Page：</strong>把可流送的几何数据组织成页；Hierarchy 元数据和真正几何数据承担不同职责。</li><li><strong>Fallback Mesh：</strong>为不走 Nanite 的功能/平台提供兼容路径；其生成与精度会影响其他系统。</li></ul>
+        <div class="callout"><strong>“无需手工 LOD”不等于没有 LOD。</strong>Nanite 把多分辨率表示和运行时选择自动化；资产质量、材质、变形、像素覆盖和流送仍需要工程预算。</div>
+      </section>
+      <section id="runtime"><h2>2. 运行时主链路</h2>
+        <div class="pipeline"><span>GPU Scene / Instances</span><i>→</i><span>Instance Cull</span><i>→</i><span>Hierarchy / Node Cull</span><i>→</i><span>Cluster Cull</span><i>→</i><span>HW / SW Raster</span><i>→</i><span>Visibility + Depth</span><i>→</i><span>Material Resolve / Shading</span></div>
+        <div class="cards"><div class="k-card"><h3>实例级</h3><p>在读取大量 Cluster 数据前先处理实例 Transform、Bounds、View 与 Flags。实例数、负缩放、WPO 等会改变路径。</p></div><div class="k-card"><h3>节点级</h3><p>用层级边界和投影误差批量拒绝或继续展开，目标是避免遍历所有 Cluster。</p></div><div class="k-card"><h3>Cluster 级</h3><p>对候选做更细可见性/LOD 判断、压紧并为后续光栅分类；“候选”不等于最终可见。</p></div><div class="k-card"><h3>间接工作</h3><p>GPU 生成计数/列表/间接参数以驱动后续 Dispatch/Draw；容量、原子分配、Prefix Sum 和 Barrier 都是正确性契约。</p></div></div>
+      </section>
+      <section id="culling"><h2>3. 层级选择与遮挡是两类问题</h2>
+        <div class="table-scroll"><table><thead><tr><th>测试</th><th>目的</th><th>错误理解</th></tr></thead><tbody><tr><td>屏幕空间误差</td><td>选择足够精细但不过细的层级 Cut</td><td>它本身等于视锥/遮挡剔除</td></tr><tr><td>Frustum</td><td>拒绝视锥外 Bounds</td><td>视锥内就一定可见</td></tr><tr><td>背面/法锥等</td><td>拒绝确定背向的几何集合</td><td>任意材质/双面几何都可相同处理</td></tr><tr><td>HZB Occlusion</td><td>利用层次深度拒绝被遮挡 Bounds</td><td>上一帧深度对当前帧永远完备</td></tr><tr><td>Two-pass Occlusion</td><td>主阶段后用更新深度处理不确定/新显露工作</td><td>“两遍”意味着整条管线无条件执行两倍工作</td></tr></tbody></table></div>
+        <p>一个有效的多分辨率 Cut 还必须避免裂缝、重复和缺失。父节点决定“不再向下”时，需要有可绘制代理/Cluster 覆盖该区域；只停止遍历而不输出任何几何会产生孔洞。</p>
+        <div class="callout danger"><strong>教学原型边界：</strong>本仓库 038 的 <code>ClusterCull</code> 只可直接证明误差阈值筛选，并没有因为函数名带 Cull 就自动拥有 Frustum、HZB、背面锥和完整 SW/HW 分类。其并行工作映射、Descriptor 类型、容量保护和越界读取还需按学习笔记中的问题清单修复。</div>
+      </section>
+      <section id="raster"><h2>4. 软件/硬件光栅与 Visibility Buffer</h2>
+        <p>Nanite 可按 Cluster/三角形特征选择适合的光栅路径：传统硬件光栅对较大三角形有效，Compute 软件光栅能处理微小三角形和特殊批量路径。确切阈值与实现属于版本/平台细节，不应写成永久常数。</p>
+        <div class="pipeline"><span>Visible Cluster List</span><i>→</i><span>Raster Bin / Path Classification</span><i>→</i><span>HW Raster 或 SW Raster</span><i>→</i><span>Depth + Visibility Identity</span><i>→</i><span>Material/Shading</span></div>
+        <ul><li>Visibility Buffer 记录“像素看见哪个几何/实例/三角形及相关信息”，不是最终材质颜色。</li><li>可见性竞争需要确定最近表面；原子、深度编码与精度必须保证排序契约。</li><li>材质在后续阶段解析/着色，减少几何阶段重复材质工作，但增加可见性读取、分类和 Shading 数据流。</li><li>Masked、WPO、PDO、双面与特殊材质会改变支持、成本或路径；以 UE 5.5.4 官方支持表和目标平台验证。</li></ul>
+      </section>
+      <section id="streaming"><h2>5. Streaming：Hierarchy 可见不等于 Page 已驻留</h2>
+        <div class="pipeline"><span>可见性/LOD 请求</span><i>→</i><span>Page Request</span><i>→</i><span>优先级与预算</span><i>→</i><span>IO / 解压 / 上传</span><i>→</i><span>GPU Page Pool</span><i>→</i><span>映射可用</span></div>
+        <p>运行时需要在有限 Pool 中保持高价值页，同时使用已驻留的粗层代理维持连续画面。快速相机、超大唯一资产、随机可见性变化和存储/CPU 解压能力都会造成请求峰值。</p>
+        <div class="table-scroll"><table><thead><tr><th>信号</th><th>可能原因</th><th>验证</th></tr></thead><tbody><tr><td>首次转镜头出现细节迟到</td><td>新 Page 请求、IO/解压/上传长尾</td><td>Streaming 统计、请求量、Pool、IO timeline</td></tr><tr><td>反复抖动</td><td>工作集超预算或优先级不稳</td><td>Page eviction/re-request、驻留峰值</td></tr><tr><td>GPU Cull 时间上升</td><td>实例/节点/候选数增加，不一定是 IO</td><td>分阶段计数和 GPU pass 时间</td></tr><tr><td>画面缺失/随机错误</td><td>同步、越界、错误映射或原型实现缺陷</td><td>Validation、Buffer readback、串行正确性基线</td></tr></tbody></table></div>
+      </section>
+      <section id="systems"><h2>6. Nanite 与 VSM、Lumen、传统光追的边界</h2>
+        <div class="cards"><div class="k-card"><h3>Virtual Shadow Maps</h3><p>VSM 可与 Nanite 配合，但阴影页、光源数量、失效与缓存是独立预算；Nanite 几何更细不代表阴影免费。</p></div><div class="k-card"><h3>Lumen</h3><p>Lumen 的 Software/Hardware Ray Tracing、Surface Cache 与 Nanite 可互相影响，但不是同一管线。诊断要拆分 GI、反射和几何可见性。</p></div><div class="k-card"><h3>Hardware Ray Tracing</h3><p>DXR/RT scene 可能使用 Nanite Fallback Mesh 或受版本功能影响；不要把 Nanite Visibility Buffer 当作 BLAS/TLAS。</p></div><div class="k-card"><h3>传统 Raster Mesh</h3><p>透明、特定变形或不支持路径仍可能使用传统 Mesh；项目需要混合资源和 Pass 的性能预算。</p></div></div>
+      </section>
+      <section id="profile"><h2>7. UE 5.5.4 的复现实验模板</h2>
+        <ol><li>记录 Engine 完整版本/提交、RHI、Shader Platform、GPU/驱动、分辨率、TSR 比例和关键 CVAR。</li><li>固定资产、相机路径、可见实例数、材质路径和 Streaming warm/cold 条件。</li><li>用 <code>stat gpu</code> / GPU Profiler 建立 Pass 时间线，再用 Unreal Insights、PIX/RenderDoc 等目标工具深入。</li><li>同时记录 Instance/Node/Candidate/Visible Cluster、Raster Bin、Page Request/Resident 与 overdraw 类可视化；实际命令名按 5.5.4 控制台帮助核验。</li><li>所有实验先过图像/深度/可见性正确性，再讨论性能。</li></ol>
+        <div class="table-scroll"><table><thead><tr><th>字段</th><th>基线</th><th>候选</th><th>备注</th></tr></thead><tbody><tr><td>GPU frame P50/P95</td><td>待测</td><td>待测</td><td>固定 warm-up 与样本数</td></tr><tr><td>Nanite Cull / Raster / Material</td><td>待测</td><td>待测</td><td>分别记录，不只看合计</td></tr><tr><td>候选/可见 Cluster</td><td>待测</td><td>待测</td><td>解释时间变化的机制证据</td></tr><tr><td>Page request / resident / pool</td><td>待测</td><td>待测</td><td>区分 cold 与 warm camera path</td></tr><tr><td>输出正确性</td><td>通过/失败</td><td>通过/失败</td><td>截图、Buffer dump 或自动 diff</td></tr></tbody></table></div>
+        <div class="callout"><strong>为什么不填示例 FPS：</strong>没有相同资产、相机、GPU、分辨率和配置的数字会制造虚假精确度。表中“待测”是刻意保留的实验槽位，不是内容缺失。</div>
+      </section>
+      <section id="sources">
+        <h2>官方依据与本项目阅读入口</h2>
+        <ul class="source-list">
+          <li><a href="https://dev.epicgames.com/documentation/unreal-engine/nanite-in-unreal-engine?lang=en-US" target="_blank" rel="noopener noreferrer">Epic: Nanite Virtualized Geometry</a> — 支持范围、工作流与可视化；阅读时核对页面版本选择器。</li>
+          <li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-technical-details" target="_blank" rel="noopener noreferrer">Epic: Nanite Technical Details</a> — 技术边界和平台说明；与 UE 5.5.4 源码交叉验证。</li>
+          <li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-insights-in-unreal-engine" target="_blank" rel="noopener noreferrer">Epic: Unreal Insights</a> — 工具入口（具体命令按 5.5.4 帮助核验）。</li>
+          <li><a href="../learning_notes/stage_00_gpu_driven_nanite_map.md">本仓库：阶段 0 GPU-driven Nanite 地图</a> — 完整概念与教学项目子集的边界。</li>
+          <li><a href="../learning_notes/stage_10_clustercull_hwraster_auto_lod.md">本仓库：阶段 10 ClusterCull/HWRaster/LOD</a> — 038 原型已验证链路与待修正确性问题。</li>
+        </ul>
+      </section>
+    </article>
+  </div></main>
+  <footer class="article-footer"><div class="article-shell">内容版本 2.0.0 · 目标引擎 UE 5.5.4 · 最后技术复核 2026-08-13 · 新版 Epic 在线文档只作参考，不覆盖本地版本证据。</div></footer>
+</body></html>

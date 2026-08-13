@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="以可移植概念比较现代 NVIDIA、AMD、Intel 与 Apple GPU，并说明产品线、子组、矩阵、光追、内存和能力查询边界。">
+  <meta name="content-status" content="reviewed"><meta name="last-reviewed" content="2026-08-13"><meta name="content-scope" content="截至复核日的公开架构族；不以架构名替代具体 SKU、API Feature Query 或实测">
+  <title>现代 NVIDIA、AMD、Intel 与 Apple GPU</title>
+  <link rel="stylesheet" href="./styles.css"><script src="./site-data.js" defer></script><script src="./site.js" defer></script>
+</head>
+<body class="knowledge-page">
+  <header class="article-header"><div class="article-shell"><p class="kicker">CROSS-VENDOR · CAPABILITIES</p><h1>现代 GPU 架构的跨厂商读法</h1><p class="article-lede">不要把 SM、CU、Xe-core 和 Apple GPU Core 做一比一“核心数”换算。更可靠的比较单位是工作负载、子组语义、可用精度、内存层级、互联、API 能力和目标软件栈。</p></div></header>
+  <main id="main-content"><div class="article-shell article-layout">
+    <nav class="article-toc" aria-label="本页目录"><strong>本页目录</strong><a href="#map">1. 术语映射</a><a href="#families">2. 架构族</a><a href="#subgroups">3. 子组与执行</a><a href="#matrix">4. 矩阵与光追</a><a href="#memory">5. 内存系统</a><a href="#portable">6. 可移植工程</a><a href="#sources">官方依据</a></nav>
+    <article>
+      <section id="map"><h2>1. 相似概念，不等价硬件</h2>
+        <div class="table-scroll"><table><thead><tr><th>概念层</th><th>NVIDIA</th><th>AMD</th><th>Intel</th><th>Apple / Metal</th></tr></thead><tbody><tr><td>计算组织</td><td>SM</td><td>CU；RDNA 常以 WGP 组织多个 CU</td><td>Xe-core / Xe Vector Engine 层级</td><td>GPU core/cluster 细节不应由应用写死</td></tr><tr><td>硬件子组</td><td>Warp</td><td>Wavefront</td><td>Sub-group / SIMD width</td><td>SIMD-group</td></tr><tr><td>组内片上内存</td><td>Shared Memory</td><td>LDS</td><td>SLM</td><td>Threadgroup memory</td></tr><tr><td>矩阵路径</td><td>Tensor Core / MMA</td><td>Matrix Core / MFMA、WMMA 路径</td><td>XMX / DPAS（依产品）</td><td>SIMD-group matrix / MPS 路径依 family</td></tr><tr><td>光追能力</td><td>RT Core（产品实现）</td><td>Ray Accelerator（产品实现）</td><td>RTU（产品实现）</td><td>通过 Metal family/feature 查询</td></tr></tbody></table></div>
+        <div class="callout danger"><strong>禁止换算：</strong>“1 个 SM = 1 个 CU = 1 个 Xe-core”没有通用意义。内部 ALU、调度器、纹理/矩阵/光追单元、频率、Cache 和产品启用配置都不同。</div>
+      </section>
+      <section id="families"><h2>2. 先分产品线，再谈代际</h2>
+        <div class="cards"><div class="k-card"><h3>NVIDIA Graphics / Data Center</h3><p>GeForce/RTX 与数据中心 GPU 即便共享架构品牌，也可能有不同显存、NVLink、FP64、虚拟化与可靠性配置。当前文档应按 Compute Capability 和完整 SKU 查询，而非只写“Turing/Ampere/Hopper/Blackwell”。</p></div><div class="k-card"><h3>AMD RDNA / CDNA</h3><p>RDNA 面向图形/游戏，CDNA 面向 HPC/AI。RDNA 4 与 CDNA 4/5 属于不同目标的架构族；不能把 RDNA 的 Wave、光追与 CDNA 的矩阵/互联规格混表。</p></div><div class="k-card"><h3>Intel Xe 各微架构</h3><p>Xe LP/LPG、HPG、HPC 等面向不同功耗与市场，Xe2、Xe3 等世代继续演进。XMX、RTU 和精度支持应按具体微架构/设备查询。</p></div><div class="k-card"><h3>Apple GPU Family</h3><p>Metal 通过 <code>supportsFamily</code> 和能力查询暴露功能。Apple family、Mac family 与 OS/Metal 版本共同决定可用能力，应用不应靠芯片营销名称猜测。</p></div></div>
+        <div class="table-scroll"><table><thead><tr><th>截至 2026-08-13 的公开族</th><th>主要定位</th><th>站点如何维护</th></tr></thead><tbody><tr><td>NVIDIA Blackwell 系列</td><td>消费图形与数据中心有不同配置</td><td>具体容量/带宽/CC 绑定 SKU 与官方当前文档</td></tr><tr><td>AMD RDNA 4</td><td>桌面图形架构</td><td>ISA/工具能力以 GPUOpen、ROCm 支持矩阵和 Feature Query 为准</td></tr><tr><td>AMD CDNA 4；CDNA 5 已公开</td><td>Instinct AI/HPC</td><td>区分可用产品、已公开路线/产品与对应 ROCm 版本</td></tr><tr><td>Intel Xe、Xe2、Xe3 文档族</td><td>集显、独显、数据中心的多微架构</td><td>用 oneAPI 优化指南和目标设备查询，不外推相同 XMX/Cache</td></tr><tr><td>Apple GPU families</td><td>Apple SoC 与 Mac 平台</td><td>Feature Set Tables 按发布日期复核，运行时查询优先</td></tr></tbody></table></div>
+        <p>“当前”是高度易变字段，所以本页只维护架构族和查询方法。具体产品峰值集中到有复核日期的事实注册表或专题页。</p>
+      </section>
+      <section id="subgroups"><h2>3. 子组宽度与控制流</h2>
+        <p>子组是投票、Shuffle、导数/Quad 和发散分析的关键范围，但宽度不是跨厂商常数。NVIDIA Warp 在本页覆盖的 CUDA 设备上是 32；AMD RDNA 常见 Wave32/Wave64；Intel Sub-group 可有多种宽度；Metal 应查询/使用 API 保证。</p>
+        <div class="table-scroll"><table><thead><tr><th>代码假设</th><th>风险</th><th>可移植做法</th></tr></thead><tbody><tr><td>Lane 数固定 32</td><td>AMD/Intel/Apple 路径可能不同或由编译选择</td><td>使用 subgroup size query、语言常量或支持的 WaveSize 控制</td></tr><tr><td>共享内存有 32 banks</td><td>Bank 数/宽度和广播规则会变化</td><td>按目标 ISA/调优指南建模，并以 conflict 指标验证</td></tr><tr><td>组大小越大越快</td><td>寄存器、Shared、尾部和 Barrier 可能降低驻留</td><td>准备 64/128/256 等候选并实测关键 Shape</td></tr><tr><td>同一分支在不同 Wave 间发散</td><td>发散定义错位</td><td>只在同一硬件子组内讨论控制流掩码浪费</td></tr></tbody></table></div>
+      </section>
+      <section id="matrix"><h2>4. 矩阵与光追不能只看“有/没有”</h2>
+        <div class="cards"><div class="k-card"><h3>矩阵能力</h3><p>需要同时查询输入格式、累加格式、矩阵 shape、稀疏语义、布局、吞吐口径和软件库支持。相同“FP8”名字也可能有不同编码和缩放配方。</p></div><div class="k-card"><h3>光追能力</h3><p>API 功能级、加速结构 Build、Inline Query、Motion、Shader Reordering 等是不同能力。硬件单元数量不能直接预测完整 Trace + Shading + Denoise 时间。</p></div><div class="k-card"><h3>Mesh / Work Graph</h3><p>新前端能改变几何/任务生成方式，但支持级别、输出限制与调度不同；需要 Feature Query 和 fallback。</p></div><div class="k-card"><h3>AI Upscaling</h3><p>DLSS/FSR/XeSS/MetalFX 是算法、模型、运行时和硬件路径的组合，不是单个“AI Core”指标。</p></div></div>
+      </section>
+      <section id="memory"><h2>5. 内存架构先区分拓扑</h2>
+        <div class="table-scroll"><table><thead><tr><th>拓扑</th><th>代表场景</th><th>核心问题</th></tr></thead><tbody><tr><td>离散 GPU + GDDR/HBM</td><td>PC 独显、数据中心加速卡</td><td>Host 与 Device 物理内存分离；副本、BAR、PCIe/NVLink/IF 影响访问</td></tr><tr><td>统一物理内存 SoC</td><td>Apple Silicon、部分 APU</td><td>CPU/GPU 可共享物理内存不代表零同步、零 Cache 维护或无限带宽</td></tr><tr><td>多 Chiplet / 多 Die GPU</td><td>部分数据中心/高端架构</td><td>逻辑设备内部也可能有非均匀 Cache/内存/Die 路径</td></tr><tr><td>多 GPU 节点</td><td>AI/HPC 服务器</td><td>Peer 拓扑、交换结构、Collective 和 NUMA 决定扩展效率</td></tr></tbody></table></div>
+        <p>同一内核在统一内存 SoC 与离散 GPU 上可能有不同最优数据流；可移植算法需要把“逻辑地址可访问”与“物理位置和带宽最优”分开。</p>
+      </section>
+      <section id="portable"><h2>6. 一套可维护的跨厂商策略</h2>
+        <ol><li><strong>按能力分支：</strong>运行时查询 subgroup、matrix、ray tracing、mesh、atomic、shared memory 和格式支持；不要按 Vendor ID 猜全部能力。</li><li><strong>保留标量/通用路径：</strong>矩阵、Wave 或特定扩展是优化路径，不应成为无法验证的唯一正确性实现。</li><li><strong>Shape 专门化：</strong>用少量经过测试的 Tile/Group 组合覆盖不同子组、Shared 容量和缓存层级。</li><li><strong>每厂商用原生 Profiler：</strong>统一上层实验协议，但不强行统一底层 Counter 名。</li><li><strong>结果按平台存档：</strong>机器代码、驱动和库都属于实验输入；同一源代码不等于同一执行程序。</li></ol>
+        <pre><code>portable contract:
+  correct result + API guarantees + capability query
+
+optimized variants:
+  vendor / architecture / precision / shape / memory-topology
+
+selection evidence:
+  feature support + benchmark on exact target + regression guard</code></pre>
+      </section>
+      <section id="sources">
+        <h2>官方依据与继续阅读</h2>
+        <ul class="source-list">
+          <li><a href="https://docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/compute-capabilities.html" target="_blank" rel="noopener noreferrer">NVIDIA CUDA Compute Capabilities</a> — 按 CC 查询架构资源与功能。</li>
+          <li><a href="https://gpuopen.com/learn/new_content_released_on_gpuopen_for_amd_rdna_4_on-shelf_day/" target="_blank" rel="noopener noreferrer">AMD GPUOpen: RDNA 4 developer content</a> — RDNA 4 官方开发资料入口。</li>
+          <li><a href="https://rocm.docs.amd.com/en/develop/reference/gpu-arch/mi350.html" target="_blank" rel="noopener noreferrer">AMD ROCm: MI350 / CDNA 4 microarchitecture</a> — ISA、白皮书与 Counter 入口。</li>
+          <li><a href="https://www.intel.com/content/www/us/en/docs/oneapi/optimization-guide-gpu/current/intel-xe-gpu-architecture.html" target="_blank" rel="noopener noreferrer">Intel oneAPI: Xe GPU Architecture</a> — Xe 世代与微架构分类。</li>
+          <li><a href="https://developer.apple.com/metal/capabilities/" target="_blank" rel="noopener noreferrer">Apple Metal Feature Set Tables</a> — GPU family、特性与限制。</li>
+          <li><a href="https://developer.apple.com/documentation/metal/detecting-gpu-features-and-metal-software-versions" target="_blank" rel="noopener noreferrer">Apple: Detecting GPU features</a> — 运行时能力查询。</li>
+        </ul>
+      </section>
+    </article>
+  </div></main>
+  <footer class="article-footer"><div class="article-shell">内容版本 2.0.0 · 最后技术复核 2026-08-13 · “当前架构”每季度复核，产品数字必须绑定 SKU。</div></footer>
+</body></html>
