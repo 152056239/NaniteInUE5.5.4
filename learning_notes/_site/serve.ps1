@@ -1,19 +1,16 @@
-$root = 'd:\workspace\Tesetspace\UE\NaniteInUE5.5.4\learning_notes\_site'
-$listener = [System.Net.HttpListener]::new()
-$listener.Prefixes.Add('http://localhost:7654/')
-$listener.Start()
-Write-Host "Serving on http://localhost:9876/"
-while ($listener.IsListening) {
-    $ctx = $listener.GetContext()
-    $path = $ctx.Request.Url.LocalPath.TrimStart('/')
-    if ($path -eq '') { $path = 'index.html' }
-    $file = Join-Path $root $path
-    if (Test-Path $file -PathType Leaf) {
-        $bytes = [System.IO.File]::ReadAllBytes($file)
-        $ctx.Response.ContentType = if ($path -like '*.html') { 'text/html' } elseif ($path -like '*.css') { 'text/css' } elseif ($path -like '*.js') { 'application/javascript' } else { 'application/octet-stream' }
-        $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
-    } else {
-        $ctx.Response.StatusCode = 404
-    }
-    $ctx.Response.Close()
+param(
+    [int]$Port = 8000
+)
+
+$GeneratedSite = Join-Path $PSScriptRoot "_site"
+$SiteDirectory = if (Test-Path (Join-Path $GeneratedSite "index.html")) {
+    $GeneratedSite
+} else {
+    $PSScriptRoot
 }
+if (-not (Test-Path (Join-Path $SiteDirectory "index.html"))) {
+    throw "站点不存在。请先在 learning_notes 目录运行：python build_site.py"
+}
+
+Write-Host "Serving $SiteDirectory at http://localhost:$Port/"
+python -m http.server $Port --directory $SiteDirectory

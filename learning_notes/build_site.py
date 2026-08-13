@@ -3,8 +3,9 @@
 learning_notes 静态站点生成器
 ==============================
 
-把 learning_notes/ 下所有 .md 文件转换成 _site/ 下的自包含 HTML 网页。
-保留原始 .md 文件不动，md 更新后重新运行本脚本即可刷新网页。
+把 learning_notes/ 下所有 .md 文件转换成 _site/ 下的可独立部署 HTML 网页，
+并复制 site_extras/ 中受版本控制的专题页和站点启动脚本。构建先写入临时目录，全部成功后
+再替换旧站点，避免依赖或渲染错误把可用的 _site/ 清空。
 
 用法：
     python build_site.py
@@ -18,26 +19,27 @@ learning_notes 静态站点生成器
             nav.js              # 共享脚本（阅读进度 / TOC 高亮 / 移动端导航）
 
 依赖：
-    pip install markdown pygments
+    python -m pip install -r requirements.txt
 """
 
-import os
 import re
 import sys
 import html
 import shutil
+import tempfile
+import atexit
 from pathlib import Path
 
 try:
     import markdown as md_lib
 except ImportError:
-    sys.exit("缺少依赖：请先运行  pip install markdown pygments")
+    sys.exit("缺少依赖：请先运行  python -m pip install -r requirements.txt")
 
 try:
     from pygments.formatters import HtmlFormatter
     _HAS_PYGMENTS = True
 except ImportError:
-    _HAS_PYGMENTS = False
+    sys.exit("缺少依赖：请先运行  python -m pip install -r requirements.txt")
 
 
 def _slugify(value: str, separator: str = "-", unicode: bool = True) -> str:
@@ -68,7 +70,29 @@ def _slugify(value: str, separator: str = "-", unicode: bool = True) -> str:
 NOTES_DIR = Path(__file__).resolve().parent          # learning_notes/
 SRC_DIR = NOTES_DIR                                  # md 源目录
 OUT_DIR = NOTES_DIR / "_site"                        # html 输出目录
-ASSETS_DIR = OUT_DIR / "assets"
+EXTRAS_DIR = NOTES_DIR / "site_extras"               # 手工维护的专题 HTML 源码
+SERVE_SCRIPT = NOTES_DIR / "serve.ps1"               # 根目录与发布目录共用的启动脚本
+
+EXTRA_PAGES = [
+    {
+        "filename": "nanite-architecture-overview.html",
+        "title": "Nanite 整体架构概述",
+        "summary": "一页掌握 Nanite 整体架构与数据流动：从离线构建、运行时数据组织到 GPU 驱动渲染，各模块细节通过链接展开。",
+        "status": "架构全链路已统筹",
+    },
+    {
+        "filename": "hierarchy-memory-layout.html",
+        "title": "Hierarchy 内存布局图解",
+        "summary": "从字节布局、Load4 访问与节点字段解释 038 项目的 Hierarchy 数据。",
+        "status": "项目实现已核对",
+    },
+    {
+        "filename": "aos-vs-soa.html",
+        "title": "AoS 与 SoA 图解",
+        "summary": "用缓存访问和 GPU 并行读取场景比较两种数据组织方式。",
+        "status": "概念页已校准",
+    },
+]
 
 # --------------------------------------------------------------------------- #
 # 文件分类（用于 index 页分组展示）。key = 分组名，value = 文件名列表（有序）
@@ -76,6 +100,7 @@ ASSETS_DIR = OUT_DIR / "assets"
 CATEGORY_ORDER = {
     "概览与协议": [
         "README.md",
+        "CONTENT_SCOPE.md",
         "AI_CONTEXT_CARD.md",
         "AI_LEARNING_PROTOCOL.md",
         "LEARNING_STATE.md",
@@ -105,6 +130,11 @@ def slugify(filename: str) -> str:
     """stage_00_gpu_driven_nanite_map.md -> stage-00-gpu-driven-nanite-map"""
     name = filename.rsplit(".", 1)[0]
     return name.replace("_", "-").lower() + ".html"
+
+
+def normalize_generated_text(value: str) -> str:
+    """移除模板插值产生的行尾空白，保持生成物可稳定审阅。"""
+    return re.sub(r"[ \t]+(?=\n|$)", "", value)
 
 
 def md_href_to_html(text: str) -> str:
@@ -399,6 +429,7 @@ code {
 }
 .status-badge.done { color: var(--green); background: var(--green-soft); }
 .status-badge.todo { color: var(--coral); background: var(--coral-soft); }
+.status-badge.partial { color: var(--amber); background: var(--amber-soft); }
 .src-link {
   margin-left: auto;
   font-size: 0.76rem;
@@ -619,6 +650,7 @@ code {
 }
 .card .mini-badge.done { color: var(--green); background: var(--green-soft); }
 .card .mini-badge.todo { color: var(--coral); background: var(--coral-soft); }
+.card .mini-badge.partial { color: var(--amber); background: var(--amber-soft); }
 .card .mini-badge.info { color: var(--blue); background: var(--blue-soft); }
 
 .index-foot {
@@ -761,7 +793,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
         <h1>{title}</h1>
         <div class="article-meta">
           {status_html}
-          <a class="src-link" href="../{md_filename}" target="_blank">↗ 查看源码 .md</a>
+          <a class="src-link" href="source/{md_filename}" target="_blank">↗ 查看源 .md</a>
         </div>
       </div>
       <div class="article-body">
@@ -769,7 +801,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       </div>
       <div class="article-footer">
         <a class="btn primary" href="index.html">← 返回总目录</a>
-        <a class="btn" href="../{md_filename}" target="_blank">编辑源 .md</a>
+        <a class="btn" href="source/{md_filename}" target="_blank">查看源 .md</a>
       </div>
     </article>
   </div>
@@ -787,8 +819,12 @@ def build_nav_html(active_slug: str = "") -> str:
     quick = [
         ("readme.html", "README"),
         ("learning-state.html", "进度"),
+        ("content-scope.html", "证据规则"),
         ("ai-context-card.html", "AI 卡"),
+        ("hierarchy-memory-layout.html", "内存布局"),
+        ("aos-vs-soa.html", "AoS vs SoA"),
         ("dx12-nanite-framework.html", "DX12 框架"),
+        ("nanite-architecture-overview.html", "架构总览"),
     ]
     for href, label in quick:
         items.append(f'<a href="{href}">{label}</a>')
@@ -821,20 +857,31 @@ def build_toc_html(body_html: str) -> str:
     return "<ul>\n" + "\n".join(toc) + "\n</ul>"
 
 
+def classify_status(status: str) -> str:
+    """把自然语言状态分成 done / todo / partial / info，避免“已完成…待完成”被误判。"""
+    if not status:
+        return "info"
+    s = status.lower()
+    has_done = any(k in s for k in ["已完成", "已归档", "已验证", "done"])
+    has_pending = any(k in s for k in ["待", "未完成", "todo", "pending"])
+    if has_done and has_pending:
+        return "partial"
+    if has_pending:
+        return "todo"
+    if has_done:
+        return "done"
+    return "info"
+
+
 def build_status_html(status: str) -> str:
     if not status:
         return ""
-    s = status.lower()
-    if any(k in s for k in ["已完成", "已归档", "done", "完成"]):
-        cls = "status-badge done"
-    elif any(k in s for k in ["待", "todo", "未完成"]):
-        cls = "status-badge todo"
-    else:
-        cls = "status-badge"
+    kind = classify_status(status)
+    cls = "status-badge" if kind == "info" else f"status-badge {kind}"
     return f'<span class="{cls}">{html.escape(status)}</span>'
 
 
-def render_page(md_path: Path, eyebrow: str, nav_html: str) -> tuple:
+def render_page(md_path: Path, eyebrow: str) -> tuple:
     """渲染单个 md 为完整 html 页面，返回 (slug, html, meta)。"""
     md_text = md_path.read_text(encoding="utf-8")
     title, status, body_md = extract_title_and_status(md_text)
@@ -848,7 +895,7 @@ def render_page(md_path: Path, eyebrow: str, nav_html: str) -> tuple:
 
     page = PAGE_TEMPLATE.format(
         title=html.escape(title),
-        nav_html=nav_html,
+        nav_html=build_nav_html(active_slug=slug),
         toc_html=toc_html,
         eyebrow=html.escape(eyebrow),
         status_html=status_html,
@@ -894,7 +941,7 @@ INDEX_TEMPLATE = """<!DOCTYPE html>
     <div class="index-hero-inner">
       <h1>Nanite 学习笔记</h1>
       <p>围绕 Nanite 面试学习计划的阶段讲解、项目映射、RenderDoc 证据与面试表达。
-      原始 .md 笔记随时更新，重新运行 <code>build_site.py</code> 即可刷新本站点。</p>
+      Markdown 与专题页源码均受版本控制，重新运行 <code>build_site.py</code> 即可刷新本站点。</p>
       <div class="tags">
         <span class="tag">DX12</span>
         <span class="tag">GPU-driven</span>
@@ -910,7 +957,7 @@ INDEX_TEMPLATE = """<!DOCTYPE html>
   </main>
 
   <footer class="index-foot">
-    <p>共 {count} 篇笔记 · 由 <code>build_site.py</code> 从 <code>learning_notes/*.md</code> 自动生成 · 源 md 更新后重跑脚本即可刷新。</p>
+    <p>共 {count} 篇内容 · 由 <code>build_site.py</code> 从 <code>*.md</code> 与 <code>site_extras/*.html</code> 生成 · 修改源码后重跑构建与检查。</p>
   </footer>
 
   <script src="assets/nav.js"></script>
@@ -949,11 +996,13 @@ def first_paragraph(md_text: str, max_len: int = 140) -> str:
 def build_card(meta: dict, md_text: str, stage_label: str = "") -> str:
     summary = first_paragraph(md_text)
     status = meta.get("status") or ""
-    s = status.lower()
-    if any(k in s for k in ["已完成", "已归档", "done", "完成"]):
+    kind = classify_status(status)
+    if kind == "done":
         badge_cls, badge_text = "mini-badge done", "已完成"
-    elif any(k in s for k in ["待", "todo", "未完成"]):
+    elif kind == "todo":
         badge_cls, badge_text = "mini-badge todo", "待办"
+    elif kind == "partial":
+        badge_cls, badge_text = "mini-badge partial", "部分完成"
     elif status:
         badge_cls, badge_text = "mini-badge info", "进行中"
     else:
@@ -967,6 +1016,18 @@ def build_card(meta: dict, md_text: str, stage_label: str = "") -> str:
       <p>{html.escape(summary)}</p>
       <div class="card-foot">
         <span class="{badge_cls}">{badge_text}</span>
+      </div>
+    </a>"""
+
+
+def build_extra_card(meta: dict) -> str:
+    return f"""
+    <a class="card" href="{meta['filename']}">
+      <div class="card-stage">专题图解</div>
+      <h3>{html.escape(meta['title'])}</h3>
+      <p>{html.escape(meta['summary'])}</p>
+      <div class="card-foot">
+        <span class="mini-badge info">{html.escape(meta['status'])}</span>
       </div>
     </a>"""
 
@@ -1014,6 +1075,17 @@ def build_index(nav_html: str, all_metas: dict) -> str:
       </div>
     </section>""")
 
+    extra_cards = "\n".join(build_extra_card(meta) for meta in EXTRA_PAGES)
+    sections.insert(2, f"""
+    <section class="index-section" id="architecture">
+      <h2>架构图解</h2>
+      <p class="section-desc">专题页同样来自受版本控制的源码，并明确区分 038 项目事实与完整 UE Nanite 对照。</p>
+      <div class="card-grid">
+        {extra_cards}
+      </div>
+    </section>""")
+    total += len(EXTRA_PAGES)
+
     return INDEX_TEMPLATE.format(
         nav_html=nav_html,
         sections_html="\n".join(sections),
@@ -1028,26 +1100,49 @@ def main():
     print(f"[build] 源目录: {SRC_DIR}")
     print(f"[build] 输出目录: {OUT_DIR}")
 
-    # 重建输出目录
-    if OUT_DIR.exists():
-        shutil.rmtree(OUT_DIR)
-    OUT_DIR.mkdir(parents=True)
-    ASSETS_DIR.mkdir(parents=True)
+    backup_dir = NOTES_DIR / "_site.previous"
+    # 如果上次进程恰好在目录交换期间中断，先恢复仍完整的旧站点。
+    if not OUT_DIR.exists() and backup_dir.exists():
+        backup_dir.rename(OUT_DIR)
+
+    categorized = {name for files in CATEGORY_ORDER.values() for name in files}
+    md_files = sorted(SRC_DIR.glob("*.md"))
+    unlisted = [path.name for path in md_files if path.name not in categorized]
+    missing = sorted(categorized - {path.name for path in md_files})
+    if unlisted or missing:
+        problems = []
+        if unlisted:
+            problems.append(f"未加入 CATEGORY_ORDER: {', '.join(unlisted)}")
+        if missing:
+            problems.append(f"CATEGORY_ORDER 中不存在: {', '.join(missing)}")
+        sys.exit("[build] 文档清单不一致：" + "；".join(problems))
+
+    missing_extras = [meta["filename"] for meta in EXTRA_PAGES if not (EXTRAS_DIR / meta["filename"]).is_file()]
+    if missing_extras:
+        sys.exit("[build] 缺少专题页源码：" + ", ".join(missing_extras))
+    if not SERVE_SCRIPT.is_file():
+        sys.exit(f"[build] 缺少站点启动脚本：{SERVE_SCRIPT}")
+
+    build_dir = Path(tempfile.mkdtemp(prefix="_site-build-", dir=NOTES_DIR))
+    atexit.register(lambda: shutil.rmtree(build_dir, ignore_errors=True) if build_dir.exists() else None)
+    assets_dir = build_dir / "assets"
+    source_dir = build_dir / "source"
+    assets_dir.mkdir(parents=True)
+    source_dir.mkdir(parents=True)
 
     # 写入共享资源：自定义样式 + pygments monokai token 颜色
     pyg_css = get_pygments_css()
     full_css = CSS + "\n\n/* ===== pygments monokai token 颜色 ===== */\n" + pyg_css
-    (ASSETS_DIR / "style.css").write_text(full_css, encoding="utf-8")
-    (ASSETS_DIR / "nav.js").write_text(JS, encoding="utf-8")
+    (assets_dir / "style.css").write_text(normalize_generated_text(full_css), encoding="utf-8")
+    (assets_dir / "nav.js").write_text(normalize_generated_text(JS), encoding="utf-8")
     print(f"[build] 写入 assets/style.css ({len(full_css)} bytes)")
     print(f"[build] 写入 assets/nav.js ({len(JS)} bytes)")
 
     # 收集所有 md（排除 _site、build_site.py 同级非 md）
     all_metas = {}
-    nav_html = build_nav_html()
+    nav_html = build_nav_html(active_slug="index.html")
 
     # 先渲染所有页面，收集 meta
-    md_files = sorted([p for p in SRC_DIR.glob("*.md")])
     print(f"[build] 发现 {len(md_files)} 个 md 文件")
 
     for md_path in md_files:
@@ -1069,15 +1164,39 @@ def main():
         else:
             eyebrow = "学习笔记"
 
-        slug, page_html, meta = render_page(md_path, eyebrow, nav_html)
-        (OUT_DIR / slug).write_text(page_html, encoding="utf-8")
+        slug, page_html, meta = render_page(md_path, eyebrow)
+        (build_dir / slug).write_text(normalize_generated_text(page_html), encoding="utf-8")
+        shutil.copy2(md_path, source_dir / md_path.name)
         all_metas[fname] = meta
         print(f"[build] {fname} -> {slug}  ({meta['title']})")
 
     # 生成 index
     index_html = build_index(nav_html, all_metas)
-    (OUT_DIR / "index.html").write_text(index_html, encoding="utf-8")
-    print(f"[build] index.html  (共 {len(all_metas)} 篇笔记)")
+    (build_dir / "index.html").write_text(normalize_generated_text(index_html), encoding="utf-8")
+
+    for meta in EXTRA_PAGES:
+        shutil.copy2(EXTRAS_DIR / meta["filename"], build_dir / meta["filename"])
+        print(f"[build] site_extras/{meta['filename']} -> {meta['filename']}")
+
+    shutil.copy2(SERVE_SCRIPT, build_dir / SERVE_SCRIPT.name)
+    print(f"[build] {SERVE_SCRIPT.name} -> {SERVE_SCRIPT.name}")
+
+    # 所有内容均成功生成后才替换旧站点；替换失败时恢复旧目录。
+    if backup_dir.exists():
+        shutil.rmtree(backup_dir)
+    if OUT_DIR.exists():
+        OUT_DIR.rename(backup_dir)
+    try:
+        build_dir.rename(OUT_DIR)
+    except Exception:
+        if backup_dir.exists() and not OUT_DIR.exists():
+            backup_dir.rename(OUT_DIR)
+        raise
+    if backup_dir.exists():
+        shutil.rmtree(backup_dir)
+
+    total_pages = len(all_metas) + len(EXTRA_PAGES)
+    print(f"[build] index.html  (共 {total_pages} 篇内容)")
 
     print(f"\n[done] 站点已生成在: {OUT_DIR}")
     print(f"[done] 双击打开: {OUT_DIR / 'index.html'}")

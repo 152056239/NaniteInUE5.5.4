@@ -1,6 +1,6 @@
 # Nanite Learning Notes
 
-这个目录用于归档 Nanite 面试学习过程中的阶段讲解、项目映射、RenderDoc 证据和面试表达。
+这个目录用于归档 Nanite 面试学习过程中的阶段讲解、项目映射、RenderDoc 证据和面试表达。内容明确区分“038 项目事实”“UE 5.5.4 对照”和“通用概念”；判定规则见 [CONTENT_SCOPE.md](CONTENT_SCOPE.md)。
 
 学习主计划来自仓库根目录的 `Nanite_Interview_Learning_Plan.md`。这里的文件不是替代主计划，而是把每次实际讲解后的内容沉淀下来，方便复习、提交和追踪进度。
 
@@ -12,6 +12,7 @@
 |---|---|---|
 | [AI_CONTEXT_CARD.md](AI_CONTEXT_CARD.md) | AI 日常协作短规则，保持稳定 | 每次学习前读 |
 | [LEARNING_STATE.md](LEARNING_STATE.md) | 当前阶段、当前任务、下一步 | 每次学习前读 |
+| [CONTENT_SCOPE.md](CONTENT_SCOPE.md) | 内容边界、证据等级、已知限制与维护规则 | 校对或新增内容时读 |
 | [AI_LEARNING_PROTOCOL.md](AI_LEARNING_PROTOCOL.md) | 完整协作协议和设计说明 | 只有改规则时读 |
 | [DX12_NANITE_FRAMEWORK.md](DX12_NANITE_FRAMEWORK.md) | DX12 框架、Nanite pass 和 GPU 硬件流程的支撑解释 | 讲到 DX12 / GPU 执行细节时按需读 |
 | `stage_xx_*.md` | 每个阶段的讲解、证据、面试表达、追问 | 学到对应阶段时读写 |
@@ -120,3 +121,26 @@ L3 理论背景
 ```text
 先读归档，再读 BattleFire 和 038 代码；只有要解释演化时才读 006-037，只有概念边界不清楚时才查 PDF。
 ```
+
+## 网站构建与校验
+
+`*.md` 和 `site_extras/*.html` 是站点源码，`_site/` 是可独立部署的生成结果。不要只手工修改 `_site/`：下一次构建会覆盖这些改动。
+
+建议使用 Python 3.9 或更高版本的隔离环境，并安装锁定版本的依赖：
+
+```bash
+cd learning_notes
+python -m venv .venv
+source .venv/bin/activate                 # Windows: .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python build_site.py
+python check_site.py
+```
+
+构建器会先在临时目录生成全部页面，成功后才替换 `_site/`。它同时发布 `source/*.md`，因此部署 `_site/` 后“查看源 .md”链接仍然有效。Windows 可运行 `./serve.ps1`，其他平台可运行：
+
+```bash
+python -m http.server 8000 --directory _site
+```
+
+然后打开 `http://localhost:8000/`。提交内容修改前，至少确保 `build_site.py` 与 `check_site.py` 均成功。

@@ -16,10 +16,14 @@
         <span>阶段讲解 · 证据归档 · 面试表达</span>
       </a>
       <nav class="nav"><a href="index.html">总目录</a>
-<a href="readme.html">README</a>
+<a href="readme.html" class="active">README</a>
 <a href="learning-state.html">进度</a>
+<a href="content-scope.html">证据规则</a>
 <a href="ai-context-card.html">AI 卡</a>
+<a href="hierarchy-memory-layout.html">内存布局</a>
+<a href="aos-vs-soa.html">AoS vs SoA</a>
 <a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="nanite-architecture-overview.html">架构总览</a>
 <a href="index.html#stages">阶段 0–10</a></nav>
       <button class="nav-toggle" aria-label="菜单">☰</button>
     </div>
@@ -34,6 +38,7 @@
 <li class="toc-h2"><a href="#学习路线">学习路线</a></li>
 <li class="toc-h2"><a href="#每阶段推进闭环">每阶段推进闭环</a></li>
 <li class="toc-h2"><a href="#资料使用架构">资料使用架构</a></li>
+<li class="toc-h2"><a href="#网站构建与校验">网站构建与校验</a></li>
 </ul>
     </aside>
     <article class="article">
@@ -41,12 +46,12 @@
         <p class="eyebrow">学习笔记总览</p>
         <h1>Nanite Learning Notes</h1>
         <div class="article-meta">
-          
-          <a class="src-link" href="../README.md" target="_blank">↗ 查看源码 .md</a>
+
+          <a class="src-link" href="source/README.md" target="_blank">↗ 查看源 .md</a>
         </div>
       </div>
       <div class="article-body">
-        <p>这个目录用于归档 Nanite 面试学习过程中的阶段讲解、项目映射、RenderDoc 证据和面试表达。</p>
+        <p>这个目录用于归档 Nanite 面试学习过程中的阶段讲解、项目映射、RenderDoc 证据和面试表达。内容明确区分“038 项目事实”“UE 5.5.4 对照”和“通用概念”；判定规则见 <a href="content-scope.html">CONTENT_SCOPE.md</a>。</p>
 <p>学习主计划来自仓库根目录的 <code>Nanite_Interview_Learning_Plan.md</code>。这里的文件不是替代主计划，而是把每次实际讲解后的内容沉淀下来，方便复习、提交和追踪进度。</p>
 <h2 id="文档架构">文档架构</h2>
 <p>这个目录分成四类文件，各自职责不同，不能混用：</p>
@@ -68,6 +73,11 @@
 <td><a href="learning-state.html">LEARNING_STATE.md</a></td>
 <td>当前阶段、当前任务、下一步</td>
 <td>每次学习前读</td>
+</tr>
+<tr>
+<td><a href="content-scope.html">CONTENT_SCOPE.md</a></td>
+<td>内容边界、证据等级、已知限制与维护规则</td>
+<td>校对或新增内容时读</td>
 </tr>
 <tr>
 <td><a href="ai-learning-protocol.html">AI_LEARNING_PROTOCOL.md</a></td>
@@ -238,10 +248,27 @@ L3 理论背景
 <p>原则：</p>
 <div class="codehilite"><pre><span></span><code>先读归档，再读 BattleFire 和 038 代码；只有要解释演化时才读 006-037，只有概念边界不清楚时才查 PDF。
 </code></pre></div>
+
+<h2 id="网站构建与校验">网站构建与校验</h2>
+<p><code>*.md</code> 和 <code>site_extras/*.html</code> 是站点源码，<code>_site/</code> 是可独立部署的生成结果。不要只手工修改 <code>_site/</code>：下一次构建会覆盖这些改动。</p>
+<p>建议使用 Python 3.9 或更高版本的隔离环境，并安装锁定版本的依赖：</p>
+<div class="codehilite"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>learning_notes
+python<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>.venv
+<span class="nb">source</span><span class="w"> </span>.venv/bin/activate<span class="w">                 </span><span class="c1"># Windows: .venv\Scripts\Activate.ps1</span>
+python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements.txt
+python<span class="w"> </span>build_site.py
+python<span class="w"> </span>check_site.py
+</code></pre></div>
+
+<p>构建器会先在临时目录生成全部页面，成功后才替换 <code>_site/</code>。它同时发布 <code>source/*.md</code>，因此部署 <code>_site/</code> 后“查看源 .md”链接仍然有效。Windows 可运行 <code>./serve.ps1</code>，其他平台可运行：</p>
+<div class="codehilite"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>http.server<span class="w"> </span><span class="m">8000</span><span class="w"> </span>--directory<span class="w"> </span>_site
+</code></pre></div>
+
+<p>然后打开 <code>http://localhost:8000/</code>。提交内容修改前，至少确保 <code>build_site.py</code> 与 <code>check_site.py</code> 均成功。</p>
       </div>
       <div class="article-footer">
         <a class="btn primary" href="index.html">← 返回总目录</a>
-        <a class="btn" href="../README.md" target="_blank">编辑源 .md</a>
+        <a class="btn" href="source/README.md" target="_blank">查看源 .md</a>
       </div>
     </article>
   </div>

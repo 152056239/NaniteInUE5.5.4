@@ -30,7 +30,7 @@ Cluster、Cluster Group、Cluster Group Part、Page、Hierarchy
 运行时：
 HierarchyBuffer
 ClusterPageData
-视锥、实例变换、LOD 误差阈值等裁剪参数
+Model/View/Projection、相机参数与 LOD 误差阈值
 ```
 
 ### 输出
@@ -40,7 +40,7 @@ NodeAndClusterCull：
 候选 Cluster 地址 uint2(pageIndex, clusterIndex)
 
 ClusterCull：
-真正通过 Cluster 级裁剪的 VisibleClustersSWHW
+通过当前 LOD 阈值的 VisibleClustersSWHW 候选子集
 
 HWRasterize：
 根据可见 Cluster 地址读取顶点和索引并执行光栅化
@@ -194,7 +194,7 @@ flowchart LR
 
 ```text
 这个 Cluster 是否真的可见？
-它应该走硬件光栅还是软件光栅？
+在完整架构中它应该走硬件还是软件光栅？（038 当前只有硬件路径）
 怎样把结果写入 Visibility Buffer？
 ```
 
@@ -839,7 +839,7 @@ Streaming Fixup
 HierarchyBuffer
       |
       | NodeAndClusterCull
-      | 遍历、视锥/LOD 判断
+      | 遍历、LOD 误差判断
       v
 叶子 child
       |
@@ -851,7 +851,7 @@ uint2(pageIndex, clusterIndex)
       |
       | ClusterCull
       | GetClusterinfo
-      | Cluster 级可见性与 LOD 判断
+      | 当前只做 Cluster 级 LOD 阈值判断
       v
 VisibleClustersSWHW
 uint2(pageIndex, clusterIndex)
@@ -868,7 +868,7 @@ uint2(pageIndex, clusterIndex)
 | 阶段 | 主要输入 | 从 `ClusterPageData` 读取什么 | 主要输出 | 此时还没有做什么 |
 |---|---|---|---|---|
 | `NodeAndClusterCull` | `HierarchyBuffer` | 不依赖 Cluster payload | 候选 `(pageIndex, clusterIndex)` | 没有读取真实顶点和索引 |
-| `ClusterCull` | 候选地址、`ClusterPageData` | Cluster 头部中的 Bounds、Error、EdgeLength 等 | 可见 Cluster 地址 | 没有把完整几何复制进可见列表 |
+| `ClusterCull` | 候选地址、`ClusterPageData` | Cluster 头部中的 Bounds、Error、EdgeLength 等 | 通过 LOD 阈值的 Cluster 地址 | 没有视锥/HZB/背面锥，也没有复制完整几何 |
 | `HWRasterize` | 可见地址、`ClusterPageData` | Index 和 Position | 光栅化所需顶点、可见性结果 | 不再重新遍历 Hierarchy |
 
 地址列表始终保存紧凑的 `uint2(pageIndex, clusterIndex)`。Cluster 数据没有在每个 Pass 之间整块复制，而是由消费者使用同一逻辑地址重新定位。
@@ -934,7 +934,7 @@ LODError
 EdgeLength
 ```
 
-通过 Cluster 级判断后，仍然只把紧凑地址写入可见列表：
+通过当前唯一生效的 `projectionScales.x > LODError * lodScale` 判断后，仍然只把紧凑地址写入列表：
 
 ```hlsl
 OutVisibleClustersSWHW.Store2(
@@ -943,6 +943,8 @@ OutVisibleClustersSWHW.Store2(
 ```
 
 [代码证据] `038实现虚幻的LOD自动切换逻辑/Res/Shader/ClusterCull.hlsl:15-19,54-70,237-261`
+
+这里的 `VisibleClustersSWHW` 是目标导向命名。HW/SW 两个条件分支当前只有注释，且都写入同一列表；Shader 也没有实现视锥、HZB、背面锥或实例剔除。因此本阶段把它称为“通过 LOD 阈值的候选子集”，不把它外推为完整 UE 的最终可见集合。
 
 ### 第三步：HWRasterize 才读取真实顶点和索引
 
@@ -1304,7 +1306,7 @@ AssignClustersToPages -> BuildHierarchies -> 导出 bvh/nanitemesh
 
 [代码证据] `038实现虚幻的LOD自动切换逻辑/Res/Shader/ClusterCull.hlsl:54-70,237-261`
 
-证明 Cluster 元数据寻址和可见 Cluster 输出。
+证明 Cluster 元数据寻址、单线程 LOD 阈值过滤和地址输出；不证明完整可见性剔除或 HW/SW 分类。
 
 [代码证据] `038实现虚幻的LOD自动切换逻辑/Res/Shader/HWRasterize.hlsl:29-44,52-62`
 
@@ -1339,7 +1341,7 @@ Nanite 的 Hierarchy 是决策目录，ClusterPageData 是分页存放的几何�
 ```text
 Nanite 不会把完整顶点和索引直接放进 Hierarchy，因为层级遍历需要的是紧凑的包围体、LOD 误差和 child 引用。离线阶段先把 Cluster 分配进 Page，再把叶子 child 的 ChildStartReference 编码成 pageIndex 和页内 clusterOffset，并用 NumChildren 表示连续 Cluster 的数量。
 
-运行时 NodeAndClusterCull 遍历 Hierarchy，遇到叶子后把这段范围展开成 uint2(pageIndex, clusterIndex) 候选列表。ClusterCull 通过 ClusterPageData 的 Page 偏移表和 Cluster 偏移表读取 Bounds、LOD Error 等元数据，留下真正可见的 Cluster。光栅阶段再根据同一地址读取索引和顶点。这样目录、裁剪元数据和大体积几何正文被解耦，GPU 不需要在层级遍历时读取所有几何。
+运行时 NodeAndClusterCull 遍历 Hierarchy，遇到叶子后把这段范围展开成 uint2(pageIndex, clusterIndex) 候选列表。ClusterCull 通过 ClusterPageData 的 Page 偏移表和 Cluster 偏移表读取 Bounds、LOD Error 等元数据，留下通过当前 LOD 阈值的子集。光栅阶段再根据同一地址读取索引和顶点。这样目录、筛选元数据和大体积几何正文被解耦，GPU 不需要在层级遍历时读取所有几何。
 ```
 
 ### 3 分钟版本
@@ -1349,7 +1351,7 @@ Hierarchy 与 ClusterPageData 解决的是两个不同问题。Hierarchy 负责�
 
 离线构建时，网格先被切成 Cluster，再形成 LOD 与 Cluster Group。AssignClustersToPages 把 Cluster Group Part 放入 Page，得到 PageIndex 和 PageClusterOffset；导出器随后把这两个值回填到对应 Hierarchy child，并分别写出 HierarchyBuffer 和 ClusterPageData。ClusterPageData 顶部是 PageCount 与 PageOffset 表；每个 Page 内有 ClusterCount、ClusterDataOffset 表和变长的 Cluster payload；payload 里保存索引偏移、索引数、LOD 包围球、LOD Error、Edge Length、顶点和索引。
 
-运行时先遍历 Hierarchy。叶子引用会被拆成 pageIndex 和 localClusterOffset，再按 NumChildren 展开成候选 uint2 地址。ClusterCull 经过 PageOffset 和 ClusterDataOffset 两级查表找到 Cluster 头部，做 Cluster 级可见性和 LOD 判断。可见列表里仍只保留紧凑地址，HWRasterize 最后才读取真实顶点和索引。
+运行时先遍历 Hierarchy。叶子引用会被拆成 pageIndex 和 localClusterOffset，再按 NumChildren 展开成候选 uint2 地址。ClusterCull 经过 PageOffset 和 ClusterDataOffset 两级查表找到 Cluster 头部，在 038 中只做 LOD Error 阈值判断。输出列表仍只保留紧凑地址，HWRasterize 最后才读取真实顶点和索引。
 
 这种设计的核心收益是把高频访问的小型决策数据与低频访问的大型几何数据解耦。Page 组织也为更完整的 Streaming 与 Residency 管理提供了数据基础，但是否真正实现按需加载，还要看运行时有没有 Page 请求、驻留和缺页处理；仅仅有 Page 格式并不等于 Streaming 已完成。
 ```

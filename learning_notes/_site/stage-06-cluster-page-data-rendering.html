@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>阶段 6 - 019-022 | ClusterPageData 与 Cluster 读取渲染 · Nanite Learning Notes</title>
+  <title>阶段 6 - 019-022 | ClusterPageData、二级寻址与 Vertex Pulling · Nanite Learning Notes</title>
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
@@ -18,8 +18,12 @@
       <nav class="nav"><a href="index.html">总目录</a>
 <a href="readme.html">README</a>
 <a href="learning-state.html">进度</a>
+<a href="content-scope.html">证据规则</a>
 <a href="ai-context-card.html">AI 卡</a>
+<a href="hierarchy-memory-layout.html">内存布局</a>
+<a href="aos-vs-soa.html">AoS vs SoA</a>
 <a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="nanite-architecture-overview.html">架构总览</a>
 <a href="index.html#stages">阶段 0–10</a></nav>
       <button class="nav-toggle" aria-label="菜单">☰</button>
     </div>
@@ -29,94 +33,448 @@
     <aside class="toc-side">
       <h4>本页目录</h4>
       <ul>
-<li class="toc-h2"><a href="#模块定位">模块定位</a></li>
-<li class="toc-h2"><a href="#为什么需要它">为什么需要它</a></li>
-<li class="toc-h2"><a href="#输入">输入</a></li>
-<li class="toc-h2"><a href="#输出">输出</a></li>
-<li class="toc-h2"><a href="#项目实现">项目实现</a></li>
-<li class="toc-h2"><a href="#小架构图">小架构图</a></li>
-<li class="toc-h2"><a href="#renderdoc-验证">RenderDoc 验证</a></li>
-<li class="toc-h2"><a href="#1-分钟面试表达">1 分钟面试表达</a></li>
-<li class="toc-h2"><a href="#常见追问">常见追问</a></li>
+<li class="toc-h2"><a href="#本阶段结论卡">本阶段结论卡</a></li>
+<li class="toc-h2"><a href="#1-hierarchy-与-clusterpagedata-的交接契约">1. Hierarchy 与 ClusterPageData 的交接契约</a></li>
+<li class="toc-h2"><a href="#2-019-的-nanitemesh-文件布局">2. 019 的 .nanitemesh 文件布局</a></li>
+<li class="toc-h2 toc-h3"><a href="#21-文件顶层">2.1 文件顶层</a></li>
+<li class="toc-h2 toc-h3"><a href="#22-每个-page">2.2 每个 Page</a></li>
+<li class="toc-h2"><a href="#3-cluster-header-的版本演化">3. Cluster header 的版本演化</a></li>
+<li class="toc-h2 toc-h3"><a href="#31-019-036-的旧-header8-字节">3.1 019-036 的旧 header：8 字节</a></li>
+<li class="toc-h2 toc-h3"><a href="#32-037-038-的新-header28-字节">3.2 037-038 的新 header：28 字节</a></li>
+<li class="toc-h2"><a href="#4-为什么是-page-cluster-的二级表">4. 为什么是 Page → Cluster 的二级表</a></li>
+<li class="toc-h2"><a href="#5-019-离线导出如何构造地址">5. 019 离线导出如何构造地址</a></li>
+<li class="toc-h2"><a href="#6-020从-leaf-reference-到-pagecluster-范围">6. 020：从 leaf reference 到 Page/Cluster 范围</a></li>
+<li class="toc-h2"><a href="#7-021间接参数的早期实验不能当最终实现">7. 021：间接参数的早期实验不能当最终实现</a></li>
+<li class="toc-h2"><a href="#8-022-的-vertex-shader-二级寻址">8. 022 的 Vertex Shader 二级寻址</a></li>
+<li class="toc-h2 toc-h3"><a href="#81-这就是-vertex-pulling">8.1 这就是 Vertex Pulling</a></li>
+<li class="toc-h2"><a href="#9-为什么-022-固定画-384-个顶点">9. 为什么 022 固定画 384 个“顶点”</a></li>
+<li class="toc-h2"><a href="#10-一个贯穿-022-038-的越界读取风险">10. 一个贯穿 022-038 的越界读取风险</a></li>
+<li class="toc-h2"><a href="#11-从单-cluster-到多-cluster">11. 从单 Cluster 到多 Cluster</a></li>
+<li class="toc-h2"><a href="#12-038-的最终读取契约">12. 038 的最终读取契约</a></li>
+<li class="toc-h2"><a href="#13-项目实测样本如何用于验证">13. 项目实测样本如何用于验证</a></li>
+<li class="toc-h2"><a href="#14-与完整-nanite-数据系统的边界">14. 与完整 Nanite 数据系统的边界</a></li>
+<li class="toc-h2"><a href="#15-renderdoc-与二进制验证任务">15. RenderDoc 与二进制验证任务</a></li>
+<li class="toc-h2 toc-h3"><a href="#151-022-单-cluster">15.1 022 单 Cluster</a></li>
+<li class="toc-h2 toc-h3"><a href="#152-038-多-cluster">15.2 038 多 Cluster</a></li>
+<li class="toc-h2"><a href="#16-高频误区纠正">16. 高频误区纠正</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-1page-index-就是文件字节地址">误区 1：Page index 就是文件字节地址</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-2cluster-offset-是文件绝对偏移">误区 2：Cluster offset 是文件绝对偏移</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-3022-已经由-cull-选择任意-cluster">误区 3：022 已经由 Cull 选择任意 Cluster</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-4固定画-384if-判断后就不会越界">误区 4：固定画 384，if 判断后就不会越界</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-5项目-nanitemesh-就是-ue-原生-clusterpagedata">误区 5：项目 .nanitemesh 就是 UE 原生 ClusterPageData</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-6page-等于一次-draw">误区 6：Page 等于一次 Draw</a></li>
+<li class="toc-h2"><a href="#17-面试表达">17. 面试表达</a></li>
+<li class="toc-h2 toc-h3"><a href="#10-秒版">10 秒版</a></li>
+<li class="toc-h2 toc-h3"><a href="#1-分钟版">1 分钟版</a></li>
+<li class="toc-h2"><a href="#18-常见追问与参考回答">18. 常见追问与参考回答</a></li>
+<li class="toc-h2 toc-h3"><a href="#q1为什么-cluster-要用偏移表">Q1：为什么 Cluster 要用偏移表？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q2indexdataoffset-为什么有价值">Q2：IndexDataOffset 为什么有价值？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q3为什么一个-cluster-用一个-instance">Q3：为什么一个 Cluster 用一个 instance？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q4cpu-为什么不直接遍历可见-cluster-发-draw">Q4：CPU 为什么不直接遍历可见 Cluster 发 Draw？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q5如何让格式更可靠">Q5：如何让格式更可靠？</a></li>
+<li class="toc-h2"><a href="#19-自测题">19. 自测题</a></li>
+<li class="toc-h2"><a href="#20-延伸资料">20. 延伸资料</a></li>
 </ul>
     </aside>
     <article class="article">
       <div class="article-header">
         <p class="eyebrow">阶段 6 笔记</p>
-        <h1>阶段 6 - 019-022 | ClusterPageData 与 Cluster 读取渲染</h1>
+        <h1>阶段 6 - 019-022 | ClusterPageData、二级寻址与 Vertex Pulling</h1>
         <div class="article-meta">
-          <span class="status-badge todo">待讲解。</span>
-          <a class="src-link" href="../stage_06_cluster_page_data_rendering.md" target="_blank">↗ 查看源码 .md</a>
+          <span class="status-badge partial">已完成代码证据与专业讲解；RenderDoc 实帧验证待完成。</span>
+          <a class="src-link" href="source/stage_06_cluster_page_data_rendering.md" target="_blank">↗ 查看源 .md</a>
         </div>
       </div>
       <div class="article-body">
-        <h2 id="模块定位">模块定位</h2>
-<div class="codehilite"><pre><span></span><code>把离线打包的 Cluster 几何数据接入运行时绘制。
+        <h2 id="本阶段结论卡">本阶段结论卡</h2>
+<p>019-022 把离线导出的 <code>.nanitemesh</code> 真正接到 Vertex Shader：先用 <code>pageIndex</code> 找 Page，再用 <code>clusterIndex</code> 找 Cluster，最后按索引读取 <code>float3</code> 顶点位置。</p>
+<p>但历史能力必须准确分层：</p>
+<ul>
+<li>019 定义并导出项目自定义 Page / Cluster 格式；</li>
+<li>020 证明 leaf reference 能解成 page 与 cluster offset；</li>
+<li>021 尝试构造 RasterBin / Draw 参数，但写入逻辑仍是实验性占位；</li>
+<li>022 只绘制固定的 Page 0 / Cluster 0，并用固定 384 顶点上限驱动 VS；</li>
+<li>022 的 PS 仍为空，因此它证明的是 <strong>真实 Cluster vertex pulling 与硬件光栅输入通路</strong>，不是 VisBuffer 可见结果；</li>
+<li>038 才使用新 28 字节 Cluster header、可见 Cluster 列表和 <code>ExecuteIndirect</code>。</li>
+</ul>
+<p>一句话心智模型：</p>
+<div class="codehilite"><pre><span></span><code>(pageIndex, clusterIndex)
+        ↓ 二级表寻址
+clusterBase + header
+        ↓
+SV_VertexID → index → position
+        ↓
+Model / translated-world / View / Projection
+        ↓
+hardware rasterization
 </code></pre></div>
 
-<h2 id="为什么需要它">为什么需要它</h2>
-<p>Nanite 的基本可绘制单元是 Cluster。运行时不能只知道层级选择结果，还必须能根据 <code>pageIndex + clusterIndex</code> 找到 Cluster 的顶点、索引、包围信息和误差信息。</p>
-<h2 id="输入">输入</h2>
-<div class="codehilite"><pre><span></span><code>ClusterPageData
-packedCluster
-pageIndex / clusterIndex
-HWRasterize
+<h2 id="1-hierarchy-与-clusterpagedata-的交接契约">1. Hierarchy 与 ClusterPageData 的交接契约</h2>
+<p>Hierarchy 不直接保存三角形，它只在 leaf 中提供一个几何范围引用：</p>
+<div class="codehilite"><pre><span></span><code>ChildStartReference = (pageIndex &lt;&lt; 8) | clusterOffset
+NumChildren         = 该 leaf/group part 的 cluster 数量
 </code></pre></div>
 
-<h2 id="输出">输出</h2>
-<div class="codehilite"><pre><span></span><code>从 ClusterPageData 中读取 Cluster 并完成绘制
+<p>这来自项目导出代码：</p>
+<p><code>019NaniteMesh内存格式以及导出代码/Res/Data/NaniteEncode.cpp:4703-4706</code></p>
+<p>运行时解码：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">pageIndex</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="n">ChildStartReference</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">8</span><span class="p">;</span>
+<span class="n">clusterOffset</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ChildStartReference</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="mh">0xFF</span><span class="n">u</span><span class="p">;</span>
 </code></pre></div>
 
-<h2 id="项目实现">项目实现</h2>
-<div class="codehilite"><pre><span></span><code>019NaniteMesh内存格式以及导出代码/Res/Data/NaniteEncode.cpp
-022调试完成对Cluster数据的读取和渲染/Res/Shader/HWRasterize.hlsl
-038实现虚幻的LOD自动切换逻辑/Res/Shader/HWRasterize.hlsl
+<p>然后把范围展开为：</p>
+<div class="codehilite"><pre><span></span><code>(pageIndex, clusterOffset + 0)
+(pageIndex, clusterOffset + 1)
+...
+(pageIndex, clusterOffset + NumChildren - 1)
 </code></pre></div>
 
-<p>相关阶段：</p>
-<div class="codehilite"><pre><span></span><code>020打印出MipLevel为10的叶子节点
-021输出硬件光栅化的启动参数
+<p>这是阶段 2 的“叶子映射”在运行时的消费端。详细二进制实测见 <a href="stage-02-leaf-nodes-and-paged-data.html">阶段 2</a>。</p>
+<h2 id="2-019-的-nanitemesh-文件布局">2. 019 的 <code>.nanitemesh</code> 文件布局</h2>
+<p>项目不是直接复制 UE 内部 ClusterPageData，而是导出一套便于教学的自定义格式。</p>
+<h3 id="21-文件顶层">2.1 文件顶层</h3>
+<div class="codehilite"><pre><span></span><code>byte 0: uint32 PageCount
+byte 4: uint32 PageOffsets[PageCount]
+         ↓
+       Page 0
+       Page 1
+       ...
 </code></pre></div>
 
-<h2 id="小架构图">小架构图</h2>
-<div class="codehilite"><pre><span></span><code>Visible Cluster Ref
-   |
-   v
-pageIndex + clusterIndex
-   |
-   v
-ClusterPageData
-   |
-   +-&gt; vertices
-   +-&gt; indices
-   +-&gt; bounds / metadata
-   |
-   v
-HWRasterize
+<p>顶层地址公式：</p>
+<div class="codehilite"><pre><span></span><code>pageBase = Load(4 + pageIndex × 4)
 </code></pre></div>
 
-<h2 id="renderdoc-验证">RenderDoc 验证</h2>
-<p>待补充：</p>
-<div class="codehilite"><pre><span></span><code>在 HWRasterize 中查看 ClusterPageData SRV 是否绑定。
-检查 VS 中 VisibleIndex -&gt; packedCluster -&gt; pageIndex/clusterIndex -&gt; vertex/index data 的读取路径。
+<h3 id="22-每个-page">2.2 每个 Page</h3>
+<div class="codehilite"><pre><span></span><code>pageBase + 0: uint32 ClusterCount
+pageBase + 4: uint32 ClusterDataOffsets[ClusterCount]
+pageBase + 4 + ClusterCount×4: ClusterData payload area
 </code></pre></div>
 
-<h2 id="1-分钟面试表达">1 分钟面试表达</h2>
-<div class="codehilite"><pre><span></span><code>ClusterPageData 是运行时真正的几何正文。Hierarchy 负责选择路径，Rasterization 阶段则通过 pageIndex 和 clusterIndex 从 ClusterPageData 中找到顶点和索引数据完成绘制。这个模块的关键是把离线打包的 NaniteMesh 内存格式和实际 GPU 绘制连接起来。
+<p>Cluster 地址公式：</p>
+<div class="codehilite"><pre><span></span><code>clusterDataOffset = Load(pageBase + 4 + clusterIndex × 4)
+
+clusterBase = pageBase
+            + 4
+            + ClusterCount × 4
+            + clusterDataOffset
 </code></pre></div>
 
-<h2 id="常见追问">常见追问</h2>
+<p>注意 <code>clusterDataOffset</code> 相对于 <strong>当前 Page 的 payload area</strong>，不是文件绝对偏移。把相对地址误当绝对地址，是二进制解析中最常见的错误之一。</p>
+<h2 id="3-cluster-header-的版本演化">3. Cluster header 的版本演化</h2>
+<h3 id="31-019-036-的旧-header8-字节">3.1 019-036 的旧 header：8 字节</h3>
+<p>019 导出代码 <code>NaniteEncode.cpp:4713-4718, 4753-4769</code> 写入：</p>
+<div class="codehilite"><pre><span></span><code>clusterBase + 0: uint32 IndexDataOffset
+clusterBase + 4: uint32 IndexCount
+clusterBase + 8: float3 Positions[]
+clusterBase + IndexDataOffset: uint32 Indices[]
+</code></pre></div>
+
+<p>其中：</p>
+<div class="codehilite"><pre><span></span><code>IndexDataOffset = 8 + NumVerts × 12
+</code></pre></div>
+
+<p>所以顶点数量可由旧格式反推：</p>
+<div class="codehilite"><pre><span></span><code>NumVerts = (IndexDataOffset - 8) / 12
+</code></pre></div>
+
+<h3 id="32-037-038-的新-header28-字节">3.2 037-038 的新 header：28 字节</h3>
+<p>最终导出代码 <code>038.../NaniteEncode.cpp:4711-4719, 4755-4778</code> 增加 LOD 数据：</p>
+<div class="codehilite"><pre><span></span><code>clusterBase +  0: uint32 IndexDataOffset
+clusterBase +  4: uint32 IndexCount
+clusterBase +  8: float4 LODBounds
+clusterBase + 24: half LODError | half EdgeLength
+clusterBase + 28: float3 Positions[]
+clusterBase + IndexDataOffset: uint32 Indices[]
+</code></pre></div>
+
+<p>新的偏移公式：</p>
+<div class="codehilite"><pre><span></span><code>IndexDataOffset = 28 + NumVerts × 12
+NumVerts        = (IndexDataOffset - 28) / 12
+</code></pre></div>
+
+<p>这一差异非常重要。用 022 的 <code>+8</code> 解析 038 文件，会把 <code>LODBounds</code> 的字节误读成位置；用 038 的 <code>+28</code> 解析旧文件，则会跳过真实顶点。格式缺少魔数和版本号，因此文件与 shader 必须来自同一演化目录。</p>
+<h2 id="4-为什么是-page-cluster-的二级表">4. 为什么是 Page → Cluster 的二级表</h2>
+<p>二级表把三个问题分开：</p>
+<div class="codehilite"><pre><span></span><code>PageOffsets          → Page 在文件/Buffer 中的位置
+ClusterDataOffsets   → 变长 Cluster 在 Page 中的位置
+IndexDataOffset      → 变长 positions 与 indices 的分界
+</code></pre></div>
+
+<p>Cluster 的顶点数和索引数不同，所以 payload 是变长的。偏移表让 shader 能随机访问任意 Cluster，而不必从 Page 开头逐个扫描。</p>
+<p>原始 Nanite 还会用固定大小流送页、根页、Group Part、压缩几何和驻留管理解决大规模数据问题。本项目文件可一次性加载，位置和索引使用未压缩的 <code>float3</code> / <code>uint32</code>，所以它是“分页寻址教学格式”，不是完整 UE 内存/磁盘编码复刻。</p>
+<h2 id="5-019-离线导出如何构造地址">5. 019 离线导出如何构造地址</h2>
+<p><code>019.../NaniteEncode.cpp:4681-4722</code> 同时维护：</p>
+<ul>
+<li><code>pageDataOffsets</code>：每页相对文件起点的位置；</li>
+<li><code>pageClusterDataOffsets</code>：每页每个 Cluster 相对 payload area 的位置；</li>
+<li><code>clusterIndexDataOffsets</code>：每个 Cluster 内 indices 相对 cluster base 的位置；</li>
+<li><code>pageDataOffset</code>：整个文件的累计字节位置；</li>
+<li><code>clusterDataOffset</code>：当前 Page payload 内的累计字节位置。</li>
+</ul>
+<p>切换 Page 时会把当前 offsets 数组收束、清零 page-local 累计值，再开始下一 Page。</p>
+<p>这种写法的专业检查点是：</p>
 <ol>
-<li>Cluster 和普通 mesh draw call 有什么区别？</li>
-<li><code>pageIndex + clusterIndex</code> 为什么重要？</li>
-<li>离线 encode / build 流程在这个模块里提供了什么价值？</li>
-<li>HWRasterize 如何根据可见 Cluster 找到具体三角形？</li>
-<li>ClusterPageData 中除了顶点索引还可能包含什么？</li>
+<li>所有 offset 的基准必须写清楚；</li>
+<li>文件实际写出顺序必须与预计算顺序完全一致；</li>
+<li>所有计数和乘法必须检查溢出；</li>
+<li><code>PageCount</code>、Page index、Cluster index 都必须做范围验证；</li>
+<li>格式需要 magic、version、endianness 和总字节数，当前文件尚未提供。</li>
 </ol>
+<h2 id="6-020从-leaf-reference-到-pagecluster-范围">6. 020：从 leaf reference 到 Page/Cluster 范围</h2>
+<p><code>020.../ClusterSelection.hlsl:150-169</code> 扫描 hierarchy slots，找到一个目标层级匹配项后解码：</p>
+<div class="codehilite"><pre><span></span><code>pageIndex     = childRef &gt;&gt; 8
+clusterOffset = childRef &amp; 0xFF
+clusterCount  = NumChildren
+</code></pre></div>
+
+<p>这一步的意义是验证两套文件之间的外键：</p>
+<div class="codehilite"><pre><span></span><code>mitsuba.bvh 的 leaf reference
+               ↓
+mitsuba.nanitemesh 的 Page / Cluster
+</code></pre></div>
+
+<p>但 020 只保留最后一个匹配项，不能代表该 MipLevel 的所有 Cluster。</p>
+<h2 id="7-021间接参数的早期实验不能当最终实现">7. 021：间接参数的早期实验不能当最终实现</h2>
+<p>021 增加 <code>OutRasterBinMeta</code> 和 <code>OutRasterBinData</code>，意图把选中的 page、cluster offset 和 count 交给光栅阶段。</p>
+<p>实际代码 <code>021.../ClusterSelection.hlsl:173-178</code> 有明显实验性质：</p>
+<ul>
+<li><code>OutRasterBinMeta.Store(0, ...)</code> 固定写 offset 0；</li>
+<li>循环中的 <code>OutRasterBinData.Store(0, ...)</code> 也反复写 offset 0；</li>
+<li>循环变量没有用于生成不同 Cluster 记录；</li>
+<li>仍只使用 <code>xxxx</code> 中最后一个匹配 leaf。</li>
+</ul>
+<p>所以 021 的正确定位是“确定需要 GPU 生成光栅启动元数据”，不是“多 Cluster 参数已经正确输出”。025-026 才逐步形成一项一个 <code>uint2(pageIndex, clusterIndex)</code> 的候选表。</p>
+<h2 id="8-022-的-vertex-shader-二级寻址">8. 022 的 Vertex Shader 二级寻址</h2>
+<p>代码入口：<code>022调试完成对Cluster数据的读取和渲染/Res/Shader/HWRasterize.hlsl:17-42</code>。</p>
+<p>022 先硬编码：</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">uint</span><span class="w"> </span><span class="n">pageIndex</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mo">0</span><span class="p">;</span>
+<span class="kt">uint</span><span class="w"> </span><span class="n">clusterIndex</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mo">0</span><span class="p">;</span>
+</code></pre></div>
+
+<p>随后执行旧格式寻址：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">pageBase</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ClusterPageData</span><span class="p">.</span><span class="n">Load</span><span class="p">(</span><span class="mi">4</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">pageIndex</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">4</span><span class="p">);</span>
+<span class="n">clusterCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ClusterPageData</span><span class="p">.</span><span class="n">Load</span><span class="p">(</span><span class="n">pageBase</span><span class="p">);</span>
+<span class="n">clusterOffset</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ClusterPageData</span><span class="p">.</span><span class="n">Load</span><span class="p">(</span><span class="n">pageBase</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">4</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">clusterIndex</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">4</span><span class="p">);</span>
+<span class="n">clusterBase</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">pageBase</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">4</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">clusterCount</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">4</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">clusterOffset</span><span class="p">;</span>
+
+<span class="n">indexDataOffset</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Load</span><span class="p">(</span><span class="n">clusterBase</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mo">0</span><span class="p">);</span>
+<span class="n">indexCount</span><span class="w">      </span><span class="o">=</span><span class="w"> </span><span class="n">Load</span><span class="p">(</span><span class="n">clusterBase</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">4</span><span class="p">);</span>
+<span class="n">index</span><span class="w">           </span><span class="o">=</span><span class="w"> </span><span class="n">Load</span><span class="p">(</span><span class="n">clusterBase</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">indexDataOffset</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">VertexID</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">4</span><span class="p">);</span>
+<span class="n">position</span><span class="w">        </span><span class="o">=</span><span class="w"> </span><span class="nb">asfloat</span><span class="p">(</span><span class="n">Load3</span><span class="p">(</span><span class="n">clusterBase</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">8</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">index</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">12</span><span class="p">));</span>
+</code></pre></div>
+
+<p>最后只在 <code>VertexID &lt; indexCount</code> 时做 MVP 变换。</p>
+<h3 id="81-这就是-vertex-pulling">8.1 这就是 Vertex Pulling</h3>
+<p>Input Assembler 不知道顶点布局，也没有 Vertex Buffer。VS 主动执行：</p>
+<div class="codehilite"><pre><span></span><code>逻辑顶点序号
+  → 索引地址
+    → 顶点索引
+      → 位置地址
+        → float3 position
+</code></pre></div>
+
+<p>这种方式非常适合变长 Cluster 和 GPU 可见列表，因为同一个 Draw 可以让不同 instance 访问不同 Cluster。</p>
+<h2 id="9-为什么-022-固定画-384-个顶点">9. 为什么 022 固定画 384 个“顶点”</h2>
+<p><code>022.../HardwareRasterization.cpp:186-188</code> 执行：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">DrawInstanced</span><span class="p">(</span><span class="mi">384</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+</code></pre></div>
+
+<p>依据是：</p>
+<div class="codehilite"><pre><span></span><code>每 Cluster 最多 128 triangles
+Triangle List 每个 triangle 需要 3 indices
+128 × 3 = 384
+</code></pre></div>
+
+<p>真实 Cluster 可能少于 384 个索引。当前方案用固定上限，让 VS 对超过 <code>IndexCount</code> 的顶点输出默认位置，以避免每 Cluster 生成不同 VertexCount。</p>
+<p>这是一种简化，但并不自动安全。</p>
+<h2 id="10-一个贯穿-022-038-的越界读取风险">10. 一个贯穿 022-038 的越界读取风险</h2>
+<p>022 与 038 的 shader 都在判断 <code>VertexID &lt; IndexCount</code> <strong>之前</strong>执行索引和位置读取。</p>
+<p>038 的顺序尤其清楚：</p>
+<p><code>038.../Res/Shader/HWRasterize.hlsl:59-65</code></p>
+<div class="codehilite"><pre><span></span><code><span class="n">index</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Load</span><span class="p">(</span><span class="n">indexBase</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">VertexID</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">4</span><span class="p">);</span>
+<span class="n">position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Load3</span><span class="p">(</span><span class="n">positionBase</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">index</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">12</span><span class="p">);</span>
+
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">VertexID</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">IndexCount</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="p">...</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>当 Cluster 的 <code>IndexCount &lt; 384</code> 时，超出范围的 invocation 已经先读取了不属于该 Cluster 的字节。之后再把位置设成裁剪值不能撤销越界读。</p>
+<p>安全逻辑应先判断：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">VSOut</span><span class="w"> </span><span class="n">Out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MakeCulledOutput</span><span class="p">();</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">VertexID</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">clusterInfo</span><span class="p">.</span><span class="n">IndexCount</span><span class="p">)</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">Out</span><span class="p">;</span>
+
+<span class="kt">uint</span><span class="w"> </span><span class="n">index</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Load</span><span class="p">(...);</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">index</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">NumVerts</span><span class="p">)</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">Out</span><span class="p">;</span><span class="w"> </span><span class="c1">// 或记录数据错误</span>
+<span class="kt">float3</span><span class="w"> </span><span class="n">position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Load3</span><span class="p">(...);</span>
+</code></pre></div>
+
+<p>当前 header 没直接存 <code>NumVerts</code>，虽可从 <code>IndexDataOffset</code> 反推，但更稳健的格式应显式保存或在导入时验证所有索引。</p>
+<p>这不是理论洁癖：错误索引可能读取下一个 Cluster、Page 尾部或 Buffer 未定义区域，造成设备移除、随机几何或难以复现的 GPU 错误。</p>
+<h2 id="11-从单-cluster-到多-cluster">11. 从单 Cluster 到多 Cluster</h2>
+<p>022 的输入是固定 <code>(0,0)</code>。025-026 增加候选 Buffer，使 <code>SV_InstanceID</code> 参与寻址：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">packedCluster</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">VisibleList</span><span class="p">.</span><span class="n">Load2</span><span class="p">(</span><span class="n">VisibleIndex</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">8</span><span class="p">);</span>
+<span class="n">pageIndex</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="n">packedCluster</span><span class="p">.</span><span class="n">x</span><span class="p">;</span>
+<span class="n">clusterIndex</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="n">packedCluster</span><span class="p">.</span><span class="n">y</span><span class="p">;</span>
+</code></pre></div>
+
+<p>此时 Draw 参数可写成：</p>
+<div class="codehilite"><pre><span></span><code>VertexCountPerInstance = 384
+InstanceCount          = visibleClusterCount
+StartVertexLocation    = 0
+StartInstanceLocation  = 0
+</code></pre></div>
+
+<p>对应关系：</p>
+<div class="codehilite"><pre><span></span><code>SV_InstanceID → 第几个可见 Cluster
+SV_VertexID   → Cluster 内第几个索引槽位
+</code></pre></div>
+
+<p>这让一个 Draw/ExecuteIndirect 覆盖多个 Cluster，是 GPU-driven batching 的关键。</p>
+<h2 id="12-038-的最终读取契约">12. 038 的最终读取契约</h2>
+<p>038 的 <code>GetClusterInfo</code> 同时被 <code>ClusterCull.hlsl</code> 和 <code>HWRasterize.hlsl</code> 使用：</p>
+<div class="codehilite"><pre><span></span><code>ClusterPageData t0/t1
+    ↓
+GetClusterInfo(pageIndex, clusterIndex)
+    ├─ BaseAddress
+    ├─ IndexDataOffset
+    ├─ IndexCount
+    ├─ LODBounds
+    ├─ LODError
+    └─ EdgeLength
+</code></pre></div>
+
+<p>Cull 阶段可以使用 Bounds / Error，Raster 阶段使用 Index / Position。这体现了同一 Cluster header 同时服务“是否要画”和“如何画”。</p>
+<p>HWRasterize 的 C++ 侧创建只有一个 DRAW 参数的 Command Signature，<code>ByteStride = 16</code>；执行时：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">ExecuteIndirect</span><span class="p">(</span><span class="n">commandSignature</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">drawArgs</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="k">nullptr</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+</code></pre></div>
+
+<p>也就是说只执行一个 <code>D3D12_DRAW_ARGUMENTS</code>，由它的 <code>InstanceCount</code> 批量驱动可见 Cluster。</p>
+<h2 id="13-项目实测样本如何用于验证">13. 项目实测样本如何用于验证</h2>
+<p>阶段 2 已对最终 <code>mitsuba.nanitemesh</code> 做过二进制实测：Page 6 / Cluster 72 是一个可复核样本，包含 126 个三角形、378 个索引和 84 个顶点。</p>
+<p>它适合做本阶段验收，因为：</p>
+<div class="codehilite"><pre><span></span><code>IndexCount = 378 &lt; 384
+</code></pre></div>
+
+<p>正好能检验最后 6 个 VS invocation 是否在边界判断前越界读取。RenderDoc 的 shader debugging、GPU validation 或人为添加错误计数 UAV 都可用于确认。</p>
+<p>不要把该样本数值当成全局格式常量；它只是当前文件中的一个具体 Cluster。</p>
+<h2 id="14-与完整-nanite-数据系统的边界">14. 与完整 Nanite 数据系统的边界</h2>
+<p>完整 Nanite 的内存表示会做量化、bit packing、Cluster 自定义顶点格式、紧凑三角形编码和随机访问；磁盘表示还会使用另一套更适合压缩与流送的编码，并在流入时转码。固定页用于控制碎片，Hierarchy 元数据支持超越当前驻留 cut 的请求。</p>
+<p>本项目只实现：</p>
+<ul>
+<li>一个自定义 <code>PageOffsets</code> 文件；</li>
+<li>变长 Page 与 Cluster；</li>
+<li>未压缩 <code>float3</code> positions；</li>
+<li>未压缩 <code>uint32</code> indices；</li>
+<li>一次性上传固定 Buffer；</li>
+<li>简化的 leaf <code>(page, cluster)</code> 引用。</li>
+</ul>
+<p>没有实现：</p>
+<ul>
+<li>128 KiB 等生产流送页约束；</li>
+<li>root page 常驻策略；</li>
+<li>GPU page request / CPU 异步 IO；</li>
+<li>安装、驱逐和引用修补；</li>
+<li>压缩与 GPU transcode；</li>
+<li>材质/属性完整编码；</li>
+<li>对缺页时有效 DAG cut 的维护。</li>
+</ul>
+<p>因此面试中应说“复刻了分页随机寻址和 Cluster vertex pulling 的核心教学概念”，不应说“复刻了 UE Nanite 的完整 ClusterPageData 格式”。</p>
+<h2 id="15-renderdoc-与二进制验证任务">15. RenderDoc 与二进制验证任务</h2>
+<h3 id="151-022-单-cluster">15.1 022 单 Cluster</h3>
+<ol>
+<li>定位 <code>DrawInstanced(384,1)</code>；</li>
+<li>确认无 Vertex Buffer，VS 从 <code>ClusterPageData</code> 读取；</li>
+<li>用 Buffer Viewer 按 <code>uint32</code> 检查：
+   - <code>PageCount</code>；
+   - <code>PageOffsets[0]</code>；
+   - Page 0 <code>ClusterCount</code>；
+   - <code>ClusterDataOffsets[0]</code>；</li>
+<li>手算 <code>clusterBase</code>，与 VS 实际 Load 地址一致；</li>
+<li>在 Mesh Viewer 检查前几个 VS Out；</li>
+<li>记录 PS 无输出，不能把图像可见性作为 022 的验收条件。</li>
+</ol>
+<h3 id="152-038-多-cluster">15.2 038 多 Cluster</h3>
+<ol>
+<li>检查 <code>VisibleClustersSWHW</code> 每项为 8 字节 <code>uint2</code>；</li>
+<li>检查 DrawArgs 前 16 字节；</li>
+<li>选择 Page 6 / Cluster 72，验证：
+   - <code>IndexCount = 378</code>；
+   - <code>IndexDataOffset = 1036</code>；
+   - <code>NumVerts = (1036 - 28) / 12 = 84</code>；</li>
+<li>抽查一个 index 小于 84；</li>
+<li>检查 VertexID 378..383 的 shader 行为，确认是否发生提前读取；</li>
+<li>检查 <code>ClusterPageData</code> 与可见列表的 SRV/UAV descriptor 类型是否和 HLSL 一致。</li>
+</ol>
+<p>建议截图：</p>
+<div class="codehilite"><pre><span></span><code>stage06_01_page_table.png
+stage06_02_cluster_header.png
+stage06_03_vertex_pulling_vs.png
+stage06_04_visible_cluster_uint2.png
+stage06_05_indirect_draw_args.png
+stage06_06_out_of_range_invocations.png
+</code></pre></div>
+
+<h2 id="16-高频误区纠正">16. 高频误区纠正</h2>
+<h3 id="误区-1page-index-就是文件字节地址">误区 1：Page index 就是文件字节地址</h3>
+<p>错误。它先索引 <code>PageOffsets</code>，得到的值才是 page base。</p>
+<h3 id="误区-2cluster-offset-是文件绝对偏移">误区 2：Cluster offset 是文件绝对偏移</h3>
+<p>错误。它相对 Page payload area，需要加上 page header 和 offset table。</p>
+<h3 id="误区-3022-已经由-cull-选择任意-cluster">误区 3：022 已经由 Cull 选择任意 Cluster</h3>
+<p>错误。022 硬编码 Page 0 / Cluster 0。</p>
+<h3 id="误区-4固定画-384if-判断后就不会越界">误区 4：固定画 384，if 判断后就不会越界</h3>
+<p>错误。当前 shader 在 if 之前已经读取 index 和 position。</p>
+<h3 id="误区-5项目-nanitemesh-就是-ue-原生-clusterpagedata">误区 5：项目 <code>.nanitemesh</code> 就是 UE 原生 ClusterPageData</h3>
+<p>错误。它是为本工程导出的、版本未标记的教学格式。</p>
+<h3 id="误区-6page-等于一次-draw">误区 6：Page 等于一次 Draw</h3>
+<p>错误。Page 是存储/寻址单元；Draw instance 对应可见 Cluster。同一 Page 可以贡献多个 Cluster，多个 Page 的 Cluster 也可以进入同一个间接 Draw。</p>
+<h2 id="17-面试表达">17. 面试表达</h2>
+<h3 id="10-秒版">10 秒版</h3>
+<div class="codehilite"><pre><span></span><code>019-022 建立了自定义 ClusterPageData 的二级偏移表，VS 通过 pageIndex 找 Page、clusterIndex 找变长 Cluster，再用 SV_VertexID 拉取 index 和 float3 position。022 仍固定 Page0/Cluster0 且 PS 无输出；038 才用可见列表和 ExecuteIndirect 批量驱动 Cluster。
+</code></pre></div>
+
+<h3 id="1-分钟版">1 分钟版</h3>
+<div class="codehilite"><pre><span></span><code>这个阶段把 Hierarchy 的逻辑 leaf reference 接到了真实几何。文件顶层先保存 PageCount 和 PageOffsets，每页再保存 ClusterCount 和 ClusterDataOffsets，因此 shader 能通过 pageIndex、clusterIndex 两级寻址到 clusterBase。019 的旧 Cluster header 只有 IndexDataOffset 和 IndexCount，位置从 +8 开始；038 新格式加入 LODBounds、LODError 和 EdgeLength，位置从 +28 开始。022 用 DrawInstanced(384,1) 固定读取 Page0/Cluster0，SV_VertexID 先读索引再读位置，这是 vertex pulling，但 PS 仍没有 VisBuffer 输出。最终版本由 SV_InstanceID 索引可见 Cluster 列表、由 ExecuteIndirect 的 InstanceCount 批量绘制。当前代码还存在边界判断晚于 Buffer Load 的风险，这是我会优先修的健壮性问题。
+</code></pre></div>
+
+<h2 id="18-常见追问与参考回答">18. 常见追问与参考回答</h2>
+<h3 id="q1为什么-cluster-要用偏移表">Q1：为什么 Cluster 要用偏移表？</h3>
+<p>因为每个 Cluster 的顶点与索引数量不同，payload 是变长的。偏移表提供 O(1) 随机寻址，无需扫描前面的 Cluster。</p>
+<h3 id="q2indexdataoffset-为什么有价值">Q2：<code>IndexDataOffset</code> 为什么有价值？</h3>
+<p>它标明 positions 区域的结束和 indices 区域的开始，也能结合 header size 反推顶点数。</p>
+<h3 id="q3为什么一个-cluster-用一个-instance">Q3：为什么一个 Cluster 用一个 instance？</h3>
+<p>这样 <code>SV_InstanceID</code> 可以直接映射到可见 Cluster 表，而 <code>SV_VertexID</code> 在该 Cluster 内遍历最多 384 个索引槽位，一个 Draw 就能覆盖大量 Cluster。</p>
+<h3 id="q4cpu-为什么不直接遍历可见-cluster-发-draw">Q4：CPU 为什么不直接遍历可见 Cluster 发 Draw？</h3>
+<p>GPU Cull 已经知道可见数量；若读回 CPU 会产生同步。写入 <code>D3D12_DRAW_ARGUMENTS</code> 后直接 <code>ExecuteIndirect</code>，能保持 GPU-driven 链路。</p>
+<h3 id="q5如何让格式更可靠">Q5：如何让格式更可靠？</h3>
+<p>增加 magic/version/total size、页与 Cluster 范围校验、显式 NumVerts、溢出检查、文件 hash，并为 exporter 与 shader 建立共享格式定义和自动解析测试。</p>
+<h2 id="19-自测题">19. 自测题</h2>
+<ol>
+<li>写出 <code>clusterBase</code> 的完整地址公式。</li>
+<li>解释 <code>clusterDataOffset</code> 的相对基准。</li>
+<li>比较旧 8 字节 header 与新 28 字节 header。</li>
+<li>用 <code>IndexDataOffset</code> 推导新格式 <code>NumVerts</code>。</li>
+<li>解释 <code>SV_InstanceID</code> 与 <code>SV_VertexID</code> 的二维索引关系。</li>
+<li>指出 038 shader 越界风险的确切执行顺序。</li>
+<li>说明为什么 021 还不是正确多 Cluster 输出。</li>
+</ol>
+<h2 id="20-延伸资料">20. 延伸资料</h2>
+<ul>
+<li><a href="stage-02-leaf-nodes-and-paged-data.html">阶段 2：叶子节点与分页数据</a></li>
+<li><a href="stage-05-first-hardware-raster-triangle.html">阶段 5：第一个硬件光栅三角形</a></li>
+<li><a href="stage-07-visbuffer64-and-multi-cluster.html">阶段 7：VisBuffer64 与多 Cluster</a></li>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-virtualized-geometry-in-unreal-engine">Epic：Nanite Virtualized Geometry</a></li>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-technical-details">Epic：Nanite Technical Details</a></li>
+<li><a href="https://advances.realtimerendering.com/s2021/Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf">Brian Karis：Nanite—A Deep Dive（SIGGRAPH 2021 PDF）</a></li>
+</ul>
+<p>下一阶段关注“真实三角形已经进入光栅器以后，如何把每像素最近几何压进 <code>VisBuffer64</code>”。</p>
       </div>
       <div class="article-footer">
         <a class="btn primary" href="index.html">← 返回总目录</a>
-        <a class="btn" href="../stage_06_cluster_page_data_rendering.md" target="_blank">编辑源 .md</a>
+        <a class="btn" href="source/stage_06_cluster_page_data_rendering.md" target="_blank">查看源 .md</a>
       </div>
     </article>
   </div>

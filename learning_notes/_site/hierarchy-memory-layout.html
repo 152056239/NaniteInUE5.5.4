@@ -101,6 +101,10 @@ h1{font-size:clamp(1.5rem,3vw,2.2rem);margin:0 0 8px}
 .note-box p{margin:0;font-size:.88rem}
 .footer{margin-top:32px;padding-top:16px;border-top:1px solid var(--line);text-align:center;color:var(--muted);font-size:.82rem}
 .footer a{color:var(--teal);text-decoration:none}
+.nav{display:flex;flex:1 1 auto;gap:4px;overflow-x:auto;scrollbar-width:none}
+.nav::-webkit-scrollbar{display:none}
+.nav a{flex:0 0 auto;padding:6px 10px;border-radius:6px;color:#3f5058;font-size:.8rem;font-weight:650;text-decoration:none;white-space:nowrap}
+.nav a:hover,.nav a.active{color:var(--teal);background:var(--teal-soft)}
 </style>
 </head>
 <body>
@@ -111,6 +115,18 @@ h1{font-size:clamp(1.5rem,3vw,2.2rem);margin:0 0 8px}
       <strong>Nanite Learning Notes</strong>
       <span>FPackedHierarchyNode SoA 内存偏移图</span>
     </a>
+    <nav class="nav">
+      <a href="index.html">总目录</a>
+      <a href="readme.html">README</a>
+      <a href="learning-state.html">进度</a>
+      <a href="content-scope.html">证据规则</a>
+      <a href="ai-context-card.html">AI 卡</a>
+      <a href="hierarchy-memory-layout.html" class="active">内存布局</a>
+      <a href="aos-vs-soa.html">AoS vs SoA</a>
+      <a href="dx12-nanite-framework.html">DX12 框架</a>
+      <a href="nanite-architecture-overview.html">架构总览</a>
+      <a href="index.html#stages">阶段 0–10</a>
+    </nav>
   </div>
 </header>
 
@@ -125,14 +141,14 @@ h1{font-size:clamp(1.5rem,3vw,2.2rem);margin:0 0 8px}
   <!-- ============ FPackedHierarchyNode 模块概述 ============ -->
   <div class="module-overview" style="margin-bottom:36px;padding:0;border:2px solid var(--teal);border-radius:var(--radius);overflow:hidden">
     <div style="padding:16px 20px;background:linear-gradient(135deg,var(--teal),var(--teal-dark));color:#fff">
-      <h2 style="margin:0 0 4px;font-size:1.15rem;color:#fff">FPackedHierarchyNode — Nanite 层级遍历的内存基石</h2>
-      <div style="font-size:.82rem;opacity:.9">模块定位：离线构建输出的最终打包格式 → GPU ByteAddressBuffer 的直接内存映像 → 运行时遍历的唯一数据源</div>
+      <h2 style="margin:0 0 4px;font-size:1.15rem;color:#fff">FPackedHierarchyNode — 038 项目的层级内存布局</h2>
+      <div style="font-size:.82rem;opacity:.9">模块定位：项目导出的打包格式 → GPU ByteAddressBuffer 的直接内存映像 → 当前层级 pass 的输入</div>
     </div>
     <div style="padding:18px 20px;background:var(--white)">
 
       <!-- 一句话定义 -->
       <div style="margin-bottom:18px;padding:12px 16px;background:var(--teal-soft);border-left:4px solid var(--teal);border-radius:0 var(--radius) var(--radius) 0;font-size:.9rem">
-        <strong>一句话定义：</strong><code>FPackedHierarchyNode</code> 是 Nanite 把一棵 Cluster 层级目录压缩成 GPU 可直接 <code>Load4</code> 读取的 208 字节定长结构。它是 <code>HierarchyBuffer</code> 的最小组成单元，也是运行时 <code>NodeAndClusterCull</code> 遍历 BVH 时唯一消费的数据格式。
+        <strong>项目口径：</strong>038 教学项目把一个 Hierarchy 节点编码成 GPU 可直接读取的 208 字节定长结构。它是当前项目 <code>HierarchyBuffer</code> 的节点格式；不能据此断言所有 UE 版本都使用完全相同的磁盘/运行时布局。
       </div>
 
       <!-- 在 Nanite 中的位置 -->
@@ -147,7 +163,7 @@ h1{font-size:clamp(1.5rem,3vw,2.2rem);margin:0 0 8px}
           PackHierarchyNode<br/>↓
         </div>
         <div style="padding:10px 12px;background:var(--teal-soft);text-align:center;border-left:3px solid var(--teal);border-right:3px solid var(--teal)">
-          <div style="font-weight:700;color:var(--teal);font-size:.7rem;margin-bottom:4px">运行时唯一格式</div>
+          <div style="font-weight:700;color:var(--teal);font-size:.7rem;margin-bottom:4px">038 运行时格式</div>
           <div style="font-weight:800;color:var(--teal-dark);font-size:.9rem">FPackedHierarchyNode</div>
           <div style="color:var(--teal-dark);font-size:.7rem">SoA · packed · 208B</div>
         </div>
@@ -167,9 +183,9 @@ h1{font-size:clamp(1.5rem,3vw,2.2rem);margin:0 0 8px}
         <div style="padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:#fafcfc">
           <div style="font-weight:700;font-size:.84rem;color:var(--teal);margin-bottom:6px">1. 为什么需要 Packed 版本？</div>
           <div style="font-size:.78rem;color:var(--ink);line-height:1.55">
-            <code>FHierarchyNode</code> 用 <code>float</code> 和 <code>uint32</code> 存储，一个 node 约 320+ 字节。<br>
+            <code>FHierarchyNode</code> 使用较直观的 <code>float</code> 与 <code>uint32</code> 字段；打包版本进一步压缩运行时所需数据。<br>
             Packed 版本把两个 LOD Error 压成 2 个 <code>float16</code>，把 NumChildren / NumPages / StartPageIndex 压成 1 个 <code>uint32</code> 位域，最终压到 <strong>208 字节</strong>。<br>
-            GPU 端 <code>ByteAddressBuffer</code> 没有结构体概念，只能按 <code>Load4</code> 读 uint4，packed 布局直接对应 4 次 <code>Load4</code> + 1 次 <code>Load</code>。
+            当前 Shader 通过 <code>ByteAddressBuffer</code> 显式按字节偏移读取，单个 child 对应 3 次 <code>Load4</code> + 1 次 <code>Load</code>。
           </div>
         </div>
         <div style="padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:#fafcfc">
@@ -177,14 +193,14 @@ h1{font-size:clamp(1.5rem,3vw,2.2rem);margin:0 0 8px}
           <div style="font-size:.78rem;color:var(--ink);line-height:1.55">
             AoS 排列：<code>child0全部字段 / child1全部字段 / ...</code>，读取同字段时地址跳跃。<br>
             SoA 排列：<code>所有child的LODBounds / 所有child的Center / ...</code>，同字段连续存放。<br>
-            GPU 多线程同时读同字段时 cache line 命中率最高，所以选择 SoA。
+            SoA 让不同 child 的同类字段相邻，通常更有利于合并读取；实际缓存/事务收益仍取决于线程映射和硬件。
           </div>
         </div>
         <div style="padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:#fafcfc">
           <div style="font-weight:700;font-size:.84rem;color:var(--teal);margin-bottom:6px">3. 为什么 fanout = 4？</div>
           <div style="font-size:.78rem;color:var(--ink);line-height:1.55">
             <code>NANITE_MAX_BVH_NODE_FANOUT_BITS = 2</code>，fanout = 2² = 4。<br>
-            4 叉 BVH 在树深度和每节点遍历量之间取平衡。GPU shader 中对 4 个 child 展开循环（或手动写 4 次调用），可被编译器充分展开。<br>
+            当前项目常量明确指定四叉节点，shader 也手动访问 4 个 child。树深度与每节点工作量的平衡是合理设计解释，但不是本页已有基准测试的结论。<br>
             208B = 4 child × 52B，52B = (4+4+4+1) × 4B，恰好对齐到 <code>Load4</code>。
           </div>
         </div>
@@ -665,7 +681,7 @@ bool   bLeaf;                // Misc2 != 0xFFFFFFFF</pre>
       <code>×4</code> 是 uint 转字节，
       <code>×4</code> 是 4 个 child。
       SoA 布局让同字段连续排列，4 个 child 的 RawData0 挨在一起（0~63），
-      RawData1 挨在一起（64~127），以此类推。GPU 多线程读同字段时地址连续，cache line 命中率最高。
+      RawData1 挨在一起（64~127），以此类推。这种布局为同字段的合并读取提供条件，但 038 当前 shader 未用线程 ID 做一线程一 child 的分工，不能把潜在收益当成已测性能结果。
     </p>
   </div>
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>阶段 10 - 035-038 | ClusterCull、硬件光栅内存与自动 LOD · Nanite Learning Notes</title>
+  <title>阶段 10 - 035-038 | ClusterCull、最终 PageData、HWRaster 与自动 LOD 边界 · Nanite Learning Notes</title>
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
@@ -18,8 +18,12 @@
       <nav class="nav"><a href="index.html">总目录</a>
 <a href="readme.html">README</a>
 <a href="learning-state.html">进度</a>
+<a href="content-scope.html">证据规则</a>
 <a href="ai-context-card.html">AI 卡</a>
+<a href="hierarchy-memory-layout.html">内存布局</a>
+<a href="aos-vs-soa.html">AoS vs SoA</a>
 <a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="nanite-architecture-overview.html">架构总览</a>
 <a href="index.html#stages">阶段 0–10</a></nav>
       <button class="nav-toggle" aria-label="菜单">☰</button>
     </div>
@@ -29,107 +33,707 @@
     <aside class="toc-side">
       <h4>本页目录</h4>
       <ul>
-<li class="toc-h2"><a href="#模块定位">模块定位</a></li>
-<li class="toc-h2"><a href="#为什么需要它">为什么需要它</a></li>
-<li class="toc-h2"><a href="#输入">输入</a></li>
-<li class="toc-h2"><a href="#输出">输出</a></li>
-<li class="toc-h2"><a href="#项目实现">项目实现</a></li>
-<li class="toc-h2"><a href="#小架构图">小架构图</a></li>
-<li class="toc-h2"><a href="#renderdoc-验证">RenderDoc 验证</a></li>
-<li class="toc-h2"><a href="#1-分钟面试表达">1 分钟面试表达</a></li>
-<li class="toc-h2"><a href="#常见追问">常见追问</a></li>
+<li class="toc-h2"><a href="#本阶段结论卡">本阶段结论卡</a></li>
+<li class="toc-h2"><a href="#1-035-038-的功能演化">1. 035-038 的功能演化</a></li>
+<li class="toc-h2"><a href="#2-最终帧的数据流">2. 最终帧的数据流</a></li>
+<li class="toc-h2"><a href="#3-035queuestate-与-drawargs-如何贯通">3. 035：QueueState 与 DrawArgs 如何贯通</a></li>
+<li class="toc-h2"><a href="#4-为什么要在-hierarchy-cull-后再做-clustercull">4. 为什么要在 Hierarchy Cull 后再做 ClusterCull</a></li>
+<li class="toc-h2"><a href="#5-037-的-28-字节-cluster-header">5. 037 的 28 字节 Cluster header</a></li>
+<li class="toc-h2"><a href="#6-clustercull-的逐步执行">6. ClusterCull 的逐步执行</a></li>
+<li class="toc-h2 toc-h3"><a href="#61-读取候选数量">6.1 读取候选数量</a></li>
+<li class="toc-h2 toc-h3"><a href="#62-串行读取每个候选">6.2 串行读取每个候选</a></li>
+<li class="toc-h2 toc-h3"><a href="#63-变换-cluster-bounds">6.3 变换 Cluster Bounds</a></li>
+<li class="toc-h2 toc-h3"><a href="#64-唯一生效的保留条件">6.4 唯一生效的保留条件</a></li>
+<li class="toc-h2"><a href="#7-edgelength-分支为什么不等于-hwsw-分类">7. EdgeLength 分支为什么不等于 HW/SW 分类</a></li>
+<li class="toc-h2"><a href="#8-clustercull-的描述符契约缺陷">8. ClusterCull 的描述符契约缺陷</a></li>
+<li class="toc-h2"><a href="#9-hwraster-的间接执行契约">9. HWRaster 的间接执行契约</a></li>
+<li class="toc-h2"><a href="#10-hwraster-的最终-vertex-pulling">10. HWRaster 的最终 Vertex Pulling</a></li>
+<li class="toc-h2"><a href="#11-hwraster-的越界读取必须优先修复">11. HWRaster 的越界读取必须优先修复</a></li>
+<li class="toc-h2"><a href="#12-node-predicate-与-cluster-predicate-的关系">12. Node predicate 与 Cluster predicate 的关系</a></li>
+<li class="toc-h2"><a href="#13-手动-mip-ui-在-038-中的真实作用">13. 手动 Mip UI 在 038 中的真实作用</a></li>
+<li class="toc-h2"><a href="#14-相机自动-lod-的-dirty-state-缺陷">14. 相机自动 LOD 的 dirty-state 缺陷</a></li>
+<li class="toc-h2"><a href="#15-当前自动-lod最小可验收定义">15. 当前“自动 LOD”最小可验收定义</a></li>
+<li class="toc-h2"><a href="#16-生产级-cluster-cull-还应包含什么">16. 生产级 Cluster Cull 还应包含什么</a></li>
+<li class="toc-h2"><a href="#17-与完整-ue-554-nanite-的边界">17. 与完整 UE 5.5.4 Nanite 的边界</a></li>
+<li class="toc-h2"><a href="#18-修复优先级建议">18. 修复优先级建议</a></li>
+<li class="toc-h2 toc-h3"><a href="#p0先让结果可信">P0：先让结果可信</a></li>
+<li class="toc-h2 toc-h3"><a href="#p1建立自动验证">P1：建立自动验证</a></li>
+<li class="toc-h2 toc-h3"><a href="#p2再做性能和完整性">P2：再做性能和完整性</a></li>
+<li class="toc-h2"><a href="#19-renderdoc-pix-完整验收清单">19. RenderDoc / PIX 完整验收清单</a></li>
+<li class="toc-h2 toc-h3"><a href="#191-帧级顺序">19.1 帧级顺序</a></li>
+<li class="toc-h2 toc-h3"><a href="#192-计数闭环">19.2 计数闭环</a></li>
+<li class="toc-h2 toc-h3"><a href="#193-单-cluster-地址闭环">19.3 单 Cluster 地址闭环</a></li>
+<li class="toc-h2 toc-h3"><a href="#194-lod-行为闭环">19.4 LOD 行为闭环</a></li>
+<li class="toc-h2 toc-h3"><a href="#195-稳定性与安全">19.5 稳定性与安全</a></li>
+<li class="toc-h2"><a href="#20-高频误区纠正">20. 高频误区纠正</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-1目录叫实现自动-lod就代表功能已验证">误区 1：目录叫“实现自动 LOD”，就代表功能已验证</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-2visibleclustersswhw-说明软件光栅已实现">误区 2：VisibleClustersSWHW 说明软件光栅已实现</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-3clustercull-已经做完整可见性剔除">误区 3：ClusterCull 已经做完整可见性剔除</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-4间接绘制等于整帧-cpu-零提交">误区 4：间接绘制等于整帧 CPU 零提交</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-5改变方向键是在最终自动模式中切换-mip">误区 5：改变方向键是在最终自动模式中切换 Mip</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-6输出位置被裁掉就不会发生越界读取">误区 6：输出位置被裁掉就不会发生越界读取</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-7画面缩略图足以证明算法正确">误区 7：画面缩略图足以证明算法正确</a></li>
+<li class="toc-h2"><a href="#21-面试表达">21. 面试表达</a></li>
+<li class="toc-h2 toc-h3"><a href="#10-秒版">10 秒版</a></li>
+<li class="toc-h2 toc-h3"><a href="#1-分钟版">1 分钟版</a></li>
+<li class="toc-h2 toc-h3"><a href="#3-分钟展开结构">3 分钟展开结构</a></li>
+<li class="toc-h2"><a href="#22-常见追问与参考回答">22. 常见追问与参考回答</a></li>
+<li class="toc-h2 toc-h3"><a href="#q1hierarchy-cull-和-clustercull-为什么都判断-lod">Q1：Hierarchy Cull 和 ClusterCull 为什么都判断 LOD？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q2为什么-clustercull-先用单线程">Q2：为什么 ClusterCull 先用单线程？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q3executeindirect-如何接收过滤后数量">Q3：ExecuteIndirect 如何接收过滤后数量？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q4如何实现真正-hwsw-分类">Q4：如何实现真正 HW/SW 分类？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q5为什么格式版本化重要">Q5：为什么格式版本化重要？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q6自动-lod-如何证明不是距离偶然变化">Q6：自动 LOD 如何证明不是距离偶然变化？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q7与完整-ue-最大的差距是什么">Q7：与完整 UE 最大的差距是什么？</a></li>
+<li class="toc-h2"><a href="#23-自测题">23. 自测题</a></li>
+<li class="toc-h2"><a href="#24-延伸资料">24. 延伸资料</a></li>
 </ul>
     </aside>
     <article class="article">
       <div class="article-header">
         <p class="eyebrow">阶段 10 笔记</p>
-        <h1>阶段 10 - 035-038 | ClusterCull、硬件光栅内存与自动 LOD</h1>
+        <h1>阶段 10 - 035-038 | ClusterCull、最终 PageData、HWRaster 与自动 LOD 边界</h1>
         <div class="article-meta">
-          <span class="status-badge todo">待讲解。</span>
-          <a class="src-link" href="../stage_10_clustercull_hwraster_auto_lod.md" target="_blank">↗ 查看源码 .md</a>
+          <span class="status-badge partial">已完成代码证据与专业讲解；已记录阻断正确性的缺陷，运行时与 RenderDoc 实帧验证待完成。</span>
+          <a class="src-link" href="source/stage_10_clustercull_hwraster_auto_lod.md" target="_blank">↗ 查看源 .md</a>
         </div>
       </div>
       <div class="article-body">
-        <h2 id="模块定位">模块定位</h2>
-<div class="codehilite"><pre><span></span><code>完成从自动层级选择到可见 Cluster 绘制的运行时主链路。
-</code></pre></div>
-
-<h2 id="为什么需要它">为什么需要它</h2>
-<p><code>NodeAndClusterCull</code> 输出候选 Cluster，但候选不等于真正可见。<code>ClusterCull</code> 需要进一步筛选当前视角下真正要交给光栅化的 Cluster。随后 <code>HWRasterize</code> 读取 <code>VisibleClustersSWHW</code> 并写入 <code>VisBuffer64</code>。</p>
-<h2 id="输入">输入</h2>
-<div class="codehilite"><pre><span></span><code>NodeAndClusterCull 输出的候选 Cluster
-ClusterPageData
-camera / view / projection
-自动 LOD 参数和误差信息
-</code></pre></div>
-
-<h2 id="输出">输出</h2>
-<div class="codehilite"><pre><span></span><code>VisibleClustersSWHW
-VisBuffer64
-Visualization / final debug output
-</code></pre></div>
-
-<h2 id="项目实现">项目实现</h2>
-<div class="codehilite"><pre><span></span><code>035构建新的硬件光栅化内存
-036插入ClusterCull的渲染节点
-037新的ClusterPageData数据结构
-038实现虚幻的LOD自动切换逻辑/App.cpp
-038实现虚幻的LOD自动切换逻辑/NodeAndClusterCull.cpp
-038实现虚幻的LOD自动切换逻辑/ClusterCull.cpp
-038实现虚幻的LOD自动切换逻辑/HardwareRasterization.cpp
-038实现虚幻的LOD自动切换逻辑/Res/Shader/NodeAndClusterCull.hlsl
-038实现虚幻的LOD自动切换逻辑/Res/Shader/ClusterCull.hlsl
-038实现虚幻的LOD自动切换逻辑/Res/Shader/HWRasterize.hlsl
-</code></pre></div>
-
-<h2 id="小架构图">小架构图</h2>
-<div class="codehilite"><pre><span></span><code>RasterClear
-   -&gt;
-NodeAndClusterCull_0..N
-   -&gt;
-candidate clusters
-   -&gt;
-ClusterCull
-   -&gt;
-VisibleClustersSWHW
-   -&gt;
-HWRasterize
-   -&gt;
-VisBuffer64
-   -&gt;
-Visualization
-</code></pre></div>
-
-<h2 id="renderdoc-验证">RenderDoc 验证</h2>
-<p>待补充：</p>
-<div class="codehilite"><pre><span></span><code>抓一帧确认事件顺序：
-RasterClear -&gt; NodeAndClusterCull_0..3 -&gt; ClusterCull -&gt; HWRasterize -&gt; Visualization
-
-在 ClusterCull 后查看 VisibleClustersSWHW。
-在 HWRasterize 后查看 VisBuffer64。
-</code></pre></div>
-
-<p>已有抓帧：</p>
-<div class="codehilite"><pre><span></span><code>038实现虚幻的LOD自动切换逻辑/_renderdoc_test/Nanite38_keyevent_frame643.rdc
-</code></pre></div>
-
-<h2 id="1-分钟面试表达">1 分钟面试表达</h2>
-<div class="codehilite"><pre><span></span><code>完整运行时链路会先清空帧级可见性资源，再分层遍历 Hierarchy 生成候选 Cluster，然后通过 ClusterCull 得到真正需要绘制的 Cluster，最后由 Rasterization 读取可见 Cluster 列表和 ClusterPageData，把几何可见性结果写入 Visibility Buffer。自动 LOD 依赖相机、投影、误差阈值和层级结构，而不是简单距离切换。
-</code></pre></div>
-
-<h2 id="常见追问">常见追问</h2>
+        <h2 id="本阶段结论卡">本阶段结论卡</h2>
+<p>035-038 把教学项目的尾部数据链连接起来：层级 Pass 累积候选 Cluster，<code>ClusterCull</code> 读取 Cluster 自身 Bounds/Error 做第二次阈值过滤，更新间接 Draw 的 <code>InstanceCount</code>；HWRaster 再从最终 28 字节 Cluster header 拉取几何，以 64 位原子值写 <code>VisBuffer64</code>。</p>
+<p>从静态代码可以确认：</p>
+<ul>
+<li>GPU Buffer 间的数据接力结构存在；</li>
+<li>Node 与 Cluster 两级都有投影尺度/误差比较；</li>
+<li>ClusterCull 会压紧输出并改写 DrawArgs；</li>
+<li>HWRaster 使用 <code>ExecuteIndirect</code>；</li>
+<li>Pixel Shader 使用 <code>InterlockedMin</code> 写 depth + Page/Cluster ID。</li>
+</ul>
+<p>但不能把 038 直接宣布为“自动 LOD 已正确完成”，因为至少存在五项阻断性问题：</p>
 <ol>
-<li>候选 Cluster 和可见 Cluster 有什么区别？</li>
-<li>ClusterCull 为什么不能省略？</li>
-<li>HWRasterize 从哪里读取要画的 Cluster？</li>
-<li><code>VisibleClustersSWHW</code> 在主链路中的位置是什么？</li>
-<li>自动 LOD 的判断依赖哪些输入？</li>
-<li>简化实现和完整 UE5 Nanite 相比通常会少哪些部分？</li>
+<li>NodeAndClusterCull 的 64 lane 没有工作索引，重复执行并并发写同一地址；</li>
+<li>多个只读 <code>ByteAddressBuffer</code> 的 SRV 槽位实际创建了 UAV descriptor；</li>
+<li>W/S 修改 CPU 相机，但不会独立触发 GPU 常量上传；</li>
+<li>层级 predicate 为 false 时没有输出父级代理，可能破坏有效 LOD cut；</li>
+<li>HWRaster 在 <code>VertexID &lt; IndexCount</code> 判断前已读取 index/position，存在越界访问。</li>
 </ol>
+<p>因此专业结论是：</p>
+<blockquote>
+<p>038 是“自动 LOD 数据流和阈值公式已接入的教学原型”，不是已经通过运行时证据验证的完整、正确、可扩展 Nanite 实现。</p>
+</blockquote>
+<h2 id="1-035-038-的功能演化">1. 035-038 的功能演化</h2>
+<table>
+<thead>
+<tr>
+<th>目录</th>
+<th>关键变化</th>
+<th>准确定位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>035构建新的硬件光栅化内存</code></td>
+<td>增加 8 字节 QueueState；WorkArgs 同时保存 DrawArgs 和 next node range；Cluster 跨层累计</td>
+<td>建立 Cull → indirect draw 的共享内存契约</td>
+</tr>
+<tr>
+<td><code>036插入ClusterCull的渲染节点</code></td>
+<td>新增 <code>VisibleClustersSWHW</code> 与 ClusterCull Pass</td>
+<td>把层级候选与光栅输入分开</td>
+</tr>
+<tr>
+<td><code>037新的ClusterPageData数据结构</code></td>
+<td>Cluster header 加入 LODBounds、LODError、EdgeLength，8B 变 28B</td>
+<td>让 ClusterCull 有 Cluster 级误差数据可读</td>
+</tr>
+<tr>
+<td><code>038实现虚幻的LOD自动切换逻辑</code></td>
+<td>Node pass 使用 <code>ShouldVisitChild</code>，manual macro 关闭；线程组从 1 改成 64；保留相机移动</td>
+<td>自动判断接入，但同时引入无工作映射的 64-lane 竞态</td>
+</tr>
+</tbody>
+</table>
+<p>特别注意最后一项：<code>037 → 038</code> 对 <code>NodeAndClusterCull.hlsl</code> 的关键差异之一只是：</p>
+<div class="codehilite"><pre><span></span><code><span class="gd">- [numthreads(1,1,1)]</span>
+<span class="gi">+ [numthreads(64,1,1)]</span>
+</code></pre></div>
+
+<p><code>MainCS</code> 没有增加 thread ID。线程数量增加本身不是并行算法，反而让串行逻辑出现 64 份竞争执行。</p>
+<h2 id="2-最终帧的数据流">2. 最终帧的数据流</h2>
+<p><code>038.../App.cpp:262-285</code> 的逻辑顺序：</p>
+<div class="codehilite"><pre><span></span><code>RasterClear
+  ├─ VisBuffer64 = max-depth sentinel
+  ├─ QueueState = 0
+  └─ WorkArgs[0/1] 初始化
+
+NodeAndClusterCull_0..3
+  ├─ current WorkArgs → next WorkArgs
+  ├─ Hierarchy predicate
+  └─ MainAndPostNodeAndClusterBatches 候选列表
+
+ClusterCull
+  ├─ 候选列表 + ClusterPageData metadata
+  ├─ Cluster LODError threshold
+  ├─ VisibleClustersSWHW
+  └─ WorkArg.InstanceCount = visible count
+
+HWRasterize
+  ├─ ExecuteIndirect(WorkArg)
+  ├─ VisibleClustersSWHW[SV_InstanceID]
+  ├─ ClusterPageData index/position
+  └─ InterlockedMin(VisBuffer64)
+
+Visualization
+  → Page/Cluster debug color
+
+SwapChain
+  → Present
+</code></pre></div>
+
+<p>这条链说明“GPU 生成的数据可以驱动下游”，但多个 Pass 内部各自 <code>SubmitCommandList()</code> 并等待 fence。它不是 CPU 一帧一次提交的生产调度，也没有充分重叠 CPU/GPU 工作。</p>
+<h2 id="3-035queuestate-与-drawargs-如何贯通">3. 035：QueueState 与 DrawArgs 如何贯通</h2>
+<p>QueueState：</p>
+<div class="codehilite"><pre><span></span><code>uint mTotalClusterCount
+uint mClusterWriteOffset
+</code></pre></div>
+
+<p>每轮 Node Pass 从 <code>mClusterWriteOffset</code> 继续追加候选，最后：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">QueueState</span><span class="p">.</span><span class="n">mTotalClusterCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clusterOffset</span><span class="p">;</span>
+<span class="n">QueueState</span><span class="p">.</span><span class="n">mClusterWriteOffset</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clusterOffset</span><span class="p">;</span>
+<span class="n">OutResult</span><span class="p">.</span><span class="n">Store4</span><span class="p">(</span><span class="mo">0</span><span class="p">,</span><span class="w"> </span><span class="kt">uint4</span><span class="p">(</span><span class="mi">384</span><span class="p">,</span><span class="w"> </span><span class="n">clusterOffset</span><span class="p">,</span><span class="w"> </span><span class="mo">0</span><span class="p">,</span><span class="w"> </span><span class="mo">0</span><span class="p">));</span>
+</code></pre></div>
+
+<p>所以每轮输出 WorkArg 的前 16 字节都可被解释为：</p>
+<div class="codehilite"><pre><span></span><code>D3D12_DRAW_ARGUMENTS {
+    VertexCountPerInstance = 384,
+    InstanceCount          = currentCandidateCount,
+    StartVertexLocation    = 0,
+    StartInstanceLocation  = 0
+}
+</code></pre></div>
+
+<p>ClusterCull 后只覆盖 byte offset 4：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">WorkArg</span><span class="p">.</span><span class="n">Store</span><span class="p">(</span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="n">visibleClusterCount</span><span class="p">);</span>
+</code></pre></div>
+
+<p>即只把 <code>InstanceCount</code> 从候选数改为过滤后数量，保留 384 和两个 0。这是一种简洁的 in-place GPU 参数更新。</p>
+<h2 id="4-为什么要在-hierarchy-cull-后再做-clustercull">4. 为什么要在 Hierarchy Cull 后再做 ClusterCull</h2>
+<p>两级数据粒度不同：</p>
+<div class="codehilite"><pre><span></span><code>Hierarchy node/slot
+    → 粗粒度空间与父级误差
+    → 决定继续访问还是产生一批 Cluster 候选
+
+Cluster header
+    → 单 Cluster LODBounds / LODError / EdgeLength
+    → 对候选做更细粒度判断与光栅路径分类
+</code></pre></div>
+
+<p>分两级可以避免一开始就为全部 Cluster 读取 metadata，也给实例/节点级和 Cluster 级可见性测试各自的优化空间。</p>
+<p>不过当前项目的 <code>ClusterCull</code> 只做一个 LOD threshold。变量名包含 <code>Cull</code>，不代表已经包含完整 visibility tests。</p>
+<h2 id="5-037-的-28-字节-cluster-header">5. 037 的 28 字节 Cluster header</h2>
+<p>最终 exporter 写：</p>
+<div class="codehilite"><pre><span></span><code>offset +0  uint32 IndexDataOffset
+offset +4  uint32 IndexCount
+offset +8  float4 LODBounds
+offset +24 uint16 LODError | uint16 EdgeLength
+offset +28 float3 Positions[]
+...        uint32 Indices[]
+</code></pre></div>
+
+<p><code>LODBounds</code> 是包围球：xyz 为 center，w 为 radius。<code>LODError</code> 与 <code>EdgeLength</code> 各用 half float 保存，组合进一个 <code>uint32</code>。</p>
+<p>shader 解码：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">LODError</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="nb">f16tof32</span><span class="p">(</span><span class="n">packed</span><span class="p">);</span>
+<span class="n">EdgeLength</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">f16tof32</span><span class="p">(</span><span class="n">packed</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">16</span><span class="p">);</span>
+</code></pre></div>
+
+<p>两个重要不变量：</p>
+<ol>
+<li><code>IndexDataOffset = 28 + NumVerts × 12</code>；</li>
+<li>exporter、ClusterCull 与 HWRaster 必须对 header size 和字段 offset 完全一致。</li>
+</ol>
+<p>项目文件无 magic/version，混用 036 shader 与 037 文件会静默误读，因此格式版本化是高优先级可持续性工作。</p>
+<h2 id="6-clustercull-的逐步执行">6. ClusterCull 的逐步执行</h2>
+<p>代码入口：<code>038.../Res/Shader/ClusterCull.hlsl:235-262</code>。</p>
+<h3 id="61-读取候选数量">6.1 读取候选数量</h3>
+<div class="codehilite"><pre><span></span><code><span class="n">clusterCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">WorkArg</span><span class="p">.</span><span class="n">Load2</span><span class="p">(</span><span class="mo">0</span><span class="p">).</span><span class="n">y</span><span class="p">;</span>
+</code></pre></div>
+
+<p>即读取 DrawArgs 的第二个 <code>uint</code>。</p>
+<h3 id="62-串行读取每个候选">6.2 串行读取每个候选</h3>
+<p>shader 是：</p>
+<div class="codehilite"><pre><span></span><code><span class="p">[</span><span class="nd">numthreads</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="mi">1</span><span class="p">,</span><span class="mi">1</span><span class="p">)]</span>
+</code></pre></div>
+
+<p>一个线程循环 <code>i &lt; clusterCount</code>，每项从 candidate list 读取 <code>uint2(page, cluster)</code>，然后通过两级 Page 表获取 Cluster header。</p>
+<p>这避免并发 compaction 难题，适合正确性原型；候选很多时性能会线性增长且无法占满 GPU。</p>
+<h3 id="63-变换-cluster-bounds">6.3 变换 Cluster Bounds</h3>
+<div class="codehilite"><pre><span></span><code>cluster.LODBounds.center
+    → ModelMatrix
+    → subtract Nanite_ViewOrigin
+    → translated-world sphere
+</code></pre></div>
+
+<p>再调用与 Node Pass 相近的 <code>GetProjectionScales</code>。</p>
+<h3 id="64-唯一生效的保留条件">6.4 唯一生效的保留条件</h3>
+<div class="codehilite"><pre><span></span><code><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">projectionScales</span><span class="p">.</span><span class="n">x</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">clusterInfo</span><span class="p">.</span><span class="n">LODError</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">lodScale</span><span class="p">)</span>
+</code></pre></div>
+
+<p>满足时把同一个 <code>uint2</code> 压紧写入 <code>OutVisibleClustersSWHW[visibleCount]</code> 并递增计数。</p>
+<p>当前没有额外生效的：</p>
+<ul>
+<li>Frustum test；</li>
+<li>HZB occlusion test；</li>
+<li>backface cone test；</li>
+<li>instance visibility；</li>
+<li>material/bin rejection。</li>
+</ul>
+<p>所以更准确的输出名是“通过项目 Cluster LOD threshold 的列表”，而不是完整意义的“可见 Cluster”。</p>
+<h2 id="7-edgelength-分支为什么不等于-hwsw-分类">7. EdgeLength 分支为什么不等于 HW/SW 分类</h2>
+<p>代码还比较：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">projectionScales</span><span class="p">.</span><span class="n">x</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="nb">abs</span><span class="p">(</span><span class="n">EdgeLength</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">lodScaleHW</span>
+</code></pre></div>
+
+<p>if/else 内只有注释：</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">// hw</span>
+<span class="c1">// sw</span>
+</code></pre></div>
+
+<p>无论进入哪边，随后都把候选写到同一个 <code>OutVisibleClustersSWHW</code>。</p>
+<p>因此静态代码只能证明：</p>
+<ul>
+<li>有一个预留的 EdgeLength 阈值；</li>
+<li>作者意图在这里做硬件/软件路径分类；</li>
+<li>当前没有两个 bin、两个计数或两个执行路径；</li>
+<li><code>VisibleClustersSWHW</code> 名称是目标设计，不是已实现能力。</li>
+</ul>
+<p>最终工程只有 <code>HWRasterize</code> Pass，没有 SoftwareRasterize Pass。</p>
+<h2 id="8-clustercull-的描述符契约缺陷">8. ClusterCull 的描述符契约缺陷</h2>
+<p>HLSL 与 Root Signature：</p>
+<div class="codehilite"><pre><span></span><code>t0 MainAndPostNodeAndClusterBatches → SRV
+t1 ClusterPageData                  → SRV
+u0 WorkArg                          → UAV
+u1 QueueState                       → UAV
+u2 OutVisibleClustersSWHW           → UAV
+</code></pre></div>
+
+<p>但 <code>ClusterCull.cpp:70-80</code> 对 t0/t1 调用的是 <code>CreateRWByteAddressBufferUAV</code>。这与 Root Signature 的 SRV range 不一致。</p>
+<p>同类问题也存在于 HWRaster 的 t0/t1 绑定。修复原则：</p>
+<div class="codehilite"><pre><span></span><code>ByteAddressBuffer   → raw buffer SRV descriptor
+RWByteAddressBuffer → raw buffer UAV descriptor
+</code></pre></div>
+
+<p>并让资源状态与用途匹配。没有 Debug Layer 零错误证据前，不能把 Pass 绑定写成已验证正确。</p>
+<h2 id="9-hwraster-的间接执行契约">9. HWRaster 的间接执行契约</h2>
+<p><code>HardwareRasterization.cpp:171-180</code> 创建一个只含 DRAW 参数的 Command Signature：</p>
+<div class="codehilite"><pre><span></span><code>ArgumentType = DRAW
+ByteStride   = 16
+</code></pre></div>
+
+<p><code>HardwareRasterization.cpp:202</code>：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">ExecuteIndirect</span><span class="p">(</span><span class="n">signature</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">drawArgs</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="k">nullptr</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+</code></pre></div>
+
+<p>这里的 <code>1</code> 是“最多执行一个 indirect command”，不是只画一个 Cluster。这个 command 的 <code>InstanceCount</code> 可以是 N，所以一个 command 画 N 个 Cluster instances。</p>
+<p><code>GENERIC_READ</code> 状态包含 indirect-argument 读取所需的读状态组合；同时 WorkArg 在 ClusterCull 后从 UAV 转回 Generic Read，才能供 ExecuteIndirect 消费。</p>
+<h2 id="10-hwraster-的最终-vertex-pulling">10. HWRaster 的最终 Vertex Pulling</h2>
+<p>VS 对每个 instance：</p>
+<div class="codehilite"><pre><span></span><code>VisibleClustersSWHW[SV_InstanceID]
+    → pageIndex, clusterIndex
+    → GetClusterInfo
+    → indexDataOffset, indexCount, bounds/error
+</code></pre></div>
+
+<p>对每个 logical vertex：</p>
+<div class="codehilite"><pre><span></span><code>indexAddress = clusterBase + IndexDataOffset + SV_VertexID × 4
+vertexIndex  = Load(indexAddress)
+position     = Load3(clusterBase + 28 + vertexIndex × 12)
+</code></pre></div>
+
+<p>坐标链：</p>
+<div class="codehilite"><pre><span></span><code>positionMS
+  → ModelMatrix
+  → subtract ViewOrigin
+  → rotation-only ViewMatrix
+  → ProjectionMatrix
+  → SV_Position
+</code></pre></div>
+
+<p>PS 再把普通 Z depth 和 Page/Cluster ID 打包，执行 <code>InterlockedMin</code>。</p>
+<h2 id="11-hwraster-的越界读取必须优先修复">11. HWRaster 的越界读取必须优先修复</h2>
+<p>当前代码先执行：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">vertexIndex</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Load</span><span class="p">(</span><span class="n">indexBase</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">VertexID</span><span class="o">*</span><span class="mi">4</span><span class="p">);</span>
+<span class="n">position</span><span class="w">    </span><span class="o">=</span><span class="w"> </span><span class="n">Load3</span><span class="p">(</span><span class="n">positionBase</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">vertexIndex</span><span class="o">*</span><span class="mi">12</span><span class="p">);</span>
+</code></pre></div>
+
+<p>之后才：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">VertexID</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">IndexCount</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+
+<p>而每个 instance 固定发 384 个 vertex invocation。只要 <code>IndexCount &lt; 384</code>，多余 invocation 就会越过当前 Cluster 的 indices。</p>
+<p>阶段 2 实测 Page 6 / Cluster 72 的 <code>IndexCount = 378</code>，所以至少最后 6 个 invocation 会在判断前进行非法语义读取。</p>
+<p>修复顺序必须是：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">initialize</span><span class="w"> </span><span class="n">culled</span><span class="w"> </span><span class="n">VSOut</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">VertexID</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">IndexCount</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="n">load</span><span class="w"> </span><span class="n">vertex</span><span class="w"> </span><span class="n">index</span>
+<span class="n">validate</span><span class="w"> </span><span class="n">vertex</span><span class="w"> </span><span class="n">index</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">NumVerts</span>
+<span class="n">load</span><span class="w"> </span><span class="n">position</span>
+<span class="n">transform</span>
+</code></pre></div>
+
+<p>这是 P0 正确性问题，不应以“最终位置不输出”掩盖提前发生的越界 Load。</p>
+<h2 id="12-node-predicate-与-cluster-predicate-的关系">12. Node predicate 与 Cluster predicate 的关系</h2>
+<p>当前有两道不同阈值：</p>
+<div class="codehilite"><pre><span></span><code>Node ShouldVisitChild:
+projectionScales.x &lt;= MaxParentLODError × lodScale
+
+Cluster keep:
+projectionScales.x &gt; LODError × lodScale
+</code></pre></div>
+
+<p>一个使用父级最大误差，一个使用 Cluster 自身误差。概念上，两道条件应共同产生一个无裂缝、不过细、也不缺失的有效 cut。</p>
+<p>但当前实现存在需要实证的问题：</p>
+<ul>
+<li>Node false 分支不输出代理；</li>
+<li>两个不等号与 <code>GetProjectionScales</code> 返回量的物理方向尚未用帧数据验证；</li>
+<li><code>MinLODError</code> 解包了却没进入最终条件；</li>
+<li><code>USE_MANUAL_LOD_LEVEL=0</code> 时手动 Mip 值不参与 Node leaf 输出；</li>
+<li>Cluster filter 可能再次丢弃 Node 阶段已选的几何。</li>
+</ul>
+<p>因此“公式存在”不等于“LOD cut 正确”。必须验证覆盖完整性、近细远粗趋势与相邻组无裂缝。</p>
+<h2 id="13-手动-mip-ui-在-038-中的真实作用">13. 手动 Mip UI 在 038 中的真实作用</h2>
+<p>038 仍保留方向键修改 <code>GlobalConstants_Misc0.x</code> 并设置 <code>sIsManualMipLevelChanged</code>。</p>
+<p>但是 <code>NodeAndClusterCull.hlsl</code>：</p>
+<div class="codehilite"><pre><span></span><code><span class="cp">#define USE_MANUAL_LOD_LEVEL 0</span>
+</code></pre></div>
+
+<p>自动分支不会用 <code>Misc0.x</code> 筛选 leaf；ClusterCull 也不读取这个值做过滤。</p>
+<p>所以最终 038 中方向键的 Mip 数值本身对自动选择基本不生效，但方向键会触发常量上传。这会产生一个迷惑现象：</p>
+<div class="codehilite"><pre><span></span><code>先按 W/S → CPU 相机变了，GPU 未更新
+再按 Up/Down → 因 manual flag 上传整块常量
+             → 相机变化突然在 GPU 生效
+</code></pre></div>
+
+<p>用户可能误以为是 Mip 切换导致画面变化，实际是相机常量被延迟上传。</p>
+<h2 id="14-相机自动-lod-的-dirty-state-缺陷">14. 相机自动 LOD 的 dirty-state 缺陷</h2>
+<p><code>App::RenderOneFrame</code> 每帧根据 W/S 修改：</p>
+<div class="codehilite"><pre><span></span><code>sGlobalConstants.mCameraPositionWS.xyz
+</code></pre></div>
+
+<p>但上传代码被包在：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">sIsManualMipLevelChanged</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">UpdateCPUGPUBuffer</span><span class="p">(...);</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+
+<p>W/S 路径不设置该 flag。</p>
+<p>正确修复可以是：</p>
+<div class="codehilite"><pre><span></span><code>viewConstantsDirty |= cameraMoved
+viewConstantsDirty |= projectionChanged
+viewConstantsDirty |= debugModeChanged
+
+if (viewConstantsDirty)
+    upload per-view constants
+</code></pre></div>
+
+<p>更成熟的 DX12 方案是每帧从 upload ring buffer 分配对齐常量区，避免覆盖 GPU 尚在读取的数据。</p>
+<h2 id="15-当前自动-lod最小可验收定义">15. 当前“自动 LOD”最小可验收定义</h2>
+<p>只有同时满足以下条件，才能把行为升级为已验证：</p>
+<ol>
+<li>W/S 每帧确实更新 GPU 的 ViewOrigin；</li>
+<li>Node/Cluster predicate 的输入值随距离变化；</li>
+<li>候选与过滤后 Cluster 数呈合理变化；</li>
+<li>近处选择更高细节、远处选择更粗代理；</li>
+<li>几何覆盖无空洞、无重复层级叠加、无明显裂缝；</li>
+<li>相同相机与资产多帧结果稳定；</li>
+<li>D3D12 Debug Layer / GPU validation 无绑定、越界、Barrier 错误；</li>
+<li><code>.rdc</code> 能复核事件、常量、Buffer 和 DrawArgs。</li>
+</ol>
+<p>当前仓库没有达到这组证据闭环，所以状态仍是部分验证。</p>
+<h2 id="16-生产级-cluster-cull-还应包含什么">16. 生产级 Cluster Cull 还应包含什么</h2>
+<p>完整系统通常要把“LOD 适合”与“当前可见”分开考虑：</p>
+<div class="codehilite"><pre><span></span><code>Instance / primitive visibility
+    ├─ frustum
+    ├─ distance / flags
+    └─ previous-frame occlusion context
+
+Hierarchy / Cluster LOD
+    ├─ projected error
+    ├─ resident data cut
+    └─ crack-free dependencies
+
+Cluster visibility
+    ├─ frustum
+    ├─ HZB occlusion
+    ├─ backface cone（在适用时）
+    └─ HW/SW raster classification
+</code></pre></div>
+
+<p>项目 <code>ClusterCull</code> 只有一条 error threshold，不应把这些缺失路径包装成隐含能力。</p>
+<h2 id="17-与完整-ue-554-nanite-的边界">17. 与完整 UE 5.5.4 Nanite 的边界</h2>
+<p>当前项目实现/展示：</p>
+<ul>
+<li>自定义 Hierarchy 与 PageData；</li>
+<li>两级误差阈值原型；</li>
+<li>GPU candidate/filtered list；</li>
+<li>GPU 改写 DrawArgs；</li>
+<li>VS/PS 硬件光栅；</li>
+<li>64 位 VisBuffer 原子竞争；</li>
+<li>Cluster 调试色。</li>
+</ul>
+<p>当前没有实现或未证明：</p>
+<ul>
+<li>实例级 GPU culling；</li>
+<li>Frustum / HZB two-pass occlusion；</li>
+<li>软件光栅和 HW/SW bin；</li>
+<li>streaming requests、residency 与 page pool；</li>
+<li>完整 DAG cut 和无裂缝依赖；</li>
+<li>instance/triangle visibility identity；</li>
+<li>material resolve / GBuffer；</li>
+<li>deformable/programmable raster 等版本化路径；</li>
+<li>生产调度与跨平台能力检测；</li>
+<li>完整 UE 5.5.4 数据格式。</li>
+</ul>
+<p>原始演讲和 Epic 文档用于校准“完整架构为什么存在这些模块”；项目源码用于证明“当前教学原型到底写了哪些模块”。两类证据不能互相代替。</p>
+<h2 id="18-修复优先级建议">18. 修复优先级建议</h2>
+<h3 id="p0先让结果可信">P0：先让结果可信</h3>
+<ol>
+<li>把 NodeAndClusterCull 暂时恢复 <code>[numthreads(1,1,1)]</code> 作为串行基线，或正确使用 thread ID；</li>
+<li>为 t0/t1 创建 raw SRV，修复所有 Root Signature/descriptor 类型不匹配；</li>
+<li>把 HWRaster 的 IndexCount 判断移到任何 Buffer Load 之前；</li>
+<li>相机移动独立设置常量 dirty；</li>
+<li>明确并修复 Node false 分支的代理几何输出；</li>
+<li>给 candidate/node/visible buffers 添加容量检查。</li>
+</ol>
+<h3 id="p1建立自动验证">P1：建立自动验证</h3>
+<ol>
+<li>为 <code>.bvh</code> / <code>.nanitemesh</code> 加 magic/version/size；</li>
+<li>CPU 参考解析器验证所有 offset、index 和 bounds；</li>
+<li>保存固定相机位置的 golden counts；</li>
+<li>Debug Layer + GPU validation 零错误；</li>
+<li>保存可打开的 <code>.rdc</code> 与解码记录。</li>
+</ol>
+<h3 id="p2再做性能和完整性">P2：再做性能和完整性</h3>
+<ol>
+<li>Node/Cluster Cull 并行 compaction；</li>
+<li>DispatchIndirect 与动态层数；</li>
+<li>减少每 Pass Submit/Wait；</li>
+<li>加 Frustum/HZB；</li>
+<li>实现真正 HW/SW bin 与软件光栅；</li>
+<li>扩展 visibility identity 与 material resolve；</li>
+<li>最后再考虑 streaming/residency。</li>
+</ol>
+<p>这个顺序符合专业工程原则：先有可复现的正确性基线，再增加并行与功能。</p>
+<h2 id="19-renderdoc-pix-完整验收清单">19. RenderDoc / PIX 完整验收清单</h2>
+<p>仓库当前只有：</p>
+<div class="codehilite"><pre><span></span><code>038实现虚幻的LOD自动切换逻辑/_renderdoc_test/Nanite38_thumb.png
+</code></pre></div>
+
+<p>没有可打开的 <code>.rdc</code>。缩略图只能证明曾有画面，不能证明 Pass 内数据正确。</p>
+<h3 id="191-帧级顺序">19.1 帧级顺序</h3>
+<p>记录事件号：</p>
+<div class="codehilite"><pre><span></span><code>RasterClear
+NodeAndClusterCull_0
+NodeAndClusterCull_1
+NodeAndClusterCull_2
+NodeAndClusterCull_3
+ClusterCull
+HWRasterize
+Visualization
+SwapChain
+</code></pre></div>
+
+<h3 id="192-计数闭环">19.2 计数闭环</h3>
+<p>对同一帧记录：</p>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th style="text-align: right;">值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Node level 0 current/next</td>
+<td style="text-align: right;">待测</td>
+</tr>
+<tr>
+<td>Node level 1 current/next</td>
+<td style="text-align: right;">待测</td>
+</tr>
+<tr>
+<td>Node level 2 current/next</td>
+<td style="text-align: right;">待测</td>
+</tr>
+<tr>
+<td>Node level 3 current/next</td>
+<td style="text-align: right;">待测</td>
+</tr>
+<tr>
+<td>candidate Cluster count</td>
+<td style="text-align: right;">待测</td>
+</tr>
+<tr>
+<td>ClusterCull output count</td>
+<td style="text-align: right;">待测</td>
+</tr>
+<tr>
+<td>ExecuteIndirect InstanceCount</td>
+<td style="text-align: right;">待测</td>
+</tr>
+</tbody>
+</table>
+<p>必须满足：</p>
+<div class="codehilite"><pre><span></span><code>output count &lt;= candidate count
+InstanceCount == output count
+</code></pre></div>
+
+<h3 id="193-单-cluster-地址闭环">19.3 单 Cluster 地址闭环</h3>
+<p>从 <code>VisibleClustersSWHW[k]</code> 取 <code>(page,cluster)</code>：</p>
+<ol>
+<li>手算 pageBase；</li>
+<li>手算 clusterBase；</li>
+<li>解码 28 字节 header；</li>
+<li>抽查 index 与 position；</li>
+<li>在 Mesh Viewer 对照该 instance 的 VS Out。</li>
+</ol>
+<h3 id="194-lod-行为闭环">19.4 LOD 行为闭环</h3>
+<p>在至少三个相机距离捕获：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">距离</th>
+<th>GPU ViewOrigin</th>
+<th style="text-align: right;">candidate</th>
+<th style="text-align: right;">filtered</th>
+<th style="text-align: right;">triangles/VS invocations</th>
+<th>画面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">近</td>
+<td>待测</td>
+<td style="text-align: right;">待测</td>
+<td style="text-align: right;">待测</td>
+<td style="text-align: right;">待测</td>
+<td>待测</td>
+</tr>
+<tr>
+<td style="text-align: right;">中</td>
+<td>待测</td>
+<td style="text-align: right;">待测</td>
+<td style="text-align: right;">待测</td>
+<td style="text-align: right;">待测</td>
+<td>待测</td>
+</tr>
+<tr>
+<td style="text-align: right;">远</td>
+<td>待测</td>
+<td style="text-align: right;">待测</td>
+<td style="text-align: right;">待测</td>
+<td style="text-align: right;">待测</td>
+<td>待测</td>
+</tr>
+</tbody>
+</table>
+<p>同时保存每个样本的 <code>projectionScales.x</code>、node error、cluster error 和谓词结果。</p>
+<h3 id="195-稳定性与安全">19.5 稳定性与安全</h3>
+<ol>
+<li>对固定相机连续抓多帧，Buffer 结果必须确定；</li>
+<li>开启 GPU validation 检查 descriptor mismatch；</li>
+<li>用 Page 6 / Cluster 72 验证 378..383 invocation；</li>
+<li>对空列表确认 <code>InstanceCount = 0</code>；</li>
+<li>对最大候选压力测试容量边界；</li>
+<li>检查 VisBuffer 解码出的 Page/Cluster 均合法。</li>
+</ol>
+<p>建议产物：</p>
+<div class="codehilite"><pre><span></span><code>stage10_auto_lod_near.rdc
+stage10_auto_lod_mid.rdc
+stage10_auto_lod_far.rdc
+stage10_counts.md
+stage10_descriptor_validation.txt
+stage10_address_recompute.md
+</code></pre></div>
+
+<h2 id="20-高频误区纠正">20. 高频误区纠正</h2>
+<h3 id="误区-1目录叫实现自动-lod就代表功能已验证">误区 1：目录叫“实现自动 LOD”，就代表功能已验证</h3>
+<p>错误。目录名表达目标；正确性由常量更新、谓词、输出 cut、稳定性和实帧共同证明。</p>
+<h3 id="误区-2visibleclustersswhw-说明软件光栅已实现">误区 2：<code>VisibleClustersSWHW</code> 说明软件光栅已实现</h3>
+<p>错误。EdgeLength 分支为空，只有同一列表与 HWRaster Pass。</p>
+<h3 id="误区-3clustercull-已经做完整可见性剔除">误区 3：ClusterCull 已经做完整可见性剔除</h3>
+<p>错误。当前只有 <code>projectionScales.x &gt; LODError × lodScale</code>。</p>
+<h3 id="误区-4间接绘制等于整帧-cpu-零提交">误区 4：间接绘制等于整帧 CPU 零提交</h3>
+<p>错误。CPU 仍录制并提交各 Pass；间接绘制只避免读回可见数量和逐 Cluster Draw。</p>
+<h3 id="误区-5改变方向键是在最终自动模式中切换-mip">误区 5：改变方向键是在最终自动模式中切换 Mip</h3>
+<p>不准确。manual macro 为 0；方向键主要会触发整块常量上传，可能顺带让之前的相机变化生效。</p>
+<h3 id="误区-6输出位置被裁掉就不会发生越界读取">误区 6：输出位置被裁掉就不会发生越界读取</h3>
+<p>错误。读取发生在 <code>if</code> 之前。</p>
+<h3 id="误区-7画面缩略图足以证明算法正确">误区 7：画面缩略图足以证明算法正确</h3>
+<p>错误。必须保存 <code>.rdc</code> 并核对事件、常量、Buffer、地址、计数与像素值。</p>
+<h2 id="21-面试表达">21. 面试表达</h2>
+<h3 id="10-秒版">10 秒版</h3>
+<div class="codehilite"><pre><span></span><code>035-038 串起了 Hierarchy 候选、Cluster LOD threshold、GPU 改写 DrawArgs、ExecuteIndirect vertex pulling 和 64 位 VisBuffer；但 64-lane Node Pass、SRV/UAV 绑定、相机上传和越界读取仍有缺陷，所以我把它定义为自动 LOD 数据流原型，而非完整正确的 UE Nanite。
+</code></pre></div>
+
+<h3 id="1-分钟版">1 分钟版</h3>
+<div class="codehilite"><pre><span></span><code>最终阶段先让四轮 NodeAndClusterCull 把 leaf 展开成 uint2 的 Page/Cluster 候选，并把候选数写入 D3D12_DRAW_ARGUMENTS。ClusterCull 是单线程参考实现，它读取 037 新增的 28 字节 Cluster header，用 LODBounds 和 LODError 做 projectionScales.x &gt; error×lodScale 判断，把通过项压紧到 VisibleClustersSWHW，并原地更新 InstanceCount。HWRaster 随后 ExecuteIndirect，每个 instance 拉取一个 Cluster 的索引与位置，PS 用 InterlockedMin 写 depth+ID。静态链路完整，但当前 038 不能直接宣称自动 LOD正确：Node shader 64 个 lane 没用线程 ID、SRV 槽位创建 UAV descriptor、W/S 不触发常量上传、停止展开时没有父代理输出，VS 还在边界判断前读取索引。我会先修这些 P0 问题并建立串行基线和三距离 RenderDoc 计数闭环，再优化并行。
+</code></pre></div>
+
+<h3 id="3-分钟展开结构">3 分钟展开结构</h3>
+<ol>
+<li>讲 035 QueueState / WorkArgs 内存契约；</li>
+<li>讲 036 candidate → filtered list 的阶段分离；</li>
+<li>讲 037 28B header 让 Cluster error 可用；</li>
+<li>推导 ClusterCull 唯一生效 predicate；</li>
+<li>解释 EdgeLength 分支为何不是 HW/SW 实现；</li>
+<li>讲 ExecuteIndirect 的一个 command、多 instances；</li>
+<li>讲 HWRaster address chain 与原子 VisBuffer；</li>
+<li>主动指出五项 P0 缺陷和完整 UE 边界；</li>
+<li>给出可执行的实帧验收方案。</li>
+</ol>
+<h2 id="22-常见追问与参考回答">22. 常见追问与参考回答</h2>
+<h3 id="q1hierarchy-cull-和-clustercull-为什么都判断-lod">Q1：Hierarchy Cull 和 ClusterCull 为什么都判断 LOD？</h3>
+<p>前者以 node/group 级数据决定层级推进并减少候选范围，后者用单 Cluster metadata 做细粒度过滤或路径分类。两者应共同产生有效 cut，而不是互相独立随意丢弃。</p>
+<h3 id="q2为什么-clustercull-先用单线程">Q2：为什么 ClusterCull 先用单线程？</h3>
+<p>它提供容易验证的 compaction 参考：输出顺序确定、offset 简单。并行版应先与它逐项对比，再用原子或 prefix sum 扩展。</p>
+<h3 id="q3executeindirect-如何接收过滤后数量">Q3：<code>ExecuteIndirect</code> 如何接收过滤后数量？</h3>
+<p>ClusterCull 把 visible count 写到 WorkArg byte 4，也就是 <code>D3D12_DRAW_ARGUMENTS.InstanceCount</code>。HWRaster 不读回 CPU，直接用同一 Buffer 执行。</p>
+<h3 id="q4如何实现真正-hwsw-分类">Q4：如何实现真正 HW/SW 分类？</h3>
+<p>需要至少两个输出 bin/计数与各自参数：大三角形进入硬件 Draw，微小三角形进入 compute software raster；两条路径最终以一致的深度/ID 编码竞争同一 Visibility Buffer。</p>
+<h3 id="q5为什么格式版本化重要">Q5：为什么格式版本化重要？</h3>
+<p>037 把 position 起点从 +8 改成 +28；没有 version 时，错误 shader 仍可能读到“合法字节”并产生随机几何，问题难以诊断。</p>
+<h3 id="q6自动-lod-如何证明不是距离偶然变化">Q6：自动 LOD 如何证明不是距离偶然变化？</h3>
+<p>同时记录 GPU 常量、投影尺度、误差阈值、node/cluster count、DrawArgs 和画面；控制除相机距离外的变量，并用多帧/多距离重复验证。</p>
+<h3 id="q7与完整-ue-最大的差距是什么">Q7：与完整 UE 最大的差距是什么？</h3>
+<p>不只是性能，而是完整性：实例/遮挡可见性、HW/SW 双路径、有效 DAG/streaming cut、完整 visibility identity、材质解析和生产调度都未实现。</p>
+<h2 id="23-自测题">23. 自测题</h2>
+<ol>
+<li>画出 candidate list → ClusterCull → filtered list → DrawArgs → HWRaster。</li>
+<li>写出 ClusterCull 的唯一保留谓词。</li>
+<li>说明 WorkArg byte 4 为什么就是 InstanceCount。</li>
+<li>比较 036 旧 header 与 037 新 header。</li>
+<li>解释 EdgeLength if/else 为什么没有功能效果。</li>
+<li>列出 038 阻断“自动 LOD 已正确”结论的五项问题。</li>
+<li>设计近/中/远三帧的数值验收表。</li>
+<li>说明一个 indirect command 如何绘制 N 个 Cluster。</li>
+<li>按 P0/P1/P2 给出你的修复顺序。</li>
+</ol>
+<h2 id="24-延伸资料">24. 延伸资料</h2>
+<ul>
+<li><a href="stage-06-cluster-page-data-rendering.html">阶段 6：ClusterPageData 与 Vertex Pulling</a></li>
+<li><a href="stage-07-visbuffer64-and-multi-cluster.html">阶段 7：VisBuffer64 与多 Cluster</a></li>
+<li><a href="stage-08-lod-depth-and-ue-matrices.html">阶段 8：手动 LOD、原子深度与矩阵</a></li>
+<li><a href="stage-09-visitnode-layered-bvh-culling.html">阶段 9：分层 WorkArgs 与 BVH 并发</a></li>
+<li><a href="dx12-nanite-framework.html">DX12 Nanite 框架总览</a></li>
+<li><a href="content-scope.html">内容范围与证据规则</a></li>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-virtualized-geometry-in-unreal-engine">Epic：Nanite Virtualized Geometry</a></li>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-technical-details">Epic：Nanite Technical Details</a></li>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-5-5-release-notes">Epic：Unreal Engine 5.5 Release Notes</a></li>
+<li><a href="https://advances.realtimerendering.com/s2021/Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf">Brian Karis：Nanite—A Deep Dive（SIGGRAPH 2021 PDF）</a></li>
+</ul>
+<p>到这里，阶段 0-10 的主学习链已经闭环；下一步不是继续堆概念，而是按 P0 修复、保存 <code>.rdc</code>、回填三距离计数，让“结构理解”升级为“可复现证据”。</p>
       </div>
       <div class="article-footer">
         <a class="btn primary" href="index.html">← 返回总目录</a>
-        <a class="btn" href="../stage_10_clustercull_hwraster_auto_lod.md" target="_blank">编辑源 .md</a>
+        <a class="btn" href="source/stage_10_clustercull_hwraster_auto_lod.md" target="_blank">查看源 .md</a>
       </div>
     </article>
   </div>

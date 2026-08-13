@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>内容范围、证据等级与维护规则 · Nanite Learning Notes</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="reading-progress"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <strong>Nanite Learning Notes</strong>
+        <span>阶段讲解 · 证据归档 · 面试表达</span>
+      </a>
+      <nav class="nav"><a href="index.html">总目录</a>
+<a href="readme.html">README</a>
+<a href="learning-state.html">进度</a>
+<a href="content-scope.html" class="active">证据规则</a>
+<a href="ai-context-card.html">AI 卡</a>
+<a href="hierarchy-memory-layout.html">内存布局</a>
+<a href="aos-vs-soa.html">AoS vs SoA</a>
+<a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="nanite-architecture-overview.html">架构总览</a>
+<a href="index.html#stages">阶段 0–10</a></nav>
+      <button class="nav-toggle" aria-label="菜单">☰</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="toc-side">
+      <h4>本页目录</h4>
+      <ul>
+<li class="toc-h2"><a href="#三层内容必须分开">三层内容必须分开</a></li>
+<li class="toc-h2"><a href="#证据状态">证据状态</a></li>
+<li class="toc-h2"><a href="#当前可信边界">当前可信边界</a></li>
+<li class="toc-h2"><a href="#官方对照入口">官方对照入口</a></li>
+<li class="toc-h2"><a href="#站点维护闭环">站点维护闭环</a></li>
+</ul>
+    </aside>
+    <article class="article">
+      <div class="article-header">
+        <p class="eyebrow">学习笔记</p>
+        <h1>内容范围、证据等级与维护规则</h1>
+        <div class="article-meta">
+          <span class="status-badge">已建立治理基线；内容证据持续补充</span>
+          <a class="src-link" href="source/CONTENT_SCOPE.md" target="_blank">↗ 查看源 .md</a>
+        </div>
+      </div>
+      <div class="article-body">
+        <p>这份说明用于回答三个问题：页面写的是哪个系统、结论由什么证据支持、哪些内容仍不能当成已验证事实。它是站点内容可靠性的维护基线，不替代各阶段的技术讲解。</p>
+<h2 id="三层内容必须分开">三层内容必须分开</h2>
+<table>
+<thead>
+<tr>
+<th>标签</th>
+<th>含义</th>
+<th>可以采用的证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>038 项目事实</strong></td>
+<td>仓库中 <code>038实现虚幻的LOD自动切换逻辑</code> 当前代码和资源实际做了什么</td>
+<td>当前 C++ / HLSL、二进制解析、程序输出、可打开的 RenderDoc 捕获</td>
+</tr>
+<tr>
+<td><strong>UE 5.5.4 对照</strong></td>
+<td>完整 Unreal Engine 5.5.4 Nanite 的概念或实现</td>
+<td>UE 5.5.4 源码、Epic 5.5 文档/发布说明、对应版本的官方演讲</td>
+</tr>
+<tr>
+<td><strong>通用概念</strong></td>
+<td>GPU-driven、BVH、LOD、可见性缓冲等不绑定单一实现的知识</td>
+<td>论文、课程、官方演讲与经过验证的推导</td>
+</tr>
+</tbody>
+</table>
+<p>没有标签的项目路径、资源格式、线程布局和位打包描述，默认只能解释为 <strong>038 项目事实</strong>，不能外推成完整 UE Nanite 的固定实现。完整 UE 的内部结构可能随版本变化；涉及常量、CVar、字段布局或算法分支时，必须注明版本和来源。</p>
+<h2 id="证据状态">证据状态</h2>
+<table>
+<thead>
+<tr>
+<th>状态</th>
+<th>判定标准</th>
+<th>写作要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>已验证</strong></td>
+<td>当前仓库代码/二进制可复算，或有可访问的一手版本化来源</td>
+<td>给出文件、符号、偏移、计算过程或官方链接</td>
+</tr>
+<tr>
+<td><strong>部分验证</strong></td>
+<td>主结论有代码支持，但仍缺运行帧、跨版本源码或边界样本</td>
+<td>明确写出已验证部分和缺口，不使用“完整实现”“完全一致”</td>
+</tr>
+<tr>
+<td><strong>待验证</strong></td>
+<td>只有计划、推断、缩略图或二手描述</td>
+<td>使用“计划”“推断”“待捕获”等措辞，不列入完成项</td>
+</tr>
+<tr>
+<td><strong>已知限制</strong></td>
+<td>当前实现与目标架构存在可定位差异</td>
+<td>说明影响范围；不要把未来设计写成当前能力</td>
+</tr>
+</tbody>
+</table>
+<p>RenderDoc 证据只有在 <code>.rdc</code> 文件实际存在、能打开，并记录了帧号、事件、资源和关键字段时才算“已验证”。PNG 缩略图只能证明曾产生过画面，不能替代事件级捕获。</p>
+<h2 id="当前可信边界">当前可信边界</h2>
+<p>截至本仓库当前版本：</p>
+<ul>
+<li>阶段 1 的 Hierarchy 大小、节点偏移和 <code>RawData</code> 字段布局可由代码与二进制复算。</li>
+<li>阶段 2 的自定义 <code>.nanitemesh</code> 页偏移、Page 6 / Cluster 72 地址推导可复算；这个文件格式不是完整 UE Nanite 的通用磁盘格式。</li>
+<li>阶段 3-10 已完成代码证据讲解，所有 RenderDoc 清单仍属于待执行验收，不能用页面篇幅或目录名替代运行时证据。</li>
+<li><code>015</code> 已建立资源和 Pass 契约，但 HWRaster 的间接绘制与 Visualization Dispatch 当时仍被注释；<code>018</code> 的 PS 无输出、PSO 无 RTV/DSV，因此两者不能列为已产生正确 Nanite 可见结果。</li>
+<li><code>019-036</code> 的 Cluster header 为 8 字节，<code>037-038</code> 扩展为 28 字节；两版文件和 shader 不可混用。最终 HWRaster 还存在先读取 index/position、后判断 <code>VertexID &lt; IndexCount</code> 的越界风险。</li>
+<li><code>ClusterCull.hlsl</code> 当前是单线程串行扫描候选项，只执行基于投影尺度与 <code>LODError</code> 的阈值判断；视锥、HZB、背面锥和实例剔除不属于当前项目的已实现事实。</li>
+<li><code>NodeAndClusterCull.hlsl</code> 当前声明 64 线程但没有使用任何 thread ID，所有 lane 会重复同一循环并竞争相同输出地址；其 t0/t1 只读槽位和 <code>ClusterCull</code> / <code>HWRasterize</code> 的对应槽位还存在 SRV range 与 UAV descriptor 不匹配。</li>
+<li>当前项目只有硬件光栅路径；软件光栅分支仍是占位概念。</li>
+<li>当前可见性缓冲存储 Page/Cluster 标识与深度比较值，不存储 Triangle ID；写入使用 <code>InterlockedMin</code>。</li>
+<li>仓库目前只有 RenderDoc 缩略图，没有可复核的 <code>.rdc</code> 捕获，因此所有阶段的逐事件验证仍待完成。</li>
+<li>W/S 会改变 CPU 侧相机，但 GPU 常量更新仍受手动 Mip 状态条件控制；“只移动相机即可持续自动切换 LOD”目前不能列为已验证能力。</li>
+</ul>
+<h2 id="官方对照入口">官方对照入口</h2>
+<ul>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-virtualized-geometry-in-unreal-engine">Epic：Nanite Virtualized Geometry</a></li>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-technical-details">Epic：Nanite Technical Details</a></li>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-5-5-release-notes">Epic：Unreal Engine 5.5 Release Notes</a></li>
+<li><a href="https://advances.realtimerendering.com/s2021/Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf">SIGGRAPH 2021：Nanite — A Deep Dive</a></li>
+</ul>
+<p>对照官方资料时仍需注意发布日期和引擎版本；概念文档不能自动证明当前仓库已经实现相同功能。</p>
+<h2 id="站点维护闭环">站点维护闭环</h2>
+<p>修改内容后，在 <code>learning_notes</code> 目录执行：</p>
+<div class="codehilite"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements.txt
+python<span class="w"> </span>build_site.py
+python<span class="w"> </span>check_site.py
+</code></pre></div>
+
+<p><code>build_site.py</code> 会验证 Markdown 是否进入目录清单，先在临时目录完成构建，再替换 <code>_site</code>。<code>check_site.py</code> 会检查预期页面、发布后的 Markdown 源文件、本地链接和 HTML 锚点。三张专题 HTML 的源码位于 <code>site_extras/</code>，不得只改 <code>_site/</code> 中的生成副本。</p>
+      </div>
+      <div class="article-footer">
+        <a class="btn primary" href="index.html">← 返回总目录</a>
+        <a class="btn" href="source/CONTENT_SCOPE.md" target="_blank">查看源 .md</a>
+      </div>
+    </article>
+  </div>
+
+  <script src="assets/nav.js"></script>
+</body>
+</html>

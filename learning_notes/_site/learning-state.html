@@ -17,9 +17,13 @@
       </a>
       <nav class="nav"><a href="index.html">总目录</a>
 <a href="readme.html">README</a>
-<a href="learning-state.html">进度</a>
+<a href="learning-state.html" class="active">进度</a>
+<a href="content-scope.html">证据规则</a>
 <a href="ai-context-card.html">AI 卡</a>
+<a href="hierarchy-memory-layout.html">内存布局</a>
+<a href="aos-vs-soa.html">AoS vs SoA</a>
 <a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="nanite-architecture-overview.html">架构总览</a>
 <a href="index.html#stages">阶段 0–10</a></nav>
       <button class="nav-toggle" aria-label="菜单">☰</button>
     </div>
@@ -39,27 +43,26 @@
         <p class="eyebrow">当前学习进度</p>
         <h1>Learning State</h1>
         <div class="article-meta">
-          
-          <a class="src-link" href="../LEARNING_STATE.md" target="_blank">↗ 查看源码 .md</a>
+
+          <a class="src-link" href="source/LEARNING_STATE.md" target="_blank">↗ 查看源 .md</a>
         </div>
       </div>
       <div class="article-body">
         <p>这个文件只记录当前学习进度和下一步。它可以频繁更新。</p>
 <p>稳定规则不要写在这里，写入 <code>AI_CONTEXT_CARD.md</code> 或 <code>AI_LEARNING_PROTOCOL.md</code>。</p>
 <h2 id="当前状态">当前状态</h2>
-<div class="codehilite"><pre><span></span><code>当前阶段：阶段 1 - 006-008 | BVH / Hierarchy 基础
-当前任务：精读 BattleFire 2-4 页中的 BVH / Hierarchy 片段，并以 038 最终工程代码为主线讲解
+<div class="codehilite"><pre><span></span><code>当前阶段：阶段 2 - 009-010 | 叶子节点与分页数据加载（证据收口）
+当前任务：代码与二进制复算已完成；补采可打开的 RenderDoc .rdc，核对真实帧资源绑定和数据变化
 支撑阅读：如果 DX12 / GPU 执行链路不清，先读 learning_notes/DX12_NANITE_FRAMEWORK.md 的相关小节
-下一阶段：阶段 2 - 009-010 | 叶子节点与分页数据加载
+下一阶段：阶段 3 - 011-015 | Nanite 最小 DX12 运行时
 </code></pre></div>
 
 <h2 id="下一步">下一步</h2>
-<div class="codehilite"><pre><span></span><code>1. 读取 learning_notes/stage_01_bvh_hierarchy_basics.md。
-2. 读取 Nanite_Interview_Learning_Plan.md 中阶段 1 小段。
-3. 如遇到 resource / descriptor / command list / GPU pass 执行问题，查 learning_notes/DX12_NANITE_FRAMEWORK.md 对应小节。
-4. 精读 BattleFire 2-4 页里和 BVH / Hierarchy 相关的片段。
-5. 代码证据优先读取 038 最终工程中的 1-3 个关键代码 / Shader 文件；006-008 只做演化对照。
-6. 按“位置、为什么、输入、输出、项目实现、证据、面试表达、小测”推进阶段 1。
+<div class="codehilite"><pre><span></span><code>1. 读取 learning_notes/stage_02_leaf_nodes_and_paged_data.md 的结论卡、自检结果和 RenderDoc 清单。
+2. 在 Windows/DX12 环境生成并保留可打开的 `.rdc`，不要用缩略图替代捕获文件。
+3. 核对 `HierarchyBuffer -&gt; MainAndPostNodeAndClusterBatches -&gt; VisibleClustersSWHW -&gt; HWRasterize` 的绑定和关键值。
+4. 将帧号、事件名、资源名、关键字段和截图位置回填阶段 2；验证完成后再更新状态。
+5. 随后进入阶段 3，读取 learning_notes/stage_03_minimal_dx12_runtime.md。
 </code></pre></div>
 
 <h2 id="使用说明">使用说明</h2>
@@ -75,7 +78,7 @@
       </div>
       <div class="article-footer">
         <a class="btn primary" href="index.html">← 返回总目录</a>
-        <a class="btn" href="../LEARNING_STATE.md" target="_blank">编辑源 .md</a>
+        <a class="btn" href="source/LEARNING_STATE.md" target="_blank">查看源 .md</a>
       </div>
     </article>
   </div>

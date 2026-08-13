@@ -18,8 +18,12 @@
       <nav class="nav"><a href="index.html">总目录</a>
 <a href="readme.html">README</a>
 <a href="learning-state.html">进度</a>
+<a href="content-scope.html">证据规则</a>
 <a href="ai-context-card.html">AI 卡</a>
+<a href="hierarchy-memory-layout.html">内存布局</a>
+<a href="aos-vs-soa.html">AoS vs SoA</a>
 <a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="nanite-architecture-overview.html">架构总览</a>
 <a href="index.html#stages">阶段 0–10</a></nav>
       <button class="nav-toggle" aria-label="菜单">☰</button>
     </div>
@@ -61,11 +65,14 @@
         <h1>阶段 0 - GPU-driven 几何管线与 Nanite 知识体系地图</h1>
         <div class="article-meta">
           <span class="status-badge todo">已建立首版和 BattleFire 目录映射，待结合 GAMES104 视频和 PDF 继续补充证据。</span>
-          <a class="src-link" href="../stage_00_gpu_driven_nanite_map.md" target="_blank">↗ 查看源码 .md</a>
+          <a class="src-link" href="source/stage_00_gpu_driven_nanite_map.md" target="_blank">↗ 查看源 .md</a>
         </div>
       </div>
       <div class="article-body">
-        <h2 id="本阶段目标">本阶段目标</h2>
+        <blockquote>
+<p>范围说明：本页先讲完整 Nanite 的通用架构，再映射到 038 教学项目。038 只实现其中的简化子集；当前 <code>ClusterCull</code> 只有 LOD Error 阈值过滤，只有硬件光栅路径，且没有视锥、HZB、背面锥或软件光栅。项目事实与完整 UE 对照不能混写。</p>
+</blockquote>
+<h2 id="本阶段目标">本阶段目标</h2>
 <p>阶段 0 不深读源码，也不推论文公式。目标是先建立 Nanite 的整体坐标系：</p>
 <ul>
 <li>Nanite 为什么属于 GPU-driven geometry pipeline。</li>
@@ -186,7 +193,7 @@ Karis / Journey / QEM PDF
 <td><code>自动化LOD</code></td>
 <td>阶段 10</td>
 <td><code>036插入ClusterCull的渲染节点</code>、<code>037新的ClusterPageData数据结构</code>、<code>038实现虚幻的LOD自动切换逻辑</code></td>
-<td>这一页收束到自动 LOD：先从 BVH 里输出候选 Cluster，再用 ClusterCull 删除不合适的 Cluster，最终观察距离变化下的 LOD 切换。</td>
+<td>文章目标是从 BVH 输出候选 Cluster，再按误差阈值筛选并观察距离变化；038 的 W/S 常量上传链路仍需修正和实帧验证。</td>
 </tr>
 <tr>
 <td>8/9</td>
@@ -260,7 +267,7 @@ Nanite 是把高精度几何变成可被 GPU 高效筛选、调度和光栅化�
    -&gt;
 根据屏幕误差决定展开节点还是输出候选 Cluster
    -&gt;
-ClusterCull 筛出可见 Cluster
+ClusterCull 进行 Cluster 级筛选
    -&gt;
 VisibleClustersSWHW
    -&gt;
@@ -386,7 +393,7 @@ PDF / 视频 / 文章中的 Visibility Buffer
 </code></pre></div>
 
 <h2 id="renderdoc-验证目标">RenderDoc 验证目标</h2>
-<p>阶段 0 不要求正式分析每个 buffer，只确认最终工程一帧内存在主 pass 链：</p>
+<p>阶段 0 不要求正式分析每个 buffer。以下是下一次抓帧要确认的主 pass 链，不是已完成证据：</p>
 <div class="codehilite"><pre><span></span><code>RasterClear
 -&gt; NodeAndClusterCull
 -&gt; ClusterCull
@@ -395,22 +402,19 @@ PDF / 视频 / 文章中的 Visibility Buffer
 -&gt; SwapChain
 </code></pre></div>
 
-<p>已有抓帧文件：</p>
-<div class="codehilite"><pre><span></span><code>038实现虚幻的LOD自动切换逻辑/_renderdoc_test/Nanite38_keyevent_frame643.rdc
-</code></pre></div>
-
-<p>已有缩略图：</p>
+<p>仓库当前只有缩略图：</p>
 <div class="codehilite"><pre><span></span><code>038实现虚幻的LOD自动切换逻辑/_renderdoc_test/Nanite38_thumb.png
 </code></pre></div>
 
+<p>当前没有可打开、可复核事件和资源的 <code>.rdc</code>。缩略图只能说明产生过画面，不能证明 pass 顺序、资源绑定或字段内容。</p>
 <h2 id="3-分钟面试总述">3 分钟面试总述</h2>
 <div class="codehilite"><pre><span></span><code>Nanite 主要解决的是超高精度几何资产在实时渲染中的细节管理问题。传统方案通常需要美术手工制作多级 LOD，并在运行时按距离切换，这会增加资产制作成本，也很难精细地适配每个像素真正需要的几何细节。
 
 Nanite 的做法是先在离线阶段把高模切成很多小的 Cluster，再把这些 Cluster 组织成多分辨率的 Hierarchy，并把真正的几何数据打包成 Page 或 ClusterPageData。这样运行时就不需要直接处理完整高模，而是可以从层级结构中快速选择当前视角下需要的 Cluster。
 
-运行时每帧会根据相机、投影矩阵和屏幕空间误差遍历 Hierarchy。如果某个节点当前已经足够精细，就输出对应的候选 Cluster；如果不够精细，就继续展开到更细层级。之后 ClusterCull 会进一步筛选可见 Cluster，HWRasterize 会读取 ClusterPageData 中的顶点和索引数据，把结果写入 Visibility Buffer。Visibility Buffer 记录每个像素最终看到的 Cluster 和深度，后续再进入材质解析或可视化阶段。
+在完整架构中，运行时会根据相机、投影矩阵和屏幕空间误差遍历 Hierarchy。如果某个节点当前已经足够精细，就输出对应的候选 Cluster；如果不够精细，就继续展开到更细层级。随后还会进行 Cluster 级可见性判断和光栅路径分类，再把结果写入 Visibility Buffer。038 项目只实现了这条链路的简化版本：层级/Cluster 的误差阈值判断、硬件光栅以及 Page/Cluster 调试标识。
 
-从工程实现角度看，可以把这条链路拆成几个关键模块：Hierarchy 负责层级选择，ClusterPageData 提供实际几何数据，ClusterCull 进一步筛选可见 Cluster，Rasterization 写入 Visibility Buffer，后续再进入材质解析或调试可视化。面试表达里重点讲这些模块之间的输入输出关系，不需要暴露学习目录或阶段编号。
+从工程实现角度看，可以把这条链路拆成几个关键模块：Hierarchy 负责层级选择，ClusterPageData 提供实际几何数据，ClusterCull 负责 Cluster 级筛选，Rasterization 写入 Visibility Buffer，后续再进入材质解析或调试可视化。面试时应先说完整架构，再明确亲自验证的是哪个简化子集，不把项目原型包装成完整 UE 实现。
 </code></pre></div>
 
 <h2 id="坑点与应对">坑点与应对</h2>
@@ -444,7 +448,7 @@ Nanite 的做法是先在离线阶段把高模切成很多小的 Cluster，再�
 <ol start="3">
 <li>运行时为什么不直接遍历所有 Cluster？</li>
 </ol>
-<p>因为高模切分后 Cluster 数量可能非常大，逐个处理会让 culling、LOD selection 和绘制准备成本失控。Hierarchy 允许运行时先判断粗粒度节点，再根据视锥、屏幕误差等条件决定继续展开还是停止并输出候选 Cluster，从而避免遍历所有最细粒度 Cluster。</p>
+<p>因为高模切分后 Cluster 数量可能非常大，逐个处理会让 culling、LOD selection 和绘制准备成本失控。Hierarchy 允许运行时先判断粗粒度节点，再根据屏幕误差等条件决定继续展开还是停止并输出候选 Cluster；完整实现还会结合更多可见性条件。038 当前只可直接证明误差选择，不能声称已经实现视锥或遮挡剔除。</p>
 <ol start="4">
 <li><code>VisBuffer64</code> 为什么不是最终颜色 Buffer？</li>
 </ol>
@@ -462,7 +466,7 @@ Nanite 的做法是先在离线阶段把高模切成很多小的 Cluster，再�
       </div>
       <div class="article-footer">
         <a class="btn primary" href="index.html">← 返回总目录</a>
-        <a class="btn" href="../stage_00_gpu_driven_nanite_map.md" target="_blank">编辑源 .md</a>
+        <a class="btn" href="source/stage_00_gpu_driven_nanite_map.md" target="_blank">查看源 .md</a>
       </div>
     </article>
   </div>

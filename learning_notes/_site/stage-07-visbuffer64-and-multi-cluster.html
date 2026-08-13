@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>阶段 7 - 023-025 | VisBuffer64 与多 Cluster · Nanite Learning Notes</title>
+  <title>阶段 7 - 023-025 | VisBuffer64、可视化与多 Cluster · Nanite Learning Notes</title>
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
@@ -18,8 +18,12 @@
       <nav class="nav"><a href="index.html">总目录</a>
 <a href="readme.html">README</a>
 <a href="learning-state.html">进度</a>
+<a href="content-scope.html">证据规则</a>
 <a href="ai-context-card.html">AI 卡</a>
+<a href="hierarchy-memory-layout.html">内存布局</a>
+<a href="aos-vs-soa.html">AoS vs SoA</a>
 <a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="nanite-architecture-overview.html">架构总览</a>
 <a href="index.html#stages">阶段 0–10</a></nav>
       <button class="nav-toggle" aria-label="菜单">☰</button>
     </div>
@@ -29,85 +33,424 @@
     <aside class="toc-side">
       <h4>本页目录</h4>
       <ul>
-<li class="toc-h2"><a href="#模块定位">模块定位</a></li>
-<li class="toc-h2"><a href="#为什么需要它">为什么需要它</a></li>
-<li class="toc-h2"><a href="#输入">输入</a></li>
-<li class="toc-h2"><a href="#输出">输出</a></li>
-<li class="toc-h2"><a href="#项目实现">项目实现</a></li>
-<li class="toc-h2"><a href="#小架构图">小架构图</a></li>
-<li class="toc-h2"><a href="#renderdoc-验证">RenderDoc 验证</a></li>
-<li class="toc-h2"><a href="#1-分钟面试表达">1 分钟面试表达</a></li>
-<li class="toc-h2"><a href="#常见追问">常见追问</a></li>
+<li class="toc-h2"><a href="#本阶段结论卡">本阶段结论卡</a></li>
+<li class="toc-h2"><a href="#1-visibility-buffer-解决什么问题">1. Visibility Buffer 解决什么问题</a></li>
+<li class="toc-h2"><a href="#2-为什么选择-64-位像素">2. 为什么选择 64 位像素</a></li>
+<li class="toc-h2"><a href="#3-023第一次写-visbuffer-的真实格式">3. 023：第一次写 VisBuffer 的真实格式</a></li>
+<li class="toc-h2"><a href="#4-几何-id-为什么加一">4. 几何 ID 为什么加一</a></li>
+<li class="toc-h2"><a href="#5-023-的普通-uav-写为何不等于可见性选择">5. 023 的普通 UAV 写为何不等于可见性选择</a></li>
+<li class="toc-h2"><a href="#6-024-的证据缺口必须如实记录">6. 024 的证据缺口必须如实记录</a></li>
+<li class="toc-h2"><a href="#7-025-的可视化-pass">7. 025 的可视化 Pass</a></li>
+<li class="toc-h2 toc-h3"><a href="#71-读取历史布局">7.1 读取历史布局</a></li>
+<li class="toc-h2 toc-h3"><a href="#72-id-转调试色">7.2 ID 转调试色</a></li>
+<li class="toc-h2 toc-h3"><a href="#73-单线程全屏循环">7.3 单线程全屏循环</a></li>
+<li class="toc-h2"><a href="#8-025多个-cluster-如何进入一个-draw">8. 025：多个 Cluster 如何进入一个 Draw</a></li>
+<li class="toc-h2"><a href="#9-svinstanceid-与-svvertexid-的二维映射">9. SV_InstanceID 与 SV_VertexID 的二维映射</a></li>
+<li class="toc-h2"><a href="#10-多-cluster-不等于最终可见-cluster">10. 多 Cluster 不等于最终可见 Cluster</a></li>
+<li class="toc-h2"><a href="#11-最终-038-visbuffer-的精确格式">11. 最终 038 VisBuffer 的精确格式</a></li>
+<li class="toc-h2"><a href="#12-为什么完整-visibility-buffer-需要-triangle-instance">12. 为什么完整 Visibility Buffer 需要 Triangle / Instance</a></li>
+<li class="toc-h2"><a href="#13-原子操作解决什么不解决什么">13. 原子操作解决什么、不解决什么</a></li>
+<li class="toc-h2"><a href="#14-尺寸不一致对可视化的影响">14. 尺寸不一致对可视化的影响</a></li>
+<li class="toc-h2"><a href="#15-renderdoc-验证任务">15. RenderDoc 验证任务</a></li>
+<li class="toc-h2 toc-h3"><a href="#151-023-历史写入">15.1 023 历史写入</a></li>
+<li class="toc-h2 toc-h3"><a href="#152-025-多-cluster">15.2 025 多 Cluster</a></li>
+<li class="toc-h2 toc-h3"><a href="#153-038-最终格式">15.3 038 最终格式</a></li>
+<li class="toc-h2"><a href="#16-高频误区纠正">16. 高频误区纠正</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-1023-已经正确解决遮挡">误区 1：023 已经正确解决遮挡</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-2023-与-038-的-64-位布局相同">误区 2：023 与 038 的 64 位布局相同</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-3025-的彩色结果是材质">误区 3：025 的彩色结果是材质</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-4executeindirect-表示-cpu-完全不参与渲染">误区 4：ExecuteIndirect 表示 CPU 完全不参与渲染</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-5visbuffer-有-pagecluster-就足够恢复完整材质">误区 5：VisBuffer 有 Page/Cluster 就足够恢复完整材质</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-6学习计划中的-024-可以当源码证据">误区 6：学习计划中的 024 可以当源码证据</a></li>
+<li class="toc-h2"><a href="#17-面试表达">17. 面试表达</a></li>
+<li class="toc-h2 toc-h3"><a href="#10-秒版">10 秒版</a></li>
+<li class="toc-h2 toc-h3"><a href="#1-分钟版">1 分钟版</a></li>
+<li class="toc-h2"><a href="#18-常见追问与参考回答">18. 常见追问与参考回答</a></li>
+<li class="toc-h2 toc-h3"><a href="#q1visibility-buffer-为什么能减少材质浪费">Q1：Visibility Buffer 为什么能减少材质浪费？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q2为什么-depth-与-id-必须一次原子更新">Q2：为什么 depth 与 ID 必须一次原子更新？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q3instancecount-从哪里来">Q3：InstanceCount 从哪里来？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q4为什么颜色只-hash-cluster不-hash-page">Q4：为什么颜色只 hash cluster，不 hash page？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q5透明几何能直接用原子最小解决吗">Q5：透明几何能直接用原子最小解决吗？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q6如何升级为材质解析">Q6：如何升级为材质解析？</a></li>
+<li class="toc-h2"><a href="#19-自测题">19. 自测题</a></li>
+<li class="toc-h2"><a href="#20-延伸资料">20. 延伸资料</a></li>
 </ul>
     </aside>
     <article class="article">
       <div class="article-header">
         <p class="eyebrow">阶段 7 笔记</p>
-        <h1>阶段 7 - 023-025 | VisBuffer64 与多 Cluster</h1>
+        <h1>阶段 7 - 023-025 | VisBuffer64、可视化与多 Cluster</h1>
         <div class="article-meta">
-          <span class="status-badge todo">待讲解。</span>
-          <a class="src-link" href="../stage_07_visbuffer64_and_multi_cluster.md" target="_blank">↗ 查看源码 .md</a>
+          <span class="status-badge partial">已完成代码证据与专业讲解；RenderDoc 实帧验证待完成。</span>
+          <a class="src-link" href="source/stage_07_visbuffer64_and_multi_cluster.md" target="_blank">↗ 查看源 .md</a>
         </div>
       </div>
       <div class="article-body">
-        <h2 id="模块定位">模块定位</h2>
-<div class="codehilite"><pre><span></span><code>建立 Nanite 可见性缓冲，而不是直接输出颜色。
-</code></pre></div>
-
-<h2 id="为什么需要它">为什么需要它</h2>
-<p>Nanite 先解决“每个像素看见哪个几何单元”，再进入后续材质或可视化阶段。多个 Cluster 竞争同一个像素时，需要通过深度比较和原子操作保留最前面的记录。</p>
-<h2 id="输入">输入</h2>
-<div class="codehilite"><pre><span></span><code>多个 Cluster 的光栅化结果
-depth
-cluster id / visible id
-</code></pre></div>
-
-<h2 id="输出">输出</h2>
-<div class="codehilite"><pre><span></span><code>VisBuffer64
-</code></pre></div>
-
-<p>它不是最终颜色 buffer，而是中间可见性结果。</p>
-<h2 id="项目实现">项目实现</h2>
-<div class="codehilite"><pre><span></span><code>023标记VisBuffer64/Res/Shader/HWRasterize.hlsl
-024完成VisBuffer64的可视化/Res/Shader/Visualization.hlsl
-025支持多个Cluster的渲染/Res/Shader/HWRasterize.hlsl
-038实现虚幻的LOD自动切换逻辑/Nanite.cpp
-</code></pre></div>
-
-<h2 id="小架构图">小架构图</h2>
-<div class="codehilite"><pre><span></span><code>HWRasterize
-   |
-   | depth + cluster id
-   v
-VisBuffer64
-   |
-   v
-Visualization / Material Resolve
-</code></pre></div>
-
-<h2 id="renderdoc-验证">RenderDoc 验证</h2>
-<p>待补充：</p>
-<div class="codehilite"><pre><span></span><code>在 RasterClear 后查看 VisBuffer64 初始化。
-在 HWRasterize 后查看 VisBuffer64 被写入。
-在 Visualization 后查看 VisualizeBuffer 变成彩色调试结果。
-</code></pre></div>
-
-<h2 id="1-分钟面试表达">1 分钟面试表达</h2>
-<div class="codehilite"><pre><span></span><code>VisBuffer64 是 64 位 Visibility Buffer，可以把深度和可见几何标识打包在一起。它让 Nanite 先解决“每个像素最终看见谁”，而不是直接输出颜色。后续可视化或材质解析阶段再读取这个可见性结果，因此 VisBuffer64 是几何可见性阶段和后续显示或 shading 阶段之间的中间结果。
-</code></pre></div>
-
-<h2 id="常见追问">常见追问</h2>
+        <h2 id="本阶段结论卡">本阶段结论卡</h2>
+<p>023-025 把阶段 6 的“真实 Cluster 能进入硬件光栅器”扩展成三件事：</p>
 <ol>
-<li>为什么 VisBuffer64 不是最终颜色 buffer？</li>
-<li>64 位里通常可以存哪些信息？</li>
-<li>为什么多个 Cluster 竞争同一像素时需要原子操作？</li>
-<li><code>InterlockedMin</code> 在这里解决什么问题？</li>
-<li>VisualizationPass 读取 VisBuffer64 后做了什么？</li>
+<li>Pixel Shader 把几何身份写入 <code>VisBuffer64</code>；</li>
+<li>Compute Shader 把内部身份解码成可观察的 Cluster 调试色；</li>
+<li>一个 <code>ExecuteIndirect</code> 通过 <code>InstanceCount</code> 绘制多个 Cluster。</li>
 </ol>
+<p>但这个阶段还没有正确的深度可见性：023/025 对同一像素使用普通 UAV 赋值，多个片元竞争时是数据竞争；没有每帧 Clear，也没有保存 triangle/instance identity。028 才加入深度 + 原子最小值。</p>
+<p>一句话心智模型：</p>
+<div class="codehilite"><pre><span></span><code>visibleCluster[SV_InstanceID]
+        ↓ page + cluster
+ClusterPageData + SV_VertexID
+        ↓ triangle coverage
+PS 写 geometry ID
+        ↓
+VisBuffer64 → Visualization hash color → SwapChain
+</code></pre></div>
+
+<h2 id="1-visibility-buffer-解决什么问题">1. Visibility Buffer 解决什么问题</h2>
+<p>传统 forward/deferred 几何 Pass 往往在光栅时直接运行材质 shader，写颜色或 GBuffer。Visibility Buffer 把工作拆成：</p>
+<div class="codehilite"><pre><span></span><code>阶段 A：确定每像素由哪个几何图元可见
+阶段 B：根据几何身份重新读取属性并做材质求值
+</code></pre></div>
+
+<p>好处是把可见性与材质解耦：几何光栅阶段不需要不断切换复杂材质，只写紧凑身份；真正可见的像素再做材质工作。</p>
+<p>当前项目只实现调试子集：阶段 B 不做材质解析，只把 Cluster ID 哈希成颜色。因此它能解释 Visibility Buffer 的数据流，但不是完整 Nanite material resolve。</p>
+<h2 id="2-为什么选择-64-位像素">2. 为什么选择 64 位像素</h2>
+<p>最终 038 将一个像素组织成：</p>
+<div class="codehilite"><pre><span></span><code>63                              32 31                         0
++--------------------------------+----------------------------+
+| asuint(depth)                  | packed geometry ID         |
++--------------------------------+----------------------------+
+</code></pre></div>
+
+<p>一次 64 位原子比较即可同时选出最近深度并保留 winner 的几何身份。</p>
+<p>DX12 资源由 <code>Nanite.cpp</code> 创建为：</p>
+<div class="codehilite"><pre><span></span><code>DXGI_FORMAT_R32G32_UINT
+</code></pre></div>
+
+<p>HLSL 通过：</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">RWTexture2D</span><span class="o">&lt;</span><span class="n">uint64_t</span><span class="o">&gt;</span>
+</code></pre></div>
+
+<p>访问同一个 64 位 texel。RenderDoc 中常以两个 32 位 channel 展示，因此必须明确哪个是高位、哪个是低位，不能把资源查看器的 <code>x/y</code> 显示顺序直接当成逻辑打包顺序。</p>
+<h2 id="3-023第一次写-visbuffer-的真实格式">3. 023：第一次写 VisBuffer 的真实格式</h2>
+<p>代码入口：<code>023标记VisBuffer64/Res/Shader/HWRasterize.hlsl:46-53</code>。</p>
+<p>VS 对固定 Page 0 / Cluster 0 设置：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">packedId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">pageIndex</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">8</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="p">(</span><span class="n">clusterIndex</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">);</span>
+</code></pre></div>
+
+<p>PS 执行：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">VisBuffer64</span><span class="p">[</span><span class="n">screenCoord</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">uint64_t</span><span class="p">(</span><span class="n">packedId</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">32</span>
+<span class="w">                         </span><span class="o">|</span><span class="w"> </span><span class="mh">0x00000000FFFFFFFF</span><span class="p">;</span>
+</code></pre></div>
+
+<p>所以 023 的布局是：</p>
+<div class="codehilite"><pre><span></span><code>高 32 位 → packed Page/Cluster ID
+低 32 位 → 固定 0xFFFFFFFF
+</code></pre></div>
+
+<p>它和 028/038 的最终布局正好不同。最终版把 <strong>depth 放高位、ID 放低位</strong>，以便对整个 64 位值执行 <code>InterlockedMin</code>。</p>
+<p>因此解析历史帧时必须先确认版本：</p>
+<table>
+<thead>
+<tr>
+<th>版本</th>
+<th>高 32 位</th>
+<th>低 32 位</th>
+<th>写入方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>023-026</td>
+<td>Page/Cluster ID</td>
+<td><code>0xFFFFFFFF</code></td>
+<td>普通赋值</td>
+</tr>
+<tr>
+<td>028-038</td>
+<td><code>asuint(depth)</code></td>
+<td>Page/Cluster ID</td>
+<td><code>InterlockedMin</code></td>
+</tr>
+</tbody>
+</table>
+<p>用最终解码器解释 023 数据会得到完全错误的结论。</p>
+<h2 id="4-几何-id-为什么加一">4. 几何 ID 为什么加一</h2>
+<p>项目编码：</p>
+<div class="codehilite"><pre><span></span><code>packedId = ((pageIndex + 1) &lt;&lt; 8) | (clusterIndex + 1)
+</code></pre></div>
+
+<p>这样 <code>packedId == 0</code> 可以保留给背景/空像素，而合法 Page 0 / Cluster 0 不会被误认为空值。</p>
+<p>解码逻辑是：</p>
+<div class="codehilite"><pre><span></span><code>pageIndex    = (packedId &gt;&gt; 8) - 1
+clusterIndex = (packedId &amp; 0xFF) - 1
+</code></pre></div>
+
+<p>但低 8 位意味着一个隐含约束：</p>
+<div class="codehilite"><pre><span></span><code>clusterIndex + 1 必须 &lt;= 255
+</code></pre></div>
+
+<p>否则 cluster bits 会溢出并污染 page 部分。当前 Page 内偏移设计本身也用低 8 位编码 cluster offset，适合当前样本；扩展格式时必须显式验证上限。</p>
+<h2 id="5-023-的普通-uav-写为何不等于可见性选择">5. 023 的普通 UAV 写为何不等于可见性选择</h2>
+<p>多个三角形可能覆盖同一像素。023 的 PS 使用普通赋值：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">VisBuffer64</span><span class="p">[</span><span class="n">screenCoord</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">value</span><span class="p">;</span>
+</code></pre></div>
+
+<p>这没有定义“近的赢”或“远的赢”。并行片元同时写同一地址时，最终值依赖执行时序，是数据竞争。</p>
+<p>即使只有单 Cluster，也可能有：</p>
+<ul>
+<li>模型自身重叠；</li>
+<li>前后表面覆盖同一像素；</li>
+<li>相邻三角形边界产生相同 pixel coverage；</li>
+<li>背面剔除设置与 winding 不匹配。</li>
+</ul>
+<p>因此 023 只能验证“某些被光栅的像素会收到 ID”，不能验证最终可见面正确。</p>
+<h2 id="6-024-的证据缺口必须如实记录">6. 024 的证据缺口必须如实记录</h2>
+<p>学习计划将 024 标记为“完成 VisBuffer64 的可视化”，但当前仓库顶层不存在 <code>024...</code> 演化目录。不能引用一个不存在的历史文件做代码证据。</p>
+<p>可核对的事实是：</p>
+<ul>
+<li>023 的 <code>Visualization.hlsl</code> 仍是空函数，C++ Dispatch 也被注释；</li>
+<li>025 的 <code>Visualization.hlsl</code> 已经具有解码和颜色写入；</li>
+<li>因此“可视化在 023 与 025 之间完成”可以确认，具体 024 的中间源码在当前 checkout 中不可审计。</li>
+</ul>
+<p>这也是专业文档维护的一条规则：历史目录名和学习计划不是源码证据；缺文件时必须标记证据缺口，不能自行补造过程。</p>
+<h2 id="7-025-的可视化-pass">7. 025 的可视化 Pass</h2>
+<p><code>025支持多个Cluster的渲染/Res/Shader/Visualization.hlsl</code> 执行三步。</p>
+<h3 id="71-读取历史布局">7.1 读取历史布局</h3>
+<p>025 使用：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">packedData</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="kt">uint</span><span class="p">)</span><span class="n">pixelValue</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">32</span><span class="p">;</span>
+</code></pre></div>
+
+<p>其意图是取高 32 位的几何 ID。由于 cast 与 shift 的精确结合方式可读性差，专业写法应使用清晰的 64 位移位再截断：</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">uint</span><span class="w"> </span><span class="n">packedData</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kt">uint</span><span class="p">(</span><span class="n">pixelValue</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">32</span><span class="p">);</span>
+</code></pre></div>
+
+<p>这样避免先截断低 32 位后再右移的歧义。</p>
+<h3 id="72-id-转调试色">7.2 ID 转调试色</h3>
+<p><code>MurmurMix</code> 对 cluster index 做整数混合，取三个 byte 作为 RGB，再执行：</p>
+<div class="codehilite"><pre><span></span><code>Result = Result × 0.8 + 0.2
+</code></pre></div>
+
+<p>把颜色整体抬亮，便于区分相邻 Cluster。</p>
+<p>这不是材质色，也不是法线/LOD 颜色。它只回答：</p>
+<blockquote>
+<p>相邻像素最终记录的是不是同一个 Cluster ID？</p>
+</blockquote>
+<h3 id="73-单线程全屏循环">7.3 单线程全屏循环</h3>
+<p>025 <code>Visualization.hlsl</code> 是 <code>[numthreads(1,1,1)]</code>，内部循环 <code>1399 × 479</code>；C++ 只 <code>Dispatch(1,1,1)</code>。</p>
+<p>它和 027 的早期 Clear 一样，是串行正确性原型。最终 038 改为 <code>[numthreads(8,8,1)]</code>，按像素并行执行。</p>
+<h2 id="8-025多个-cluster-如何进入一个-draw">8. 025：多个 Cluster 如何进入一个 Draw</h2>
+<p><code>025.../ClusterSelection.hlsl:155-189</code> 找到目标层级的所有 leaf 后，向 Buffer 追加：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">OutMainAndPostNodeAndClusterBatches</span><span class="p">.</span><span class="n">Store2</span><span class="p">(</span>
+<span class="w">    </span><span class="n">clusterOffset</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span>
+<span class="w">    </span><span class="kt">uint2</span><span class="p">(</span><span class="n">pageIndex</span><span class="p">,</span><span class="w"> </span><span class="n">localClusterIndex</span><span class="p">));</span>
+</code></pre></div>
+
+<p>每项 8 字节：</p>
+<div class="codehilite"><pre><span></span><code>uint2.x = pageIndex
+uint2.y = clusterIndex within page
+</code></pre></div>
+
+<p>随后写 DrawArgs：</p>
+<div class="codehilite"><pre><span></span><code>uint4(384, totalClusterCount, 0, 0)
+</code></pre></div>
+
+<p>C++ <code>HardwareRasterization.cpp:172-180</code> 创建 <code>D3D12_INDIRECT_ARGUMENT_TYPE_DRAW</code> Command Signature，stride 为 16 字节；<code>HardwareRasterization.cpp:202</code> 调用 <code>ExecuteIndirect</code>。</p>
+<p>这形成真正的 GPU-driven 接力：</p>
+<div class="codehilite"><pre><span></span><code>Compute Cull/Selection
+    ├─ 写 visible cluster uint2 list
+    └─ 写 D3D12_DRAW_ARGUMENTS
+                 ↓ 不读回 CPU
+ExecuteIndirect
+                 ↓
+SV_InstanceID 索引 uint2 list
+</code></pre></div>
+
+<h2 id="9-svinstanceid-与-svvertexid-的二维映射">9. <code>SV_InstanceID</code> 与 <code>SV_VertexID</code> 的二维映射</h2>
+<p>025 HWRaster VS：</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">uint2</span><span class="w"> </span><span class="n">packedCluster</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">list</span><span class="p">.</span><span class="n">Load2</span><span class="p">(</span><span class="nd">SV_InstanceID</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">8</span><span class="p">);</span>
+</code></pre></div>
+
+<p>然后：</p>
+<div class="codehilite"><pre><span></span><code>SV_InstanceID
+    → 第几个可见 Cluster
+    → (pageIndex, clusterIndex)
+
+SV_VertexID
+    → 该 Cluster 的第几个 index entry
+    → vertex index
+    → position
+</code></pre></div>
+
+<p>如果 <code>InstanceCount = N</code>，固定功能管线逻辑上运行 N 份 384 顶点实例。实际每 Cluster 的 <code>IndexCount</code> 可以更小；当前 shader 存在阶段 6 已记录的边界判断晚于 Load 的越界风险。</p>
+<h2 id="10-多-cluster-不等于最终可见-cluster">10. 多 Cluster 不等于最终可见 Cluster</h2>
+<p>025 的列表更准确地说是“目标 Mip 的绘制 Cluster 列表”。它尚未执行：</p>
+<ul>
+<li>Frustum culling；</li>
+<li>HZB occlusion；</li>
+<li>backface cone culling；</li>
+<li>instance culling；</li>
+<li>Cluster 屏幕误差二次过滤；</li>
+<li>HW/SW raster bin 分类。</li>
+</ul>
+<p>而且由于 PS 没有原子深度，<code>VisBuffer64</code> 的 winner 也不可靠。</p>
+<p>因此不能把变量名 <code>MainAndPostNodeAndClusterBatches</code> 或“多个 Cluster”外推成完整 Nanite 可见性系统。</p>
+<h2 id="11-最终-038-visbuffer-的精确格式">11. 最终 038 VisBuffer 的精确格式</h2>
+<p>最终 <code>HWRasterize.hlsl:74-83</code> 写：</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">uint</span><span class="w"> </span><span class="n">uintz</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">asuint</span><span class="p">(</span><span class="n">In</span><span class="p">.</span><span class="n">Position</span><span class="p">.</span><span class="n">z</span><span class="p">);</span>
+<span class="kt">uint</span><span class="w"> </span><span class="n">packedId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">((</span><span class="n">pageIndex</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">8</span><span class="p">)</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="p">(</span><span class="n">clusterIndex</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">);</span>
+<span class="n">uint64_t</span><span class="w"> </span><span class="n">value</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">uint64_t</span><span class="p">(</span><span class="n">uintz</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">32</span><span class="p">)</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">packedId</span><span class="p">;</span>
+<span class="nb">InterlockedMin</span><span class="p">(</span><span class="n">VisBuffer64</span><span class="p">[</span><span class="n">screenCoord</span><span class="p">],</span><span class="w"> </span><span class="n">value</span><span class="p">);</span>
+</code></pre></div>
+
+<p>最终 <code>RasterClear.hlsl:25</code> 初始化：</p>
+<div class="codehilite"><pre><span></span><code>0xFFFFFFFF00000000
+</code></pre></div>
+
+<p>最终 <code>Visualization.hlsl:30-38</code>：</p>
+<div class="codehilite"><pre><span></span><code>读取低 32 位
+packedData == 0 → 背景黑
+否则解码 Page/Cluster
+按 clusterIndex 生成调试色
+</code></pre></div>
+
+<p>当前低 32 位不包含：</p>
+<ul>
+<li>triangle ID；</li>
+<li>instance ID；</li>
+<li>material ID；</li>
+<li>view ID；</li>
+<li>barycentric coordinates。</li>
+</ul>
+<p>这意味着当前结果足以区分 Cluster，却不足以独立完成每像素材质属性恢复。</p>
+<h2 id="12-为什么完整-visibility-buffer-需要-triangle-instance">12. 为什么完整 Visibility Buffer 需要 Triangle / Instance</h2>
+<p>若要在后续材质 Pass 中恢复像素属性，通常至少需要定位：</p>
+<div class="codehilite"><pre><span></span><code>哪个实例
+  → 哪个 Cluster / triangle
+    → 三个 vertex indices
+      → 三个 positions / UV / normal
+        → 屏幕空间重建 barycentrics
+          → 插值属性并计算材质
+</code></pre></div>
+
+<p>只有 Page/Cluster 还不知道 Cluster 内是哪一个三角形覆盖该像素。当前项目不做材质解析，所以省略了这部分。</p>
+<p>原始 SIGGRAPH 2021 演讲把 visibility 结果概括为 depth、instance identity 和 triangle identity，并在后续阶段重新加载三角形与属性。本项目只是保留了这一架构思想的调试切片。</p>
+<h2 id="13-原子操作解决什么不解决什么">13. 原子操作解决什么、不解决什么</h2>
+<p><code>InterlockedMin</code> 解决：</p>
+<ul>
+<li>多个不透明片元对同一像素的并发 winner 选择；</li>
+<li>depth 与 ID 的一致原子更新；</li>
+<li>相同 depth 时由 ID 提供确定 tie-break。</li>
+</ul>
+<p>它不解决：</p>
+<ul>
+<li>透明排序与 blending；</li>
+<li>MSAA sample 级身份；</li>
+<li>alpha-masked material 的 coverage；</li>
+<li>depth NaN/负值/映射错误；</li>
+<li>缺少 triangle/instance identity；</li>
+<li>UAV 越界或 ID 位数溢出；</li>
+<li>64 位原子硬件能力与性能差异。</li>
+</ul>
+<h2 id="14-尺寸不一致对可视化的影响">14. 尺寸不一致对可视化的影响</h2>
+<p>最终 <code>VisBuffer64</code> 是 <code>1400 × 480</code>，<code>VisualizationBuffer</code> 是 <code>1399 × 479</code>。038 <code>Visualization.hlsl</code> 使用后者尺寸做边界：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">DispatchThreadID</span><span class="p">.</span><span class="n">xy</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="kt">uint2</span><span class="p">(</span><span class="mi">1399</span><span class="p">,</span><span class="mi">479</span><span class="p">))</span><span class="w"> </span><span class="k">return</span><span class="p">;</span>
+</code></pre></div>
+
+<p>所以最后一列和最后一行 VisBuffer 不会写入 VisualizationBuffer。这避免了对小纹理越界，却让调试图少一圈像素。</p>
+<p>正确方案应统一资源尺寸并从常量/资源查询，而不是在不同 shader 中分别硬编码。</p>
+<h2 id="15-renderdoc-验证任务">15. RenderDoc 验证任务</h2>
+<p>仓库目前没有可打开的 <code>.rdc</code>，以下是待执行验收。</p>
+<h3 id="151-023-历史写入">15.1 023 历史写入</h3>
+<ol>
+<li>定位 HWRasterize Draw；</li>
+<li>检查 PS UAV 为 <code>R32G32_UINT</code>；</li>
+<li>选择一个被覆盖像素；</li>
+<li>验证高 32 位为 <code>(page+1)&lt;&lt;8 | (cluster+1)</code>；</li>
+<li>验证低 32 位为 <code>0xFFFFFFFF</code>；</li>
+<li>明确记录这是普通写，不具备深度正确性。</li>
+</ol>
+<h3 id="152-025-多-cluster">15.2 025 多 Cluster</h3>
+<ol>
+<li>查看 DrawArgs 的 <code>InstanceCount</code>；</li>
+<li>在候选 Buffer 中检查前 5 个 <code>uint2</code>；</li>
+<li>在 Mesh Viewer 切换 instance，确认 page/cluster 与位置变化；</li>
+<li>检查 Visualization 的单线程 Dispatch；</li>
+<li>验证颜色只由 cluster index 决定。</li>
+</ol>
+<h3 id="153-038-最终格式">15.3 038 最终格式</h3>
+<ol>
+<li>RasterClear 后检查 <code>FFFFFFFF:00000000</code>；</li>
+<li>HWRaster 后选一个遮挡像素；</li>
+<li>解码高 32 位 float depth、低 32 位 Page/Cluster；</li>
+<li>用 Pixel History / shader debug 核对最小 depth winner；</li>
+<li>Visualization 后确认背景为黑，非空 Cluster 颜色稳定；</li>
+<li>检查最后一行/列未可视化的尺寸差异。</li>
+</ol>
+<p>建议截图：</p>
+<div class="codehilite"><pre><span></span><code>stage07_01_023_packed_layout.png
+stage07_02_indirect_args.png
+stage07_03_visible_cluster_list.png
+stage07_04_instance_mesh_view.png
+stage07_05_038_atomic_winner.png
+stage07_06_visualization_bounds.png
+</code></pre></div>
+
+<h2 id="16-高频误区纠正">16. 高频误区纠正</h2>
+<h3 id="误区-1023-已经正确解决遮挡">误区 1：023 已经正确解决遮挡</h3>
+<p>错误。它是无原子的普通 UAV 写，winner 未定义。</p>
+<h3 id="误区-2023-与-038-的-64-位布局相同">误区 2：023 与 038 的 64 位布局相同</h3>
+<p>错误。023 的 ID 在高位；038 的 depth 在高位。</p>
+<h3 id="误区-3025-的彩色结果是材质">误区 3：025 的彩色结果是材质</h3>
+<p>错误。它只是对 Cluster index 做整数 hash 的调试色。</p>
+<h3 id="误区-4executeindirect-表示-cpu-完全不参与渲染">误区 4：<code>ExecuteIndirect</code> 表示 CPU 完全不参与渲染</h3>
+<p>错误。CPU 仍创建资源、录制 Pass、绑定管线并提交命令；只是可见数量不需要 CPU 读回，也不由 CPU 逐 Cluster 发 Draw。</p>
+<h3 id="误区-5visbuffer-有-pagecluster-就足够恢复完整材质">误区 5：VisBuffer 有 Page/Cluster 就足够恢复完整材质</h3>
+<p>错误。还缺 instance/triangle 等定位信息和材质/属性数据。</p>
+<h3 id="误区-6学习计划中的-024-可以当源码证据">误区 6：学习计划中的 024 可以当源码证据</h3>
+<p>错误。当前仓库没有 024 目录，只能按 023 与 025 的可见差异描述演化。</p>
+<h2 id="17-面试表达">17. 面试表达</h2>
+<h3 id="10-秒版">10 秒版</h3>
+<div class="codehilite"><pre><span></span><code>023-025 把 Cluster 光栅结果写进 64 位 VisBuffer，再用 compute shader 按 Cluster ID 生成调试色，并由 GPU 写的 InstanceCount 通过 ExecuteIndirect 一次绘制多个 Cluster；这一阶段仍是无深度的普通 UAV 写，028 才加入原子最近片元竞争。
+</code></pre></div>
+
+<h3 id="1-分钟版">1 分钟版</h3>
+<div class="codehilite"><pre><span></span><code>这个阶段建立 Visibility Buffer 的最小数据接力。023 在 PS 中写入 Page/Cluster ID，但历史布局是 ID 在高 32 位、低位固定 FFFFFFFF，而且是普通 UAV 赋值，所以有遮挡时存在竞争，不能叫正确可见性。025 的 Compute Shader 解码 ID，用 Murmur hash 给 Cluster 着色；同时 ClusterSelection 输出 uint2(pageIndex, clusterIndex) 列表和 16 字节 D3D12_DRAW_ARGUMENTS，HWRaster 用 ExecuteIndirect，SV_InstanceID 选择 Cluster，SV_VertexID 选择 Cluster 内索引。最终 038 才改成高位 depth、低位 ID，用 InterlockedMin 保留最近片元。当前 ID 没有 triangle 或 instance，调试可视化也不是材质解析。
+</code></pre></div>
+
+<h2 id="18-常见追问与参考回答">18. 常见追问与参考回答</h2>
+<h3 id="q1visibility-buffer-为什么能减少材质浪费">Q1：Visibility Buffer 为什么能减少材质浪费？</h3>
+<p>它先以简单 shader 决定每像素可见几何，复杂材质只对 winner 求值，避免对被遮挡片元反复运行材质并减少光栅阶段的材质切换。</p>
+<h3 id="q2为什么-depth-与-id-必须一次原子更新">Q2：为什么 depth 与 ID 必须一次原子更新？</h3>
+<p>如果 depth 和 ID 分开写，可能出现 depth 来自片元 A、ID 来自片元 B 的撕裂组合。64 位原子比较保证 winner 的两部分一致。</p>
+<h3 id="q3instancecount-从哪里来">Q3：<code>InstanceCount</code> 从哪里来？</h3>
+<p>上游 compute 根据选中的 leaf 展开 Cluster 并累计数量，写入 DrawArgs 的第二个 <code>uint</code>；<code>ExecuteIndirect</code> 直接消费它。</p>
+<h3 id="q4为什么颜色只-hash-cluster不-hash-page">Q4：为什么颜色只 hash cluster，不 hash page？</h3>
+<p>这是当前调试选择，不保证跨 Page 唯一；相同页内 cluster index 在不同 Page 可能显示相同颜色。更好的调试色应 hash 完整 packed ID。</p>
+<h3 id="q5透明几何能直接用原子最小解决吗">Q5：透明几何能直接用原子最小解决吗？</h3>
+<p>不能。透明需要多层、排序或专门 OIT 结构，单 winner Visibility Buffer 只适合不透明可见面。</p>
+<h3 id="q6如何升级为材质解析">Q6：如何升级为材质解析？</h3>
+<p>扩展可见性 identity 以定位 instance 和 triangle，保留/加载属性与材质表，在 resolve pass 中重建 barycentrics、插值 UV/normal 并写 GBuffer。</p>
+<h2 id="19-自测题">19. 自测题</h2>
+<ol>
+<li>分别画出 023 与 038 的 64 位布局。</li>
+<li>解释普通 UAV 写在重叠像素上的竞争。</li>
+<li>写出 Page/Cluster 加一编码和减一解码。</li>
+<li>解释 <code>SV_InstanceID × 8</code> 的地址含义。</li>
+<li>说明为何 <code>ExecuteIndirect</code> 不需要 CPU 读回 cluster count。</li>
+<li>找出 025 可视化的性能瓶颈。</li>
+<li>列出做完整 material resolve 还缺少的三类信息。</li>
+</ol>
+<h2 id="20-延伸资料">20. 延伸资料</h2>
+<ul>
+<li><a href="stage-06-cluster-page-data-rendering.html">阶段 6：ClusterPageData 与 Vertex Pulling</a></li>
+<li><a href="stage-08-lod-depth-and-ue-matrices.html">阶段 8：手动 LOD、原子深度与矩阵</a></li>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-technical-details">Epic：Nanite Technical Details</a></li>
+<li><a href="https://advances.realtimerendering.com/s2021/Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf">Brian Karis：Nanite—A Deep Dive（SIGGRAPH 2021 PDF）</a></li>
+</ul>
+<p>下一阶段为 Visibility Buffer 加入每帧中性清空、原子深度竞争和相机相对坐标。</p>
       </div>
       <div class="article-footer">
         <a class="btn primary" href="index.html">← 返回总目录</a>
-        <a class="btn" href="../stage_07_visbuffer64_and_multi_cluster.md" target="_blank">编辑源 .md</a>
+        <a class="btn" href="source/stage_07_visbuffer64_and_multi_cluster.md" target="_blank">查看源 .md</a>
       </div>
     </article>
   </div>

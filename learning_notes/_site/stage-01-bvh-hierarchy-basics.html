@@ -18,8 +18,12 @@
       <nav class="nav"><a href="index.html">总目录</a>
 <a href="readme.html">README</a>
 <a href="learning-state.html">进度</a>
+<a href="content-scope.html">证据规则</a>
 <a href="ai-context-card.html">AI 卡</a>
+<a href="hierarchy-memory-layout.html">内存布局</a>
+<a href="aos-vs-soa.html">AoS vs SoA</a>
 <a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="nanite-architecture-overview.html">架构总览</a>
 <a href="index.html#stages">阶段 0–10</a></nav>
       <button class="nav-toggle" aria-label="菜单">☰</button>
     </div>
@@ -74,7 +78,7 @@
         <h1>阶段 1 - 006-008 | BVH / Hierarchy 基础</h1>
         <div class="article-meta">
           <span class="status-badge done">已归档首版。代码讲解主线以 `038实现虚幻的LOD自动切换逻辑` 为准；`006-008` 只作为功能演化对照。</span>
-          <a class="src-link" href="../stage_01_bvh_hierarchy_basics.md" target="_blank">↗ 查看源码 .md</a>
+          <a class="src-link" href="source/stage_01_bvh_hierarchy_basics.md" target="_blank">↗ 查看源 .md</a>
         </div>
       </div>
       <div class="article-body">
@@ -366,7 +370,7 @@ Material / Raster bin / Skinning / Assembly / Voxel 相关数据
 2. 没有检查 fopen 是否成功。
 3. fwrite 写法是 size=1,count=sizeof(node)，可以工作，但不如 fwrite(&amp;node, sizeof(node), 1, pFile) 清楚。
 4. 直接 fwrite 内部结构体，强依赖当前 UE 版本的 FPackedHierarchyNode layout。
-5. UE5.4 / UE5.7.4 不能假设 layout 不变，必须重新校验 sizeof 和 shader decode。
+5. 不同 UE 版本不能假设 layout 不变；针对本项目目标 UE 5.5.4，仍应重新校验 `sizeof` 和 shader decode。
 </code></pre></div>
 
 <p>一句话归档：</p>
@@ -1054,7 +1058,7 @@ Hierarchy node 的 child 通常会包含包围信息、LOD 误差信息、是否
       </div>
       <div class="article-footer">
         <a class="btn primary" href="index.html">← 返回总目录</a>
-        <a class="btn" href="../stage_01_bvh_hierarchy_basics.md" target="_blank">编辑源 .md</a>
+        <a class="btn" href="source/stage_01_bvh_hierarchy_basics.md" target="_blank">查看源 .md</a>
       </div>
     </article>
   </div>

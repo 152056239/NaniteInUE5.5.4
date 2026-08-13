@@ -188,6 +188,7 @@ code {
 }
 .status-badge.done { color: var(--green); background: var(--green-soft); }
 .status-badge.todo { color: var(--coral); background: var(--coral-soft); }
+.status-badge.partial { color: var(--amber); background: var(--amber-soft); }
 .src-link {
   margin-left: auto;
   font-size: 0.76rem;
@@ -408,6 +409,7 @@ code {
 }
 .card .mini-badge.done { color: var(--green); background: var(--green-soft); }
 .card .mini-badge.todo { color: var(--coral); background: var(--coral-soft); }
+.card .mini-badge.partial { color: var(--amber); background: var(--amber-soft); }
 .card .mini-badge.info { color: var(--blue); background: var(--blue-soft); }
 
 .index-foot {

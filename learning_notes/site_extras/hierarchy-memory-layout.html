@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FPackedHierarchyNode SoA 内存偏移图 — Nanite</title>
+<style>
+:root {
+  --ink:#17242b; --muted:#5c6b73; --line:#d8e0e3; --paper:#f7f9f8; --white:#fff;
+  --teal:#087f7b; --teal-dark:#06645f; --teal-soft:#e5f4f1;
+  --amber:#b96f00; --amber-soft:#fff2d7;
+  --coral:#b7433d; --coral-soft:#fdecea;
+  --blue:#315fa8; --blue-soft:#eaf0fa;
+  --green:#477b3b; --green-soft:#edf5e9;
+  --violet:#71558f; --violet-soft:#f2edf7;
+  --radius:8px; --shadow:0 8px 28px rgba(23,36,43,.08);
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font-family:Inter,ui-sysstem,system-ui,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.65}
+code{padding:.1rem .3rem;border:1px solid #dbe3e5;border-radius:4px;background:#f0f4f4;font-family:"SFMono-Regular",Consolas,monospace;font-size:.88em}
+.topbar{position:sticky;top:0;z-index:90;border-bottom:1px solid var(--line);background:rgba(255,255,255,.96);backdrop-filter:blur(12px)}
+.topbar-inner{display:flex;align-items:center;gap:20px;max-width:1400px;min-height:64px;margin:0 auto;padding:8px 24px}
+.brand{display:flex;flex-direction:column;text-decoration:none;color:var(--ink)}
+.brand strong{font-size:.98rem;color:var(--teal)}
+.brand span{font-size:.72rem;color:var(--muted)}
+.wrap{max-width:1400px;margin:0 auto;padding:32px 24px 80px}
+h1{font-size:clamp(1.5rem,3vw,2.2rem);margin:0 0 8px}
+.lede{max-width:880px;color:#45565e;font-size:1rem;margin:0 0 32px}
+
+/* 全局内存条 */
+.mem-strip{display:flex;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;margin-bottom:8px;height:48px}
+.mem-strip > div{display:flex;align-items:center;justify-content:center;font-size:.74rem;font-weight:700;color:#fff;text-align:center;position:relative;cursor:default;transition:filter .15s}
+.mem-strip > div:hover{filter:brightness(1.15)}
+.mem-strip > div .strip-label{font-size:.8rem}
+.mem-strip > div .strip-offset{font-size:.62rem;opacity:.8;margin-top:2px}
+.c-r0{background:#087f7b}
+.c-r1{background:#315fa8}
+.c-r2{background:#71558f}
+.c-r3{background:#b96f00}
+
+.strip-axis{display:flex;gap:0;margin-bottom:32px;font-size:.68rem;color:var(--muted);font-family:Consolas,monospace}
+.strip-axis > div{text-align:center}
+
+/* 区块卡片 */
+.region{margin-bottom:28px;border:1px solid var(--line);border-radius:var(--radius);background:var(--white);box-shadow:var(--shadow);overflow:hidden}
+.region-head{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.region-head .badge{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:6px;font-size:.72rem;font-weight:800;color:#fff}
+.region-head h2{margin:0;font-size:1.05rem;flex:1}
+.region-head .code-snippet{font-family:Consolas,monospace;font-size:.76rem;color:var(--muted);padding:4px 8px;border:1px solid var(--line);border-radius:4px;background:#fafcfc}
+
+/* child 行 */
+.child-row{display:grid;grid-template-columns:80px 1fr;gap:0;border-bottom:1px solid var(--line)}
+.child-row:last-child{border-bottom:0}
+.child-label{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px 8px;font-weight:700;font-size:.82rem;border-right:1px solid var(--line);background:#f9fbfb}
+.child-label .child-num{font-size:1rem;color:var(--coral)}
+.child-label .child-offset{font-size:.66rem;color:var(--muted);font-family:Consolas,monospace;margin-top:2px}
+
+/* 字段格子 */
+.field-grid{display:flex;gap:2px;padding:10px 12px;align-items:stretch}
+.field-cell{flex:1;display:flex;flex-direction:column;padding:8px 6px;border-radius:5px;font-size:.72rem;text-align:center;min-height:54px;justify-content:center}
+.field-cell .f-name{font-weight:700;font-size:.76rem}
+.field-cell .f-type{font-size:.62rem;opacity:.85;margin-top:1px}
+.field-cell .f-bytes{font-size:.6rem;opacity:.7;margin-top:2px;font-family:Consolas,monospace}
+
+/* sub-field 颜色 */
+.sub-lod{background:#087f7b;color:#fff}
+.sub-center{background:#2d6cb8;color:#fff}
+.sub-extent{background:#6b4f88;color:#fff}
+.sub-error{background:#c97d1e;color:#fff}
+.sub-childref{background:#a8660e;color:#fff}
+.sub-packed{background:#b96f00;color:#fff}
+.sub-float{background:#3a7c6e;color:#fff}
+
+/* 详细表格 */
+.detail-table{width:100%;border-collapse:collapse;font-size:.82rem}
+.detail-table th{padding:8px 12px;background:#eef5f3;color:var(--teal-dark);font-weight:700;font-size:.78rem;text-align:left;border-bottom:1px solid var(--line)}
+.detail-table td{padding:7px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.detail-table tr:last-child td{border-bottom:0}
+.detail-table .td-offset{font-family:Consolas,monospace;font-size:.78rem;color:var(--coral);font-weight:650;white-space:nowrap}
+.detail-table .td-child{text-align:center;font-weight:700;color:var(--coral);width:50px}
+.detail-table .td-field{font-weight:650}
+.detail-table .td-type{color:var(--muted);font-size:.78rem;font-family:Consolas,monospace}
+
+/* bit 分解 */
+.bit-box{display:inline-flex;align-items:center;justify-content:center;font-size:.68rem;font-weight:700;color:#fff;border-radius:3px;padding:4px 2px;text-align:center;line-height:1.2}
+.bit-numchildren{background:#b96f00}
+.bit-numpages{background:#8a5500}
+.bit-startpage{background:#6b4200}
+.bit-unused{background:#ccc;color:#666}
+
+.bit-row{display:flex;gap:2px;margin:12px 0}
+.bit-labels{display:flex;gap:2px;margin-bottom:4px;font-size:.6rem;color:var(--muted);font-family:Consolas,monospace}
+.bit-labels > div{text-align:center}
+
+/* 图例 */
+.legend{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:24px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--white)}
+.legend-item{display:flex;align-items:center;gap:6px;font-size:.8rem}
+.legend-swatch{width:16px;height:16px;border-radius:3px}
+
+.note-box{margin-top:28px;padding:16px 20px;border-left:4px solid var(--teal);background:var(--teal-soft);border-radius:0 var(--radius) var(--radius) 0}
+.note-box p{margin:0;font-size:.88rem}
+.footer{margin-top:32px;padding-top:16px;border-top:1px solid var(--line);text-align:center;color:var(--muted);font-size:.82rem}
+.footer a{color:var(--teal);text-decoration:none}
+.nav{display:flex;flex:1 1 auto;gap:4px;overflow-x:auto;scrollbar-width:none}
+.nav::-webkit-scrollbar{display:none}
+.nav a{flex:0 0 auto;padding:6px 10px;border-radius:6px;color:#3f5058;font-size:.8rem;font-weight:650;text-decoration:none;white-space:nowrap}
+.nav a:hover,.nav a.active{color:var(--teal);background:var(--teal-soft)}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <strong>Nanite Learning Notes</strong>
+      <span>FPackedHierarchyNode SoA 内存偏移图</span>
+    </a>
+    <nav class="nav">
+      <a href="index.html">总目录</a>
+      <a href="readme.html">README</a>
+      <a href="learning-state.html">进度</a>
+      <a href="content-scope.html">证据规则</a>
+      <a href="ai-context-card.html">AI 卡</a>
+      <a href="hierarchy-memory-layout.html" class="active">内存布局</a>
+      <a href="aos-vs-soa.html">AoS vs SoA</a>
+      <a href="dx12-nanite-framework.html">DX12 框架</a>
+      <a href="nanite-architecture-overview.html">架构总览</a>
+      <a href="index.html#stages">阶段 0–10</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap">
+  <h1>FPackedHierarchyNode SoA 内存偏移图</h1>
+  <p class="lede">
+    一个 Node = 208 字节 = 4 个 child × 52 字节/child。<br>
+    SoA 布局：同字段排在一起，分为 4 个区（RawData0 区 / RawData1 区 / RawData2 区 / RawData3 区）。
+    下方按区展开每个 child 的每个子字段的精确字节偏移。
+  </p>
+
+  <!-- ============ FPackedHierarchyNode 模块概述 ============ -->
+  <div class="module-overview" style="margin-bottom:36px;padding:0;border:2px solid var(--teal);border-radius:var(--radius);overflow:hidden">
+    <div style="padding:16px 20px;background:linear-gradient(135deg,var(--teal),var(--teal-dark));color:#fff">
+      <h2 style="margin:0 0 4px;font-size:1.15rem;color:#fff">FPackedHierarchyNode — 038 项目的层级内存布局</h2>
+      <div style="font-size:.82rem;opacity:.9">模块定位：项目导出的打包格式 → GPU ByteAddressBuffer 的直接内存映像 → 当前层级 pass 的输入</div>
+    </div>
+    <div style="padding:18px 20px;background:var(--white)">
+
+      <!-- 一句话定义 -->
+      <div style="margin-bottom:18px;padding:12px 16px;background:var(--teal-soft);border-left:4px solid var(--teal);border-radius:0 var(--radius) var(--radius) 0;font-size:.9rem">
+        <strong>项目口径：</strong>038 教学项目把一个 Hierarchy 节点编码成 GPU 可直接读取的 208 字节定长结构。它是当前项目 <code>HierarchyBuffer</code> 的节点格式；不能据此断言所有 UE 版本都使用完全相同的磁盘/运行时布局。
+      </div>
+
+      <!-- 在 Nanite 中的位置 -->
+      <h3 style="font-size:.95rem;margin:0 0 10px;color:var(--teal-dark)">在 Nanite 渲染管线中的位置</h3>
+      <div style="display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:0;align-items:stretch;margin-bottom:18px;font-size:.78rem;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden">
+        <div style="padding:10px 12px;background:#f0f4f4;text-align:center">
+          <div style="font-weight:700;color:var(--muted);font-size:.7rem;margin-bottom:4px">离线构建</div>
+          <div style="font-weight:700;color:var(--ink)">FHierarchyNode</div>
+          <div style="color:var(--muted);font-size:.7rem">AoS · float32 · 可读</div>
+        </div>
+        <div style="padding:8px 6px;display:flex;align-items:center;justify-content:center;background:var(--amber-soft);font-weight:700;color:var(--amber);font-size:.72rem">
+          PackHierarchyNode<br/>↓
+        </div>
+        <div style="padding:10px 12px;background:var(--teal-soft);text-align:center;border-left:3px solid var(--teal);border-right:3px solid var(--teal)">
+          <div style="font-weight:700;color:var(--teal);font-size:.7rem;margin-bottom:4px">038 运行时格式</div>
+          <div style="font-weight:800;color:var(--teal-dark);font-size:.9rem">FPackedHierarchyNode</div>
+          <div style="color:var(--teal-dark);font-size:.7rem">SoA · packed · 208B</div>
+        </div>
+        <div style="padding:8px 6px;display:flex;align-items:center;justify-content:center;background:var(--amber-soft);font-weight:700;color:var(--amber);font-size:.72rem">
+          fwrite<br/>↓
+        </div>
+        <div style="padding:10px 12px;background:#f0f4f4;text-align:center">
+          <div style="font-weight:700;color:var(--muted);font-size:.7rem;margin-bottom:4px">GPU 消费</div>
+          <div style="font-weight:700;color:var(--ink)">ByteAddressBuffer</div>
+          <div style="color:var(--muted);font-size:.7rem">Load4 · Unpack</div>
+        </div>
+      </div>
+
+      <!-- 三个核心设计决策 -->
+      <h3 style="font-size:.95rem;margin:0 0 10px;color:var(--teal-dark)">三个核心设计决策</h3>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px">
+        <div style="padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:#fafcfc">
+          <div style="font-weight:700;font-size:.84rem;color:var(--teal);margin-bottom:6px">1. 为什么需要 Packed 版本？</div>
+          <div style="font-size:.78rem;color:var(--ink);line-height:1.55">
+            <code>FHierarchyNode</code> 使用较直观的 <code>float</code> 与 <code>uint32</code> 字段；打包版本进一步压缩运行时所需数据。<br>
+            Packed 版本把两个 LOD Error 压成 2 个 <code>float16</code>，把 NumChildren / NumPages / StartPageIndex 压成 1 个 <code>uint32</code> 位域，最终压到 <strong>208 字节</strong>。<br>
+            当前 Shader 通过 <code>ByteAddressBuffer</code> 显式按字节偏移读取，单个 child 对应 3 次 <code>Load4</code> + 1 次 <code>Load</code>。
+          </div>
+        </div>
+        <div style="padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:#fafcfc">
+          <div style="font-weight:700;font-size:.84rem;color:var(--teal);margin-bottom:6px">2. 为什么用 SoA 而不是 AoS？</div>
+          <div style="font-size:.78rem;color:var(--ink);line-height:1.55">
+            AoS 排列：<code>child0全部字段 / child1全部字段 / ...</code>，读取同字段时地址跳跃。<br>
+            SoA 排列：<code>所有child的LODBounds / 所有child的Center / ...</code>，同字段连续存放。<br>
+            SoA 让不同 child 的同类字段相邻，通常更有利于合并读取；实际缓存/事务收益仍取决于线程映射和硬件。
+          </div>
+        </div>
+        <div style="padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:#fafcfc">
+          <div style="font-weight:700;font-size:.84rem;color:var(--teal);margin-bottom:6px">3. 为什么 fanout = 4？</div>
+          <div style="font-size:.78rem;color:var(--ink);line-height:1.55">
+            <code>NANITE_MAX_BVH_NODE_FANOUT_BITS = 2</code>，fanout = 2² = 4。<br>
+            当前项目常量明确指定四叉节点，shader 也手动访问 4 个 child。树深度与每节点工作量的平衡是合理设计解释，但不是本页已有基准测试的结论。<br>
+            208B = 4 child × 52B，52B = (4+4+4+1) × 4B，恰好对齐到 <code>Load4</code>。
+          </div>
+        </div>
+      </div>
+
+      <!-- C++ ↔ Shader 对照 -->
+      <h3 style="font-size:.95rem;margin:0 0 10px;color:var(--teal-dark)">C++ 端定义 ↔ Shader 端解包对照</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px">
+        <div style="padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);background:#fafcfc">
+          <div style="font-weight:700;font-size:.82rem;color:var(--coral);margin-bottom:8px">C++ 端 — FPackedHierarchyNode（写入侧）</div>
+          <pre style="margin:0;font-size:.72rem;line-height:1.5;font-family:Consolas,monospace;white-space:pre;overflow-x:auto;color:var(--ink)">FVector4f  LODBounds[4];        // 16B × 4 = 64B
+struct {
+  FVector3f BoxBoundsCenter;   // 12B
+  uint32 MinLODError_MaxParentLODError; // 4B
+} Misc0[4];                    // 16B × 4 = 64B
+struct {
+  FVector3f BoxBoundsExtent;   // 12B
+  uint32 ChildStartReference;  // 4B
+} Misc1[4];                    // 16B × 4 = 64B
+struct {
+  uint32 ResourcePageIndex_NumPages_GroupPartSize;
+} Misc2[4];                    // 4B × 4 = 16B
+                               // 合计 = 208B</pre>
+        </div>
+        <div style="padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);background:#fafcfc">
+          <div style="font-weight:700;font-size:.82rem;color:var(--blue);margin-bottom:8px">Shader 端 — FHierarchyNodeSlice（读取侧）</div>
+          <pre style="margin:0;font-size:.72rem;line-height:1.5;font-family:Consolas,monospace;white-space:pre;overflow-x:auto;color:var(--ink)">float4 LODBounds;             // asfloat(RawData0)
+float3 BoxBoundsCenter;      // asfloat(Misc0.xyz)
+float3 BoxBoundsExtent;      // asfloat(Misc1.xyz)
+float  MinLODError;          // f16tof32(Misc0.w)
+float  MaxParentLODError;    // f16tof32(Misc0.w >> 16)
+uint   ChildStartReference;  // Misc1.w
+uint   NumChildren;          // BFE(Misc2, 9, 0)
+uint   NumPages;             // BFE(Misc2, 5, 9)
+uint   StartPageIndex;       // BFE(Misc2, 16, 14)
+bool   bEnabled;             // Misc2 != 0
+bool   bLoaded;              // Misc1.w != 0xFFFFFFFF
+bool   bLeaf;                // Misc2 != 0xFFFFFFFF</pre>
+        </div>
+      </div>
+
+      <!-- 打包过程 -->
+      <h3 style="font-size:.95rem;margin:0 0 10px;color:var(--teal-dark)">PackHierarchyNode 打包过程</h3>
+      <div style="margin-bottom:18px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);background:#fafcfc;font-size:.8rem">
+        <div style="display:grid;grid-template-columns:40px 1fr;gap:4px 10px;margin-bottom:12px">
+          <div style="font-weight:700;color:var(--teal);text-align:right">步骤1</div>
+          <div><code>LODBounds[i] = FVector4f(Center, W)</code> — 球心 xyz + 半径 w，原样 float32</div>
+          <div style="font-weight:700;color:var(--teal);text-align:right">步骤2</div>
+          <div><code>Misc0[i].BoxBoundsCenter = Bounds.GetCenter()</code> — AABB 中心，float32 × 3</div>
+          <div style="font-weight:700;color:var(--teal);text-align:right">步骤3</div>
+          <div><code>Misc0[i].MinLODError_MaxParentLODError = FFloat16(MinErr) | (FFloat16(MaxErr) &lt;&lt; 16)</code> — 两个 float16 打包成 1 个 uint32</div>
+          <div style="font-weight:700;color:var(--teal);text-align:right">步骤4</div>
+          <div><code>Misc1[i].BoxBoundsExtent = Bounds.GetExtent()</code> — AABB 半长，float32 × 3</div>
+          <div style="font-weight:700;color:var(--teal);text-align:right">步骤5</div>
+          <div><code>Misc1[i].ChildStartReference = ChildrenStartIndex</code> — internal 时为 node index，leaf 时为 <code>(pageIndex &lt;&lt; 8) | localClusterOffset</code></div>
+          <div style="font-weight:700;color:var(--teal);text-align:right">步骤6</div>
+          <div><code>Misc2[i] = (StartPageIndex &lt;&lt; 14) | (NumPages &lt;&lt; 9) | NumChildren</code> — 位域打包；internal child 写 <code>0xFFFFFFFF</code>；空 child 写 <code>0</code></div>
+        </div>
+        <div style="padding:8px 12px;background:var(--amber-soft);border-radius:4px;font-size:.76rem;color:var(--amber)">
+          <strong>关键约束：</strong><code>NANITE_MAX_RESOURCE_PAGES_BITS(16) + NANITE_MAX_CLUSTERS_PER_GROUP_BITS(9) + NANITE_MAX_GROUP_PARTS_BITS(5) = 30 ≤ 32</code>，保证 Misc2 的位域不溢出 uint32。
+        </div>
+      </div>
+
+      <!-- FHierarchyNode → FPackedHierarchyNode 字段映射 -->
+      <h3 style="font-size:.95rem;margin:0 0 10px;color:var(--teal-dark)">FHierarchyNode → FPackedHierarchyNode 字段映射</h3>
+      <table class="detail-table" style="margin-bottom:18px">
+        <thead>
+          <tr><th>FHierarchyNode 字段</th><th>类型</th><th>FPackedHierarchyNode 目标</th><th>打包方式</th><th>压缩比</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="td-field">LODBounds[i]</td><td class="td-type">FSphere3f</td><td class="td-field" style="color:#087f7b">LODBounds[i]</td><td>Center→xyz, W→w，float32 原样</td><td>1:1</td></tr>
+          <tr><td class="td-field">Bounds[i]</td><td class="td-type">FBounds3f</td><td class="td-field" style="color:#315fa8">Misc0.Center + <span style="color:#71558f">Misc1.Extent</span></td><td>GetCenter() + GetExtent()，float32 原样</td><td>1:1</td></tr>
+          <tr><td class="td-field">MinLODErrors[i]</td><td class="td-type">float (32bit)</td><td class="td-field" style="color:#c97d1e">Misc0.w 低 16 位</td><td>FFloat16 编码</td><td>2:1</td></tr>
+          <tr><td class="td-field">MaxParentLODErrors[i]</td><td class="td-type">float (32bit)</td><td class="td-field" style="color:#c97d1e">Misc0.w 高 16 位</td><td>FFloat16 编码</td><td>2:1</td></tr>
+          <tr><td class="td-field">ChildrenStartIndex[i]</td><td class="td-type">uint32</td><td class="td-field" style="color:#a8660e">Misc1.w</td><td>uint32 原样</td><td>1:1</td></tr>
+          <tr><td class="td-field">NumChildren[i]</td><td class="td-type">uint32</td><td class="td-field" style="color:#b96f00">Misc2 bit 0-8</td><td>9 bit 位域</td><td>~3.5:1</td></tr>
+          <tr><td class="td-field">NumPages (from Group)</td><td class="td-type">uint32</td><td class="td-field" style="color:#8a5500">Misc2 bit 9-13</td><td>5 bit 位域</td><td>~6.4:1</td></tr>
+          <tr><td class="td-field">StartPageIndex (from Group)</td><td class="td-type">uint32</td><td class="td-field" style="color:#6b4200">Misc2 bit 14-29</td><td>16 bit 位域</td><td>2:1</td></tr>
+        </tbody>
+      </table>
+
+      <!-- 关键常量 -->
+      <h3 style="font-size:.95rem;margin:0 0 10px;color:var(--teal-dark)">关键常量速查</h3>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:18px">
+        <div style="padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);background:#fafcfc;text-align:center">
+          <div style="font-size:.68rem;color:var(--muted)">FANOUT_BITS</div>
+          <div style="font-size:1.1rem;font-weight:800;color:var(--teal)">2</div>
+          <div style="font-size:.66rem;color:var(--muted)">→ fanout = 4</div>
+        </div>
+        <div style="padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);background:#fafcfc;text-align:center">
+          <div style="font-size:.68rem;color:var(--muted)">CLUSTERS_PER_GROUP_BITS</div>
+          <div style="font-size:1.1rem;font-weight:800;color:var(--coral)">9</div>
+          <div style="font-size:.66rem;color:var(--muted)">→ max 511 children</div>
+        </div>
+        <div style="padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);background:#fafcfc;text-align:center">
+          <div style="font-size:.68rem;color:var(--muted)">GROUP_PARTS_BITS</div>
+          <div style="font-size:1.1rem;font-weight:800;color:var(--amber)">5</div>
+          <div style="font-size:.66rem;color:var(--muted)">→ max 31 pages</div>
+        </div>
+        <div style="padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);background:#fafcfc;text-align:center">
+          <div style="font-size:.68rem;color:var(--muted)">RESOURCE_PAGES_BITS</div>
+          <div style="font-size:1.1rem;font-weight:800;color:var(--blue)">16</div>
+          <div style="font-size:.66rem;color:var(--muted)">→ max 65535 pages</div>
+        </div>
+      </div>
+
+      <!-- ChildStartReference 双重语义 -->
+      <h3 style="font-size:.95rem;margin:0 0 10px;color:var(--teal-dark)">ChildStartReference 双重语义 — FPackedHierarchyNode 最重要的设计</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+        <div style="padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--blue-soft)">
+          <div style="font-weight:700;font-size:.84rem;color:var(--blue);margin-bottom:6px">Internal Child（Misc2 == 0xFFFFFFFF）</div>
+          <div style="font-size:.78rem;color:var(--ink);line-height:1.55">
+            <code>ChildStartReference</code> = 下一个 Hierarchy Node Index<br>
+            <code>bLeaf = false</code>，<code>bEnabled = true</code><br>
+            运行时行为：写入下一层 node 队列，继续向下遍历
+          </div>
+        </div>
+        <div style="padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--green-soft)">
+          <div style="font-weight:700;font-size:.84rem;color:var(--green);margin-bottom:6px">Leaf Child（Misc2 != 0xFFFFFFFF 且 != 0）</div>
+          <div style="font-size:.78rem;color:var(--ink);line-height:1.55">
+            <code>ChildStartReference</code> = <code>(pageIndex &lt;&lt; 8) | localClusterOffset</code><br>
+            <code>bLeaf = true</code>，<code>bEnabled = true</code><br>
+            运行时行为：展开连续 NumChildren 个 Cluster 地址，写入候选列表
+          </div>
+        </div>
+      </div>
+      <div style="padding:10px 14px;background:#f9fbfb;border:1px solid var(--line);border-radius:var(--radius);font-size:.78rem;color:var(--muted);margin-bottom:0">
+        <strong>空 child：</strong><code>Misc2 == 0</code> → <code>bEnabled = false</code>，运行时跳过。<br>
+        <strong>判断顺序：</strong>先看 <code>bEnabled</code>，再看 <code>bLeaf</code>，最后根据 <code>bLeaf</code> 解释 <code>ChildStartReference</code>。不能只看 <code>bEnabled</code>。
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 图例 -->
+  <div class="legend">
+    <div class="legend-item"><div class="legend-swatch c-r0"></div>RawData0 区 (64B) — LODBounds</div>
+    <div class="legend-item"><div class="legend-swatch c-r1"></div>RawData1 区 (64B) — BoxCenter + LODError</div>
+    <div class="legend-item"><div class="legend-swatch c-r2"></div>RawData2 区 (64B) — BoxExtent + ChildRef</div>
+    <div class="legend-item"><div class="legend-swatch c-r3"></div>RawData3 区 (16B) — 位域打包</div>
+  </div>
+
+  <!-- 全局内存条 -->
+  <div class="mem-strip">
+    <div class="c-r0" style="flex:64"><div><div class="strip-label">RawData0 区</div><div class="strip-offset">offset 0 → 63 (64B)</div></div></div>
+    <div class="c-r1" style="flex:64"><div><div class="strip-label">RawData1 区</div><div class="strip-offset">offset 64 → 127 (64B)</div></div></div>
+    <div class="c-r2" style="flex:64"><div><div class="strip-label">RawData2 区</div><div class="strip-offset">offset 128 → 191 (64B)</div></div></div>
+    <div class="c-r3" style="flex:16"><div><div class="strip-label">RawData3 区</div><div class="strip-offset">192 → 207</div></div></div>
+  </div>
+  <div class="strip-axis">
+    <div style="flex:64">0</div>
+    <div style="flex:64">64</div>
+    <div style="flex:64">128</div>
+    <div style="flex:16">192</div>
+  </div>
+
+  <!-- ============ RawData0 区 ============ -->
+  <div class="region">
+    <div class="region-head">
+      <div class="badge c-r0">R0</div>
+      <h2>RawData0 区 — LODBounds (float4)</h2>
+      <div class="code-snippet">Load4(Base + 16 * childIdx)</div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 0</div><div class="child-offset">0 → 15</div></div>
+      <div class="field-grid">
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.x</div><div class="f-type">float</div><div class="f-bytes">0-3</div></div>
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.y</div><div class="f-type">float</div><div class="f-bytes">4-7</div></div>
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.z</div><div class="f-type">float</div><div class="f-bytes">8-11</div></div>
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.w</div><div class="f-type">float (radius)</div><div class="f-bytes">12-15</div></div>
+      </div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 1</div><div class="child-offset">16 → 31</div></div>
+      <div class="field-grid">
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.x</div><div class="f-type">float</div><div class="f-bytes">16-19</div></div>
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.y</div><div class="f-type">float</div><div class="f-bytes">20-23</div></div>
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.z</div><div class="f-type">float</div><div class="f-bytes">24-27</div></div>
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.w</div><div class="f-type">float (radius)</div><div class="f-bytes">28-31</div></div>
+      </div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 2</div><div class="child-offset">32 → 47</div></div>
+      <div class="field-grid">
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.x</div><div class="f-type">float</div><div class="f-bytes">32-35</div></div>
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.y</div><div class="f-type">float</div><div class="f-bytes">36-39</div></div>
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.z</div><div class="f-type">float</div><div class="f-bytes">40-43</div></div>
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.w</div><div class="f-type">float (radius)</div><div class="f-bytes">44-47</div></div>
+      </div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 3</div><div class="child-offset">48 → 63</div></div>
+      <div class="field-grid">
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.x</div><div class="f-type">float</div><div class="f-bytes">48-51</div></div>
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.y</div><div class="f-type">float</div><div class="f-bytes">52-55</div></div>
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.z</div><div class="f-type">float</div><div class="f-bytes">56-59</div></div>
+        <div class="field-cell sub-lod"><div class="f-name">LODBounds.w</div><div class="f-type">float (radius)</div><div class="f-bytes">60-63</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ RawData1 区 ============ -->
+  <div class="region">
+    <div class="region-head">
+      <div class="badge c-r1">R1</div>
+      <h2>RawData1 区 — BoxBoundsCenter + MinLODError + MaxParentLODError</h2>
+      <div class="code-snippet">Load4(Base + 64 + 16 * childIdx)</div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 0</div><div class="child-offset">64 → 79</div></div>
+      <div class="field-grid">
+        <div class="field-cell sub-center"><div class="f-name">Center.x</div><div class="f-type">float</div><div class="f-bytes">64-67</div></div>
+        <div class="field-cell sub-center"><div class="f-name">Center.y</div><div class="f-type">float</div><div class="f-bytes">68-71</div></div>
+        <div class="field-cell sub-center"><div class="f-name">Center.z</div><div class="f-type">float</div><div class="f-bytes">72-75</div></div>
+        <div class="field-cell sub-error"><div class="f-name">MinErr | MaxErr</div><div class="f-type">2× f16 → uint</div><div class="f-bytes">76-79</div></div>
+      </div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 1</div><div class="child-offset">80 → 95</div></div>
+      <div class="field-grid">
+        <div class="field-cell sub-center"><div class="f-name">Center.x</div><div class="f-type">float</div><div class="f-bytes">80-83</div></div>
+        <div class="field-cell sub-center"><div class="f-name">Center.y</div><div class="f-type">float</div><div class="f-bytes">84-87</div></div>
+        <div class="field-cell sub-center"><div class="f-name">Center.z</div><div class="f-type">float</div><div class="f-bytes">88-91</div></div>
+        <div class="field-cell sub-error"><div class="f-name">MinErr | MaxErr</div><div class="f-type">2× f16 → uint</div><div class="f-bytes">92-95</div></div>
+      </div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 2</div><div class="child-offset">96 → 111</div></div>
+      <div class="field-grid">
+        <div class="field-cell sub-center"><div class="f-name">Center.x</div><div class="f-type">float</div><div class="f-bytes">96-99</div></div>
+        <div class="field-cell sub-center"><div class="f-name">Center.y</div><div class="f-type">float</div><div class="f-bytes">100-103</div></div>
+        <div class="field-cell sub-center"><div class="f-name">Center.z</div><div class="f-type">float</div><div class="f-bytes">104-107</div></div>
+        <div class="field-cell sub-error"><div class="f-name">MinErr | MaxErr</div><div class="f-type">2× f16 → uint</div><div class="f-bytes">108-111</div></div>
+      </div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 3</div><div class="child-offset">112 → 127</div></div>
+      <div class="field-grid">
+        <div class="field-cell sub-center"><div class="f-name">Center.x</div><div class="f-type">float</div><div class="f-bytes">112-115</div></div>
+        <div class="field-cell sub-center"><div class="f-name">Center.y</div><div class="f-type">float</div><div class="f-bytes">116-119</div></div>
+        <div class="field-cell sub-center"><div class="f-name">Center.z</div><div class="f-type">float</div><div class="f-bytes">120-123</div></div>
+        <div class="field-cell sub-error"><div class="f-name">MinErr | MaxErr</div><div class="f-type">2× f16 → uint</div><div class="f-bytes">124-127</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ RawData2 区 ============ -->
+  <div class="region">
+    <div class="region-head">
+      <div class="badge c-r2">R2</div>
+      <h2>RawData2 区 — BoxBoundsExtent + ChildStartReference</h2>
+      <div class="code-snippet">Load4(Base + 128 + 16 * childIdx)</div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 0</div><div class="child-offset">128 → 143</div></div>
+      <div class="field-grid">
+        <div class="field-cell sub-extent"><div class="f-name">Extent.x</div><div class="f-type">float</div><div class="f-bytes">128-131</div></div>
+        <div class="field-cell sub-extent"><div class="f-name">Extent.y</div><div class="f-type">float</div><div class="f-bytes">132-135</div></div>
+        <div class="field-cell sub-extent"><div class="f-name">Extent.z</div><div class="f-type">float</div><div class="f-bytes">136-139</div></div>
+        <div class="field-cell sub-childref"><div class="f-name">ChildStartRef</div><div class="f-type">uint</div><div class="f-bytes">140-143</div></div>
+      </div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 1</div><div class="child-offset">144 → 159</div></div>
+      <div class="field-grid">
+        <div class="field-cell sub-extent"><div class="f-name">Extent.x</div><div class="f-type">float</div><div class="f-bytes">144-147</div></div>
+        <div class="field-cell sub-extent"><div class="f-name">Extent.y</div><div class="f-type">float</div><div class="f-bytes">148-151</div></div>
+        <div class="field-cell sub-extent"><div class="f-name">Extent.z</div><div class="f-type">float</div><div class="f-bytes">152-155</div></div>
+        <div class="field-cell sub-childref"><div class="f-name">ChildStartRef</div><div class="f-type">uint</div><div class="f-bytes">156-159</div></div>
+      </div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 2</div><div class="child-offset">160 → 175</div></div>
+      <div class="field-grid">
+        <div class="field-cell sub-extent"><div class="f-name">Extent.x</div><div class="f-type">float</div><div class="f-bytes">160-163</div></div>
+        <div class="field-cell sub-extent"><div class="f-name">Extent.y</div><div class="f-type">float</div><div class="f-bytes">164-167</div></div>
+        <div class="field-cell sub-extent"><div class="f-name">Extent.z</div><div class="f-type">float</div><div class="f-bytes">168-171</div></div>
+        <div class="field-cell sub-childref"><div class="f-name">ChildStartRef</div><div class="f-type">uint</div><div class="f-bytes">172-175</div></div>
+      </div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 3</div><div class="child-offset">176 → 191</div></div>
+      <div class="field-grid">
+        <div class="field-cell sub-extent"><div class="f-name">Extent.x</div><div class="f-type">float</div><div class="f-bytes">176-179</div></div>
+        <div class="field-cell sub-extent"><div class="f-name">Extent.y</div><div class="f-type">float</div><div class="f-bytes">180-183</div></div>
+        <div class="field-cell sub-extent"><div class="f-name">Extent.z</div><div class="f-type">float</div><div class="f-bytes">184-187</div></div>
+        <div class="field-cell sub-childref"><div class="f-name">ChildStartRef</div><div class="f-type">uint</div><div class="f-bytes">188-191</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ RawData3 区 ============ -->
+  <div class="region">
+    <div class="region-head">
+      <div class="badge c-r3">R3</div>
+      <h2>RawData3 区 — 位域打包 (NumChildren / NumPages / StartPageIndex)</h2>
+      <div class="code-snippet">Load(Base + 192 + 4 * childIdx)</div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 0</div><div class="child-offset">192 → 195</div></div>
+      <div style="padding:10px 16px">
+        <div class="bit-labels">
+          <div style="flex:9">bit 0-8 (9bit)</div>
+          <div style="flex:5">bit 9-13 (5bit)</div>
+          <div style="flex:16">bit 14-29 (16bit)</div>
+          <div style="flex:2">30-31</div>
+        </div>
+        <div class="bit-row">
+          <div class="bit-box bit-numchildren" style="flex:9">NumChildren</div>
+          <div class="bit-box bit-numpages" style="flex:5">NumPages</div>
+          <div class="bit-box bit-startpage" style="flex:16">StartPageIndex</div>
+          <div class="bit-box bit-unused" style="flex:2">—</div>
+        </div>
+        <div style="font-size:.76rem;color:var(--muted);margin-top:4px">
+          <code>bEnabled = (Misc2 != 0)</code> · <code>bLeaf = (Misc2 != 0xFFFFFFFF)</code> · <code>bLoaded = (ChildStartRef != 0xFFFFFFFF)</code>
+        </div>
+      </div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 1</div><div class="child-offset">196 → 199</div></div>
+      <div style="padding:10px 16px">
+        <div class="bit-labels">
+          <div style="flex:9">bit 0-8</div>
+          <div style="flex:5">bit 9-13</div>
+          <div style="flex:16">bit 14-29</div>
+          <div style="flex:2">30-31</div>
+        </div>
+        <div class="bit-row">
+          <div class="bit-box bit-numchildren" style="flex:9">NumChildren</div>
+          <div class="bit-box bit-numpages" style="flex:5">NumPages</div>
+          <div class="bit-box bit-startpage" style="flex:16">StartPageIndex</div>
+          <div class="bit-box bit-unused" style="flex:2">—</div>
+        </div>
+      </div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 2</div><div class="child-offset">200 → 203</div></div>
+      <div style="padding:10px 16px">
+        <div class="bit-labels">
+          <div style="flex:9">bit 0-8</div>
+          <div style="flex:5">bit 9-13</div>
+          <div style="flex:16">bit 14-29</div>
+          <div style="flex:2">30-31</div>
+        </div>
+        <div class="bit-row">
+          <div class="bit-box bit-numchildren" style="flex:9">NumChildren</div>
+          <div class="bit-box bit-numpages" style="flex:5">NumPages</div>
+          <div class="bit-box bit-startpage" style="flex:16">StartPageIndex</div>
+          <div class="bit-box bit-unused" style="flex:2">—</div>
+        </div>
+      </div>
+    </div>
+    <div class="child-row">
+      <div class="child-label"><div class="child-num">child 3</div><div class="child-offset">204 → 207</div></div>
+      <div style="padding:10px 16px">
+        <div class="bit-labels">
+          <div style="flex:9">bit 0-8</div>
+          <div style="flex:5">bit 9-13</div>
+          <div style="flex:16">bit 14-29</div>
+          <div style="flex:2">30-31</div>
+        </div>
+        <div class="bit-row">
+          <div class="bit-box bit-numchildren" style="flex:9">NumChildren</div>
+          <div class="bit-box bit-numpages" style="flex:5">NumPages</div>
+          <div class="bit-box bit-startpage" style="flex:16">StartPageIndex</div>
+          <div class="bit-box bit-unused" style="flex:2">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 完整偏移表 ============ -->
+  <h2 style="font-size:1.2rem;margin:36px 0 16px">完整字段偏移速查表</h2>
+  <table class="detail-table">
+    <thead>
+      <tr>
+        <th>字节偏移</th>
+        <th>child</th>
+        <th>字段</th>
+        <th>类型</th>
+        <th>解码代码</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td class="td-offset">0-15</td><td class="td-child">c0</td><td class="td-field" style="color:#087f7b">LODBounds</td><td class="td-type">float4 (16B)</td><td><code>asfloat(RawData0)</code></td></tr>
+      <tr><td class="td-offset">16-31</td><td class="td-child">c1</td><td class="td-field" style="color:#087f7b">LODBounds</td><td class="td-type">float4 (16B)</td><td><code>asfloat(RawData0)</code></td></tr>
+      <tr><td class="td-offset">32-47</td><td class="td-child">c2</td><td class="td-field" style="color:#087f7b">LODBounds</td><td class="td-type">float4 (16B)</td><td><code>asfloat(RawData0)</code></td></tr>
+      <tr><td class="td-offset">48-63</td><td class="td-child">c3</td><td class="td-field" style="color:#087f7b">LODBounds</td><td class="td-type">float4 (16B)</td><td><code>asfloat(RawData0)</code></td></tr>
+      <tr><td class="td-offset">64-75</td><td class="td-child">c0</td><td class="td-field" style="color:#315fa8">BoxBoundsCenter.xyz</td><td class="td-type">float3 (12B)</td><td><code>asfloat(Misc0.xyz)</code></td></tr>
+      <tr><td class="td-offset">76-77</td><td class="td-child">c0</td><td class="td-field" style="color:#c97d1e">MinLODError</td><td class="td-type">f16 (2B)</td><td><code>f16tof32(Misc0.w)</code></td></tr>
+      <tr><td class="td-offset">78-79</td><td class="td-child">c0</td><td class="td-field" style="color:#c97d1e">MaxParentLODError</td><td class="td-type">f16 (2B)</td><td><code>f16tof32(Misc0.w >> 16)</code></td></tr>
+      <tr><td class="td-offset">80-91</td><td class="td-child">c1</td><td class="td-field" style="color:#315fa8">BoxBoundsCenter.xyz</td><td class="td-type">float3 (12B)</td><td><code>asfloat(Misc0.xyz)</code></td></tr>
+      <tr><td class="td-offset">92-93</td><td class="td-child">c1</td><td class="td-field" style="color:#c97d1e">MinLODError</td><td class="td-type">f16 (2B)</td><td><code>f16tof32(Misc0.w)</code></td></tr>
+      <tr><td class="td-offset">94-95</td><td class="td-child">c1</td><td class="td-field" style="color:#c97d1e">MaxParentLODError</td><td class="td-type">f16 (2B)</td><td><code>f16tof32(Misc0.w >> 16)</code></td></tr>
+      <tr><td class="td-offset">96-107</td><td class="td-child">c2</td><td class="td-field" style="color:#315fa8">BoxBoundsCenter.xyz</td><td class="td-type">float3 (12B)</td><td><code>asfloat(Misc0.xyz)</code></td></tr>
+      <tr><td class="td-offset">108-109</td><td class="td-child">c2</td><td class="td-field" style="color:#c97d1e">MinLODError</td><td class="td-type">f16 (2B)</td><td><code>f16tof32(Misc0.w)</code></td></tr>
+      <tr><td class="td-offset">110-111</td><td class="td-child">c2</td><td class="td-field" style="color:#c97d1e">MaxParentLODError</td><td class="td-type">f16 (2B)</td><td><code>f16tof32(Misc0.w >> 16)</code></td></tr>
+      <tr><td class="td-offset">112-123</td><td class="td-child">c3</td><td class="td-field" style="color:#315fa8">BoxBoundsCenter.xyz</td><td class="td-type">float3 (12B)</td><td><code>asfloat(Misc0.xyz)</code></td></tr>
+      <tr><td class="td-offset">124-125</td><td class="td-child">c3</td><td class="td-field" style="color:#c97d1e">MinLODError</td><td class="td-type">f16 (2B)</td><td><code>f16tof32(Misc0.w)</code></td></tr>
+      <tr><td class="td-offset">126-127</td><td class="td-child">c3</td><td class="td-field" style="color:#c97d1e">MaxParentLODError</td><td class="td-type">f16 (2B)</td><td><code>f16tof32(Misc0.w >> 16)</code></td></tr>
+      <tr><td class="td-offset">128-139</td><td class="td-child">c0</td><td class="td-field" style="color:#71558f">BoxBoundsExtent.xyz</td><td class="td-type">float3 (12B)</td><td><code>asfloat(Misc1.xyz)</code></td></tr>
+      <tr><td class="td-offset">140-143</td><td class="td-child">c0</td><td class="td-field" style="color:#a8660e">ChildStartReference</td><td class="td-type">uint (4B)</td><td><code>Misc1.w</code></td></tr>
+      <tr><td class="td-offset">144-155</td><td class="td-child">c1</td><td class="td-field" style="color:#71558f">BoxBoundsExtent.xyz</td><td class="td-type">float3 (12B)</td><td><code>asfloat(Misc1.xyz)</code></td></tr>
+      <tr><td class="td-offset">156-159</td><td class="td-child">c1</td><td class="td-field" style="color:#a8660e">ChildStartReference</td><td class="td-type">uint (4B)</td><td><code>Misc1.w</code></td></tr>
+      <tr><td class="td-offset">160-171</td><td class="td-child">c2</td><td class="td-field" style="color:#71558f">BoxBoundsExtent.xyz</td><td class="td-type">float3 (12B)</td><td><code>asfloat(Misc1.xyz)</code></td></tr>
+      <tr><td class="td-offset">172-175</td><td class="td-child">c2</td><td class="td-field" style="color:#a8660e">ChildStartReference</td><td class="td-type">uint (4B)</td><td><code>Misc1.w</code></td></tr>
+      <tr><td class="td-offset">176-187</td><td class="td-child">c3</td><td class="td-field" style="color:#71558f">BoxBoundsExtent.xyz</td><td class="td-type">float3 (12B)</td><td><code>asfloat(Misc1.xyz)</code></td></tr>
+      <tr><td class="td-offset">188-191</td><td class="td-child">c3</td><td class="td-field" style="color:#a8660e">ChildStartReference</td><td class="td-type">uint (4B)</td><td><code>Misc1.w</code></td></tr>
+      <tr><td class="td-offset">192-195</td><td class="td-child">c0</td><td class="td-field" style="color:#b96f00">位域打包</td><td class="td-type">uint (4B)</td><td><code>BitFieldExtract(Misc2, ...)</code></td></tr>
+      <tr><td class="td-offset">196-199</td><td class="td-child">c1</td><td class="td-field" style="color:#b96f00">位域打包</td><td class="td-type">uint (4B)</td><td><code>BitFieldExtract(Misc2, ...)</code></td></tr>
+      <tr><td class="td-offset">200-203</td><td class="td-child">c2</td><td class="td-field" style="color:#b96f00">位域打包</td><td class="td-type">uint (4B)</td><td><code>BitFieldExtract(Misc2, ...)</code></td></tr>
+      <tr><td class="td-offset">204-207</td><td class="td-child">c3</td><td class="td-field" style="color:#b96f00">位域打包</td><td class="td-type">uint (4B)</td><td><code>BitFieldExtract(Misc2, ...)</code></td></tr>
+    </tbody>
+  </table>
+
+  <!-- RawData3 位域详解 -->
+  <h2 style="font-size:1.2rem;margin:36px 0 16px">RawData3 位域详解（每个 child 的 Misc2）</h2>
+  <div class="region">
+    <div style="padding:18px 20px">
+      <div class="bit-labels" style="font-size:.72rem">
+        <div style="flex:9">bit 0 — 8<br>(9 bits)</div>
+        <div style="flex:5">bit 9 — 13<br>(5 bits)</div>
+        <div style="flex:16">bit 14 — 29<br>(16 bits)</div>
+        <div style="flex:2">bit 30-31<br>(2 bits)</div>
+      </div>
+      <div class="bit-row" style="height:36px">
+        <div class="bit-box bit-numchildren" style="flex:9">NumChildren</div>
+        <div class="bit-box bit-numpages" style="flex:5">NumPages</div>
+        <div class="bit-box bit-startpage" style="flex:16">StartPageIndex</div>
+        <div class="bit-box bit-unused" style="flex:2">未用</div>
+      </div>
+      <table class="detail-table" style="margin-top:16px">
+        <thead>
+          <tr><th>字段</th><th>位数</th><th>位置</th><th>提取代码</th><th>最大值</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="td-field">NumChildren</td><td class="td-type">9 bit</td><td class="td-offset">[0, 8]</td><td><code>BitFieldExtractU32(Misc2, 9, 0)</code></td><td>511</td></tr>
+          <tr><td class="td-field">NumPages</td><td class="td-type">5 bit</td><td class="td-offset">[9, 13]</td><td><code>BitFieldExtractU32(Misc2, 5, 9)</code></td><td>31</td></tr>
+          <tr><td class="td-field">StartPageIndex</td><td class="td-type">16 bit</td><td class="td-offset">[14, 29]</td><td><code>BitFieldExtractU32(Misc2, 16, 14)</code></td><td>65535</td></tr>
+          <tr><td class="td-field">未用</td><td class="td-type">2 bit</td><td class="td-offset">[30, 31]</td><td>—</td><td>—</td></tr>
+        </tbody>
+      </table>
+      <div style="margin-top:14px;font-size:.84rem;color:var(--muted)">
+        <strong>标志位</strong>（不占独立 bit，而是从已有字段推断）：<br>
+        <code>bEnabled = (Misc2 != 0)</code>　·　<code>bLeaf = (Misc2 != 0xFFFFFFFF)</code>　·　<code>bLoaded = (ChildStartReference != 0xFFFFFFFF)</code>
+      </div>
+    </div>
+  </div>
+
+  <!-- 读取公式 -->
+  <h2 style="font-size:1.2rem;margin:36px 0 16px">读取地址公式</h2>
+  <div class="region">
+    <div style="padding:18px 20px">
+      <table class="detail-table">
+        <thead>
+          <tr><th>字段区</th><th>区基址</th><th>child 偏移</th><th>完整公式</th><th>读取指令</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="td-field" style="color:#087f7b">RawData0</td><td class="td-offset">Base + 0</td><td class="td-offset">+ 16 × childIdx</td><td><code>Base + 16 × childIdx</code></td><td><code>Load4(...)</code></td></tr>
+          <tr><td class="td-field" style="color:#315fa8">RawData1</td><td class="td-offset">Base + 64</td><td class="td-offset">+ 16 × childIdx</td><td><code>Base + 64 + 16 × childIdx</code></td><td><code>Load4(...)</code></td></tr>
+          <tr><td class="td-field" style="color:#71558f">RawData2</td><td class="td-offset">Base + 128</td><td class="td-offset">+ 16 × childIdx</td><td><code>Base + 128 + 16 × childIdx</code></td><td><code>Load4(...)</code></td></tr>
+          <tr><td class="td-field" style="color:#b96f00">RawData3</td><td class="td-offset">Base + 192</td><td class="td-offset">+ 4 × childIdx</td><td><code>Base + 192 + 4 × childIdx</code></td><td><code>Load(...)</code></td></tr>
+        </tbody>
+      </table>
+      <div style="margin-top:12px;font-size:.84rem;color:var(--muted)">
+        其中 <code>Base = NodeIndex × 208</code>（<code>HIERARCHY_NODE_SLICE_SIZE</code>），
+        <code>64 = NANITE_MAX_BVH_NODE_FANOUT × 16</code>（4 child × 16B），
+        <code>128 = FANOUT × 32</code>，<code>192 = FANOUT × 48</code>。
+      </div>
+    </div>
+  </div>
+
+  <div class="note-box">
+    <p>
+      <strong>关键记忆点：</strong>
+      <code>(4+4+4+1) × 4 × 4 = 208</code> 中，
+      <code>4+4+4+1=13</code> 是每个 child 的 uint 数（对应 RawData0/1/2/3），
+      <code>×4</code> 是 uint 转字节，
+      <code>×4</code> 是 4 个 child。
+      SoA 布局让同字段连续排列，4 个 child 的 RawData0 挨在一起（0~63），
+      RawData1 挨在一起（64~127），以此类推。这种布局为同字段的合并读取提供条件，但 038 当前 shader 未用线程 ID 做一线程一 child 的分工，不能把潜在收益当成已测性能结果。
+    </p>
+  </div>
+
+  <div class="footer">
+    <p>Nanite Learning Notes · FPackedHierarchyNode SoA 内存偏移图 · 基于 <code>ClusterSelection.hlsl</code></p>
+    <p><a href="index.html">← 返回总目录</a> · <a href="aos-vs-soa.html">← AoS vs SoA 对比图</a></p>
+  </div>
+</div>
+
+</body>
+</html>

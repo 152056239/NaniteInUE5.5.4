@@ -328,7 +328,7 @@ NodeAndClusterCull:
    在 offset 0 写 D3D12_DRAW_ARGUMENTS
 
 ClusterCull:
-   把 offset 4 的 InstanceCount 改成最终可见 Cluster 数
+   把 offset 4 的 InstanceCount 改成通过当前 LOD 阈值的 Cluster 数
 
 HWRasterize:
    ExecuteIndirect 从 offset 0 读取 D3D12_DRAW_ARGUMENTS
@@ -435,7 +435,8 @@ App::Init 创建数据和执行契约
 当前实践工程的主链路可以理解为：
 
 ```text
-CPU 更新相机 / 常量
+CPU 可修改相机 / 常量
+   （038 当前只有手动 Mip 标志触发上传；W/S 移动本身不会上传）
    ->
 RasterClear
    清空 VisBuffer64 和工作队列
@@ -444,7 +445,7 @@ NodeAndClusterCull
    多轮分层遍历 Hierarchy，输出候选 Cluster / 工作参数
    ->
 ClusterCull
-   对候选 Cluster 做进一步筛选，输出可绘制 Cluster
+   单线程按 LOD Error 阈值过滤候选；尚无完整可见性剔除或 HW/SW 分类
    ->
 HWRasterize
    根据 GPU 生成的 draw args 执行硬件光栅，写 VisBuffer64
@@ -464,7 +465,7 @@ Present
 |---|---|---|---|---|
 | `RasterClear` | Compute `Dispatch` | Compute units | `VisBuffer64`、work args | 清空后的 `VisBuffer64` / work args |
 | `NodeAndClusterCull` | Compute `Dispatch` | Compute units | `HierarchyBuffer`、queue/work args、view constants | 候选节点 / 候选 Cluster / indirect args |
-| `ClusterCull` | Compute `Dispatch` | Compute units | 候选 Cluster、`ClusterPageData`、view constants | `VisibleClustersSWHW` |
+| `ClusterCull` | Compute `Dispatch(1,1,1)` | Compute unit | 候选 Cluster、`ClusterPageData`、view constants | 通过 LOD 阈值的 `VisibleClustersSWHW` 地址列表 |
 | `HWRasterize` | Graphics `ExecuteIndirect` | IA/VS/rasterizer/PS + UAV write | draw args、`ClusterPageData`、visible cluster buffer | `VisBuffer64` |
 | `Visualization` | Compute `Dispatch` | Compute units | `VisBuffer64` | `VisualizeBuffer` |
 | `SwapChain` | Graphics `DrawInstanced` | Graphics pipeline | `VisualizeBuffer` | back buffer |
@@ -481,8 +482,8 @@ Present
 | ClusterPageData | Buffer resource | SRV / raw buffer 读取 | 存放 cluster 几何数据、索引、顶点、边界等 |
 | WorkArgs | Buffer resource | UAV 写、SRV/indirect 参数读 | pass 间传递工作数量、offset、draw 参数 |
 | QueueState | Buffer resource | UAV 写读 | 管理运行时队列状态 |
-| VisibleClustersSWHW | Buffer resource | UAV 写，后续 SRV 读 | ClusterCull 输出的可见 cluster 列表 |
-| VisBuffer64 | Texture2D / UAV | UAV 写读 | 每像素可见性结果，通常打包 depth 和 cluster id |
+| VisibleClustersSWHW | Buffer resource | UAV 写，后续 SRV 读 | 038 中是单一 LOD 过滤列表，尚未真正分离 SW/HW |
+| VisBuffer64 | `R32G32_UINT` Texture2D / UAV | UAV 写读 | 038 高 32 位为 `asuint(z)`，低 32 位为 Page/Cluster；不含 Triangle ID |
 | VisualizeBuffer | Texture2D / UAV/SRV | UAV 写，SwapChain pass 读 | 调试显示用的颜色结果 |
 | GlobalConstants | Upload buffer / CBV | Root CBV | view/projection/model/camera/LOD 参数 |
 
@@ -561,6 +562,8 @@ UAV 写入 work queue、visible list、VisBuffer 或 visualize buffer
 - Cluster 筛选：大量 cluster 的 bounds / error / visibility 判断并行执行。
 - 参数生成：把可见结果写成后续 indirect draw 可消费的数据。
 - 可视化转换：把可见性 buffer 转成颜色 buffer。
+
+这是生产级算法适合采用的并行模型，不是对 038 当前 shader 并发正确性的结论。038 的 `NodeAndClusterCull` 没有使用线程 ID，`ClusterCull` 也明确是单线程循环；两者的实现限制见阶段 9 和阶段 10。
 
 ### Graphics pass 在硬件上怎么跑
 
@@ -735,7 +738,7 @@ NodeAndClusterCull 写出的候选结果
 ### 1 分钟版
 
 ```text
-Nanite 的运行时不是一个单独 shader，而是一串 GPU pass。DX12 在这里负责把资源、descriptor、root signature、pipeline state 和 command list 显式组织起来。CPU 每帧更新相机和常量，录制清空、层级遍历、Cluster 筛选、硬件光栅、可视化或材质解析等命令；GPU 侧先用 compute pass 处理 Hierarchy 和 Cluster 列表，再用 graphics pass 把可见 Cluster 光栅化到 Visibility Buffer。这个过程中 resource barrier 保证同一资源在读写角色之间正确切换，fence 则用于 CPU 判断 GPU 是否完成提交点。
+Nanite 的运行时不是一个单独 shader，而是一串 GPU pass。DX12 在这里负责把资源、descriptor、root signature、pipeline state 和 command list 显式组织起来。CPU 负责准备并上传相机常量，录制清空、层级遍历、Cluster 筛选、光栅和后续解析命令；GPU 侧先用 compute pass 处理 Hierarchy 和 Cluster 列表，再用 graphics pass 把筛选结果光栅化到 Visibility Buffer。Resource barrier 保证 GPU 资源读写顺序，fence 让 CPU 观察提交完成。038 当前存在 W/S 修改 CPU 相机却不立即上传常量的限制，而且多个 pass 分别提交并等待，不能把它描述成生产引擎的一次提交模型。
 ```
 
 ### 3 分钟版

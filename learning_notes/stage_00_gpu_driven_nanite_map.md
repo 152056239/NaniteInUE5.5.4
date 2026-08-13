@@ -2,6 +2,8 @@
 
 状态：已建立首版和 BattleFire 目录映射，待结合 GAMES104 视频和 PDF 继续补充证据。
 
+> 范围说明：本页先讲完整 Nanite 的通用架构，再映射到 038 教学项目。038 只实现其中的简化子集；当前 `ClusterCull` 只有 LOD Error 阈值过滤，只有硬件光栅路径，且没有视锥、HZB、背面锥或软件光栅。项目事实与完整 UE 对照不能混写。
+
 ## 本阶段目标
 
 阶段 0 不深读源码，也不推论文公式。目标是先建立 Nanite 的整体坐标系：
@@ -87,7 +89,7 @@ Karis / Journey / QEM PDF
 | 4/9 | `在GPU上把玩数据` | 阶段 1 + 阶段 2 | `007-008` BVH 遍历 / 画树；`009-010` 叶子节点、Cluster 信息、分页加载后 BVH | 这一页从“看结构”推进到“打印叶子和分页后的叶子”，对应阶段 1、2 的证据入口。 |
 | 5/9 | `构建最小系统` | 阶段 3 + 阶段 4 + 阶段 5 + 阶段 6 前半 | `011-015` 最小系统；`016-017` 按层遍历 / MipLevel；`018` 第一个三角形；`019-020` NaniteMesh / MipLevel=10 | 这一页把框架、VisBuffer64、SwapChain、硬件光栅、按层遍历和第一批 ClusterPageData 串起来。 |
 | 6/9 | `逻辑串联` | 阶段 6 + 阶段 7 + 阶段 8 + 阶段 9 + 阶段 10 前半 | `021-022` 读 Cluster 渲染；`023-025` VisBuffer64 / 多 Cluster；`026-030` LOD、深度、UE 矩阵；`031-034` VisitNode / 分层剔除；`035` 新硬件光栅内存 | 这一页覆盖最长的工程串联：从能画 Cluster，到 VisBuffer64、多 Cluster、矩阵对齐、VisitNode 和多 pass BVH 剔除。 |
-| 7/9 | `自动化LOD` | 阶段 10 | `036插入ClusterCull的渲染节点`、`037新的ClusterPageData数据结构`、`038实现虚幻的LOD自动切换逻辑` | 这一页收束到自动 LOD：先从 BVH 里输出候选 Cluster，再用 ClusterCull 删除不合适的 Cluster，最终观察距离变化下的 LOD 切换。 |
+| 7/9 | `自动化LOD` | 阶段 10 | `036插入ClusterCull的渲染节点`、`037新的ClusterPageData数据结构`、`038实现虚幻的LOD自动切换逻辑` | 文章目标是从 BVH 输出候选 Cluster，再按误差阈值筛选并观察距离变化；038 的 W/S 常量上传链路仍需修正和实帧验证。 |
 | 8/9 | `虚幻里的HWRasterize`、`Primitive Shader的开关`、`Mesh Shader的开关`、`开启VS+PS流程`、`虚幻里的RasterBinInit` | 阶段 5 / 阶段 10 的虚幻源码补充 | 硬件光栅相关阶段；更多是 UE 原版 HWRasterize 背景 | 本地实践工程主要走简化硬件光栅路径；这一页后续用于对比 UE 原版 Primitive Shader / Mesh Shader / VS+PS 选择。 |
 | 9/9 | `简介`、`ToDo` | 后续扩展 | 当前 006-038 主线外 | 这一页是 Nanite Everything 和后续方向，不作为当前 006-038 面试主线的重点。 |
 
@@ -158,7 +160,7 @@ Nanite 是把高精度几何变成可被 GPU 高效筛选、调度和光栅化�
    ->
 根据屏幕误差决定展开节点还是输出候选 Cluster
    ->
-ClusterCull 筛出可见 Cluster
+ClusterCull 进行 Cluster 级筛选
    ->
 VisibleClustersSWHW
    ->
@@ -269,7 +271,7 @@ PDF / 视频 / 文章中的 Visibility Buffer
 
 ## RenderDoc 验证目标
 
-阶段 0 不要求正式分析每个 buffer，只确认最终工程一帧内存在主 pass 链：
+阶段 0 不要求正式分析每个 buffer。以下是下一次抓帧要确认的主 pass 链，不是已完成证据：
 
 ```text
 RasterClear
@@ -280,17 +282,13 @@ RasterClear
 -> SwapChain
 ```
 
-已有抓帧文件：
-
-```text
-038实现虚幻的LOD自动切换逻辑/_renderdoc_test/Nanite38_keyevent_frame643.rdc
-```
-
-已有缩略图：
+仓库当前只有缩略图：
 
 ```text
 038实现虚幻的LOD自动切换逻辑/_renderdoc_test/Nanite38_thumb.png
 ```
+
+当前没有可打开、可复核事件和资源的 `.rdc`。缩略图只能说明产生过画面，不能证明 pass 顺序、资源绑定或字段内容。
 
 ## 3 分钟面试总述
 
@@ -299,9 +297,9 @@ Nanite 主要解决的是超高精度几何资产在实时渲染中的细节管�
 
 Nanite 的做法是先在离线阶段把高模切成很多小的 Cluster，再把这些 Cluster 组织成多分辨率的 Hierarchy，并把真正的几何数据打包成 Page 或 ClusterPageData。这样运行时就不需要直接处理完整高模，而是可以从层级结构中快速选择当前视角下需要的 Cluster。
 
-运行时每帧会根据相机、投影矩阵和屏幕空间误差遍历 Hierarchy。如果某个节点当前已经足够精细，就输出对应的候选 Cluster；如果不够精细，就继续展开到更细层级。之后 ClusterCull 会进一步筛选可见 Cluster，HWRasterize 会读取 ClusterPageData 中的顶点和索引数据，把结果写入 Visibility Buffer。Visibility Buffer 记录每个像素最终看到的 Cluster 和深度，后续再进入材质解析或可视化阶段。
+在完整架构中，运行时会根据相机、投影矩阵和屏幕空间误差遍历 Hierarchy。如果某个节点当前已经足够精细，就输出对应的候选 Cluster；如果不够精细，就继续展开到更细层级。随后还会进行 Cluster 级可见性判断和光栅路径分类，再把结果写入 Visibility Buffer。038 项目只实现了这条链路的简化版本：层级/Cluster 的误差阈值判断、硬件光栅以及 Page/Cluster 调试标识。
 
-从工程实现角度看，可以把这条链路拆成几个关键模块：Hierarchy 负责层级选择，ClusterPageData 提供实际几何数据，ClusterCull 进一步筛选可见 Cluster，Rasterization 写入 Visibility Buffer，后续再进入材质解析或调试可视化。面试表达里重点讲这些模块之间的输入输出关系，不需要暴露学习目录或阶段编号。
+从工程实现角度看，可以把这条链路拆成几个关键模块：Hierarchy 负责层级选择，ClusterPageData 提供实际几何数据，ClusterCull 负责 Cluster 级筛选，Rasterization 写入 Visibility Buffer，后续再进入材质解析或调试可视化。面试时应先说完整架构，再明确亲自验证的是哪个简化子集，不把项目原型包装成完整 UE 实现。
 ```
 
 ## 坑点与应对
@@ -348,7 +346,7 @@ Nanite 不只是选出要画的 Cluster，还要把几何可见性结果写到 V
 
 3. 运行时为什么不直接遍历所有 Cluster？
 
-   因为高模切分后 Cluster 数量可能非常大，逐个处理会让 culling、LOD selection 和绘制准备成本失控。Hierarchy 允许运行时先判断粗粒度节点，再根据视锥、屏幕误差等条件决定继续展开还是停止并输出候选 Cluster，从而避免遍历所有最细粒度 Cluster。
+   因为高模切分后 Cluster 数量可能非常大，逐个处理会让 culling、LOD selection 和绘制准备成本失控。Hierarchy 允许运行时先判断粗粒度节点，再根据屏幕误差等条件决定继续展开还是停止并输出候选 Cluster；完整实现还会结合更多可见性条件。038 当前只可直接证明误差选择，不能声称已经实现视锥或遮挡剔除。
 
 4. `VisBuffer64` 为什么不是最终颜色 Buffer？
 

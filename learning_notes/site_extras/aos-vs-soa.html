@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AoS vs SoA 内存布局对比 — Nanite HierarchyNode</title>
+<style>
+:root {
+  --ink:#17242b; --muted:#5c6b73; --line:#d8e0e3; --paper:#f7f9f8; --white:#fff;
+  --teal:#087f7b; --teal-dark:#06645f; --teal-soft:#e5f4f1;
+  --amber:#b96f00; --amber-soft:#fff2d7;
+  --coral:#b7433d; --coral-soft:#fdecea;
+  --blue:#315fa8; --blue-soft:#eaf0fa;
+  --green:#477b3b; --green-soft:#edf5e9;
+  --violet:#71558f; --violet-soft:#f2edf7;
+  --radius:8px; --shadow:0 8px 28px rgba(23,36,43,.08);
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font-family:Inter,ui-sans-serif,system-ui,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.65}
+a{color:var(--blue)}
+code{padding:.12rem .34rem;border:1px solid #dbe3e5;border-radius:4px;background:#f0f4f4;font-family:"SFMono-Regular",Consolas,monospace;font-size:.9em}
+
+.topbar{position:sticky;top:0;z-index:90;border-bottom:1px solid var(--line);background:rgba(255,255,255,.96);backdrop-filter:blur(12px)}
+.topbar-inner{display:flex;align-items:center;gap:20px;max-width:1280px;min-height:64px;margin:0 auto;padding:8px 24px}
+.brand{display:flex;flex-direction:column;text-decoration:none;color:var(--ink)}
+.brand strong{font-size:.98rem;color:var(--teal)}
+.brand span{font-size:.72rem;color:var(--muted)}
+
+.wrap{max-width:1280px;margin:0 auto;padding:32px 24px 80px}
+
+h1{font-size:clamp(1.6rem,3vw,2.4rem);margin:0 0 8px}
+.lede{max-width:820px;color:#45565e;font-size:1.02rem;margin:0 0 36px}
+
+/* 图例 */
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:28px;padding:16px 18px;border:1px solid var(--line);border-radius:var(--radius);background:var(--white)}
+.legend-item{display:flex;align-items:center;gap:8px;font-size:.84rem}
+.legend-swatch{width:20px;height:20px;border-radius:4px;border:1px solid rgba(0,0,0,.1)}
+
+/* 布局对比区 */
+.compare{display:grid;grid-template-columns:1fr;gap:40px}
+@media(min-width:1100px){.compare{grid-template-columns:1fr 1fr}}
+
+.layout-card{border:1px solid var(--line);border-radius:var(--radius);background:var(--white);box-shadow:var(--shadow);overflow:hidden}
+.layout-head{padding:16px 20px;border-bottom:1px solid var(--line)}
+.layout-head h2{margin:0 0 4px;font-size:1.2rem}
+.layout-head .tag{display:inline-block;padding:3px 8px;border-radius:5px;font-size:.72rem;font-weight:700;margin-left:8px}
+.layout-head .tag.aoa{color:var(--amber);background:var(--amber-soft)}
+.layout-head .tag.soa{color:var(--teal);background:var(--teal-soft)}
+.layout-head p{margin:4px 0 0;color:var(--muted);font-size:.84rem}
+
+/* 内存条 */
+.mem-bar{padding:20px}
+.mem-label{font-size:.76rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px}
+.byte-axis{display:flex;align-items:center;gap:0;margin-bottom:4px;font-size:.7rem;color:var(--muted);font-family:Consolas,monospace}
+.byte-axis span{flex:1;text-align:center}
+
+/* 内存块 */
+.mem-row{display:flex;align-items:stretch;gap:2px;margin-bottom:2px}
+.mem-block{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 6px;border-radius:5px;font-size:.72rem;font-weight:650;text-align:center;color:#fff;min-height:56px;position:relative;transition:transform .15s}
+.mem-block:hover{transform:scale(1.05);z-index:5;box-shadow:0 4px 12px rgba(0,0,0,.15)}
+.mem-block .blk-child{font-size:.68rem;opacity:.85}
+.mem-block .blk-field{font-size:.82rem;font-weight:700}
+.mem-block .blk-size{font-size:.62rem;opacity:.7;margin-top:2px}
+
+/* 字段颜色 */
+.c-r0{background:#087f7b}  /* RawData0 - teal */
+.c-r1{background:#315fa8}  /* RawData1 - blue */
+.c-r2{background:#71558f}  /* RawData2 - violet */
+.c-r3{background:#b96f00}  /* RawData3 - amber */
+
+/* child 高亮 */
+.highlight-child1 .child-1{outline:3px solid var(--coral);outline-offset:1px;z-index:3}
+
+/* 偏移标注 */
+.offset-row{display:flex;gap:2px;margin-bottom:12px}
+.offset-cell{text-align:center;font-size:.68rem;color:var(--muted);font-family:Consolas,monospace}
+
+/* 读取路径示意 */
+.access-section{margin-top:20px;padding:16px 20px;border-top:1px solid var(--line);background:#fafcfc}
+.access-section h3{margin:0 0 12px;font-size:.92rem}
+.thread-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:.78rem;font-family:Consolas,monospace}
+.thread-label{min-width:64px;font-weight:700;color:var(--coral)}
+.thread-arrow{color:var(--muted)}
+.thread-addr{padding:2px 6px;border-radius:3px;font-size:.74rem}
+.addr-hit{background:var(--green-soft);color:var(--green)}
+.addr-miss{background:var(--coral-soft);color:var(--coral)}
+
+/* 总结对比表 */
+.summary{margin-top:40px}
+.summary h2{font-size:1.3rem;margin:0 0 16px}
+.summary table{width:100%;border-collapse:collapse;font-size:.88rem;background:var(--white);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+.summary th,.summary td{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.summary th{background:#eef5f3;color:var(--teal-dark);font-weight:750}
+.summary tr:last-child td{border-bottom:0}
+.summary .col-aoa{color:var(--amber);font-weight:650}
+.summary .col-soa{color:var(--teal);font-weight:650}
+
+/* 底部说明 */
+.note-box{margin-top:28px;padding:16px 20px;border-left:4px solid var(--teal);background:var(--teal-soft);border-radius:0 var(--radius) var(--radius) 0}
+.note-box p{margin:0;font-size:.88rem;color:#2a3a42}
+.note-box code{background:#fff}
+
+.footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--line);text-align:center;color:var(--muted);font-size:.82rem}
+.footer a{color:var(--teal);text-decoration:none}
+.nav{display:flex;flex:1 1 auto;gap:4px;overflow-x:auto;scrollbar-width:none}
+.nav::-webkit-scrollbar{display:none}
+.nav a{flex:0 0 auto;padding:6px 10px;border-radius:6px;color:#3f5058;font-size:.8rem;font-weight:650;text-decoration:none;white-space:nowrap}
+.nav a:hover,.nav a.active{color:var(--teal);background:var(--teal-soft)}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <strong>Nanite Learning Notes</strong>
+      <span>AoS vs SoA 内存布局对比</span>
+    </a>
+    <nav class="nav">
+      <a href="index.html">总目录</a>
+      <a href="readme.html">README</a>
+      <a href="learning-state.html">进度</a>
+      <a href="content-scope.html">证据规则</a>
+      <a href="ai-context-card.html">AI 卡</a>
+      <a href="hierarchy-memory-layout.html">内存布局</a>
+      <a href="aos-vs-soa.html" class="active">AoS vs SoA</a>
+      <a href="dx12-nanite-framework.html">DX12 框架</a>
+      <a href="nanite-architecture-overview.html">架构总览</a>
+      <a href="index.html#stages">阶段 0–10</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap">
+  <h1>AoS vs SoA 内存布局对比</h1>
+  <p class="lede">
+    以 Nanite <code>FPackedHierarchyNode</code> 为例：一个 Node 含 4 个 child，
+    每个 child 有 4 组字段（RawData0~3，共 52 字节），整 Node = 208 字节。
+    左边是 AoS（普通 struct 数组），右边是 SoA（Nanite 实际使用的布局）。
+  </p>
+
+  <!-- 图例 -->
+  <div class="legend">
+    <div class="legend-item"><div class="legend-swatch c-r0"></div>RawData0 (uint4=16B) — LODBounds</div>
+    <div class="legend-item"><div class="legend-swatch c-r1"></div>RawData1 (uint4=16B) — BoxCenter + LODError</div>
+    <div class="legend-item"><div class="legend-swatch c-r2"></div>RawData2 (uint4=16B) — BoxExtent + ChildRef</div>
+    <div class="legend-item"><div class="legend-swatch c-r3"></div>RawData3 (uint=4B) — NumChildren/Page/Leaf</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--coral)"></div>child 1 高亮（对比读取位置）</div>
+  </div>
+
+  <div class="compare">
+
+    <!-- ============ AoS ============ -->
+    <div class="layout-card highlight-child1">
+      <div class="layout-head">
+        <h2>AoS <span class="tag aoa">Array of Structures</span></h2>
+        <p>每个 child 完整连续存放 → child1 的 4 组字段紧挨在一起</p>
+      </div>
+      <div class="mem-bar">
+        <div class="mem-label">内存（每个 child = 52B，共 4×52 = 208B）</div>
+
+        <!-- child 0 -->
+        <div class="mem-row">
+          <div class="mem-block c-r0 child-0" style="flex:16"><div class="blk-child">child 0</div><div class="blk-field">R0</div><div class="blk-size">16B</div></div>
+          <div class="mem-block c-r1 child-0" style="flex:16"><div class="blk-child">child 0</div><div class="blk-field">R1</div><div class="blk-size">16B</div></div>
+          <div class="mem-block c-r2 child-0" style="flex:16"><div class="blk-child">child 0</div><div class="blk-field">R2</div><div class="blk-size">16B</div></div>
+          <div class="mem-block c-r3 child-0" style="flex:4"><div class="blk-child">c0</div><div class="blk-field">R3</div><div class="blk-size">4B</div></div>
+        </div>
+        <!-- child 1 -->
+        <div class="mem-row">
+          <div class="mem-block c-r0 child-1" style="flex:16"><div class="blk-child">child 1</div><div class="blk-field">R0</div><div class="blk-size">16B</div></div>
+          <div class="mem-block c-r1 child-1" style="flex:16"><div class="blk-child">child 1</div><div class="blk-field">R1</div><div class="blk-size">16B</div></div>
+          <div class="mem-block c-r2 child-1" style="flex:16"><div class="blk-child">child 1</div><div class="blk-field">R2</div><div class="blk-size">16B</div></div>
+          <div class="mem-block c-r3 child-1" style="flex:4"><div class="blk-child">c1</div><div class="blk-field">R3</div><div class="blk-size">4B</div></div>
+        </div>
+        <!-- child 2 -->
+        <div class="mem-row">
+          <div class="mem-block c-r0 child-2" style="flex:16"><div class="blk-child">child 2</div><div class="blk-field">R0</div><div class="blk-size">16B</div></div>
+          <div class="mem-block c-r1 child-2" style="flex:16"><div class="blk-child">child 2</div><div class="blk-field">R1</div><div class="blk-size">16B</div></div>
+          <div class="mem-block c-r2 child-2" style="flex:16"><div class="blk-child">child 2</div><div class="blk-field">R2</div><div class="blk-size">16B</div></div>
+          <div class="mem-block c-r3 child-2" style="flex:4"><div class="blk-child">c2</div><div class="blk-field">R3</div><div class="blk-size">4B</div></div>
+        </div>
+        <!-- child 3 -->
+        <div class="mem-row">
+          <div class="mem-block c-r0 child-3" style="flex:16"><div class="blk-child">child 3</div><div class="blk-field">R0</div><div class="blk-size">16B</div></div>
+          <div class="mem-block c-r1 child-3" style="flex:16"><div class="blk-child">child 3</div><div class="blk-field">R1</div><div class="blk-size">16B</div></div>
+          <div class="mem-block c-r2 child-3" style="flex:16"><div class="blk-child">child 3</div><div class="blk-field">R2</div><div class="blk-size">16B</div></div>
+          <div class="mem-block c-r3 child-3" style="flex:4"><div class="blk-child">c3</div><div class="blk-field">R3</div><div class="blk-size">4B</div></div>
+        </div>
+
+        <div class="offset-row" style="margin-top:8px">
+          <div class="offset-cell" style="flex:16">0</div>
+          <div class="offset-cell" style="flex:16">16</div>
+          <div class="offset-cell" style="flex:16">32</div>
+          <div class="offset-cell" style="flex:4">48</div>
+          <div class="offset-cell" style="flex:16">52</div>
+          <div class="offset-cell" style="flex:16">68</div>
+          <div class="offset-cell" style="flex:16">84</div>
+          <div class="offset-cell" style="flex:4">100</div>
+        </div>
+        <div style="text-align:center;font-size:.76rem;color:var(--muted);font-family:Consolas,monospace">… 以此类推，每个 child 占连续 52 字节 …</div>
+      </div>
+
+      <div class="access-section">
+        <h3>读取 child 1（红色边框）</h3>
+        <div class="thread-row">
+          <span class="thread-label">child 1</span>
+          <span class="thread-arrow">→</span>
+          <span class="thread-addr addr-hit">offset 52~67 (R0)</span>
+          <span class="thread-addr addr-hit">68~83 (R1)</span>
+          <span class="thread-addr addr-hit">84~99 (R2)</span>
+          <span class="thread-addr addr-hit">100~103 (R3)</span>
+        </div>
+        <p style="margin:8px 0 0;font-size:.8rem;color:var(--muted)">
+          ✓ 单 child 数据连续，一次顺序读取即可拿到全部字段。<br>
+          △ 多线程读不同 child 的同一字段时地址跨度更大，通常不利于合并访问；实际代价取决于线程映射与硬件缓存。
+        </p>
+      </div>
+    </div>
+
+    <!-- ============ SoA ============ -->
+    <div class="layout-card highlight-child1">
+      <div class="layout-head">
+        <h2>SoA <span class="tag soa">Structure of Arrays</span></h2>
+        <p>同字段排在一起 → child1 的 4 组字段分散在 4 个区域（Nanite 实际布局）</p>
+      </div>
+      <div class="mem-bar">
+        <div class="mem-label">内存（4 个字段区，每区含 4 个 child 的同名字段 = 208B）</div>
+
+        <!-- RawData0 区 -->
+        <div class="mem-row">
+          <div class="mem-block c-r0 child-0" style="flex:1"><div class="blk-child">c0</div><div class="blk-field">R0</div></div>
+          <div class="mem-block c-r0 child-1" style="flex:1"><div class="blk-child">c1</div><div class="blk-field">R0</div></div>
+          <div class="mem-block c-r0 child-2" style="flex:1"><div class="blk-child">c2</div><div class="blk-field">R0</div></div>
+          <div class="mem-block c-r0 child-3" style="flex:1"><div class="blk-child">c3</div><div class="blk-field">R0</div></div>
+        </div>
+        <div style="font-size:.7rem;color:var(--muted);font-family:Consolas,monospace;margin-bottom:8px;text-align:center">
+          RawData0 区 @ offset 0 → 64　|　<code>Load4(Base + 16*childIdx)</code>
+        </div>
+
+        <!-- RawData1 区 -->
+        <div class="mem-row">
+          <div class="mem-block c-r1 child-0" style="flex:1"><div class="blk-child">c0</div><div class="blk-field">R1</div></div>
+          <div class="mem-block c-r1 child-1" style="flex:1"><div class="blk-child">c1</div><div class="blk-field">R1</div></div>
+          <div class="mem-block c-r1 child-2" style="flex:1"><div class="blk-child">c2</div><div class="blk-field">R1</div></div>
+          <div class="mem-block c-r1 child-3" style="flex:1"><div class="blk-child">c3</div><div class="blk-field">R1</div></div>
+        </div>
+        <div style="font-size:.7rem;color:var(--muted);font-family:Consolas,monospace;margin-bottom:8px;text-align:center">
+          RawData1 区 @ offset 64 → 128　|　<code>Load4(Base + 64 + 16*childIdx)</code>
+        </div>
+
+        <!-- RawData2 区 -->
+        <div class="mem-row">
+          <div class="mem-block c-r2 child-0" style="flex:1"><div class="blk-child">c0</div><div class="blk-field">R2</div></div>
+          <div class="mem-block c-r2 child-1" style="flex:1"><div class="blk-child">c1</div><div class="blk-field">R2</div></div>
+          <div class="mem-block c-r2 child-2" style="flex:1"><div class="blk-child">c2</div><div class="blk-field">R2</div></div>
+          <div class="mem-block c-r2 child-3" style="flex:1"><div class="blk-child">c3</div><div class="blk-field">R2</div></div>
+        </div>
+        <div style="font-size:.7rem;color:var(--muted);font-family:Consolas,monospace;margin-bottom:8px;text-align:center">
+          RawData2 区 @ offset 128 → 192　|　<code>Load4(Base + 128 + 16*childIdx)</code>
+        </div>
+
+        <!-- RawData3 区 -->
+        <div class="mem-row">
+          <div class="mem-block c-r3 child-0" style="flex:1"><div class="blk-child">c0</div><div class="blk-field">R3</div></div>
+          <div class="mem-block c-r3 child-1" style="flex:1"><div class="blk-child">c1</div><div class="blk-field">R3</div></div>
+          <div class="mem-block c-r3 child-2" style="flex:1"><div class="blk-child">c2</div><div class="blk-field">R3</div></div>
+          <div class="mem-block c-r3 child-3" style="flex:1"><div class="blk-child">c3</div><div class="blk-field">R3</div></div>
+        </div>
+        <div style="font-size:.7rem;color:var(--muted);font-family:Consolas,monospace;margin-bottom:8px;text-align:center">
+          RawData3 区 @ offset 192 → 208　|　<code>Load(Base + 192 + 4*childIdx)</code>
+        </div>
+      </div>
+
+      <div class="access-section">
+        <h3>读取 child 1（红色边框）— 数据分散在 4 个区</h3>
+        <div class="thread-row">
+          <span class="thread-label">child 1</span>
+          <span class="thread-arrow">→</span>
+          <span class="thread-addr addr-hit">offset 16 (R0)</span>
+          <span class="thread-addr addr-hit">80 (R1)</span>
+          <span class="thread-addr addr-hit">144 (R2)</span>
+          <span class="thread-addr addr-hit">196 (R3)</span>
+        </div>
+        <p style="margin:8px 0 0;font-size:.8rem;color:var(--muted)">
+          ✗ 单 child 数据分散，要 4 次不同地址读取。<br>
+          ✓ 多线程并行读不同 child 的同一字段时，地址紧密连续（16B 间隔），为 GPU 合并访问提供了更好的条件。
+        </p>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- GPU 多线程访问对比 -->
+  <div style="margin-top:40px">
+    <h2 style="font-size:1.3rem;margin-bottom:16px">GPU 多线程访问模式对比</h2>
+    <div class="compare">
+      <div class="layout-card">
+        <div class="layout-head">
+          <h2 style="font-size:1.05rem">AoS：4 线程各读一个 child 的 R0</h2>
+          <p>地址跨度大；在下方 64B cache-line 示例中覆盖约 3 条线</p>
+        </div>
+        <div class="access-section" style="border-top:0">
+          <div class="thread-row">
+            <span class="thread-label">thread 0</span>
+            <span class="thread-arrow">→</span>
+            <span class="thread-addr addr-hit">addr 0</span>
+            <span style="color:var(--muted);font-size:.72rem">cache line A</span>
+          </div>
+          <div class="thread-row">
+            <span class="thread-label">thread 1</span>
+            <span class="thread-arrow">→</span>
+            <span class="thread-addr addr-miss">addr 52</span>
+            <span style="color:var(--muted);font-size:.72rem">cache line A 尾 + B 头</span>
+          </div>
+          <div class="thread-row">
+            <span class="thread-label">thread 2</span>
+            <span class="thread-arrow">→</span>
+            <span class="thread-addr addr-miss">addr 104</span>
+            <span style="color:var(--muted);font-size:.72rem">cache line B</span>
+          </div>
+          <div class="thread-row">
+            <span class="thread-label">thread 3</span>
+            <span class="thread-arrow">→</span>
+            <span class="thread-addr addr-miss">addr 156</span>
+            <span style="color:var(--muted);font-size:.72rem">cache line C</span>
+          </div>
+          <p style="margin:10px 0 0;font-size:.82rem;color:var(--coral)">
+            示例假定 64B cache line：4 份 R0 散布在 0~156 字节，覆盖约 3 条线；真实事务大小由 GPU 决定
+          </p>
+        </div>
+      </div>
+
+      <div class="layout-card">
+        <div class="layout-head">
+          <h2 style="font-size:1.05rem">SoA：4 线程各读一个 child 的 R0</h2>
+          <p>地址紧密连续，1 条 cache line 覆盖全部 4 份 R0</p>
+        </div>
+        <div class="access-section" style="border-top:0">
+          <div class="thread-row">
+            <span class="thread-label">thread 0</span>
+            <span class="thread-arrow">→</span>
+            <span class="thread-addr addr-hit">addr 0</span>
+            <span style="color:var(--muted);font-size:.72rem">cache line A</span>
+          </div>
+          <div class="thread-row">
+            <span class="thread-label">thread 1</span>
+            <span class="thread-arrow">→</span>
+            <span class="thread-addr addr-hit">addr 16</span>
+            <span style="color:var(--muted);font-size:.72rem">cache line A</span>
+          </div>
+          <div class="thread-row">
+            <span class="thread-label">thread 2</span>
+            <span class="thread-arrow">→</span>
+            <span class="thread-addr addr-hit">addr 32</span>
+            <span style="color:var(--muted);font-size:.72rem">cache line A</span>
+          </div>
+          <div class="thread-row">
+            <span class="thread-label">thread 3</span>
+            <span class="thread-arrow">→</span>
+            <span class="thread-addr addr-hit">addr 48</span>
+            <span style="color:var(--muted);font-size:.72rem">cache line A</span>
+          </div>
+          <p style="margin:10px 0 0;font-size:.82rem;color:var(--green)">
+            示例假定 64B cache line：4 份 R0 连续排在 0~48 字节，可落在 1 条线内
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 总结表 -->
+  <div class="summary">
+    <h2>总结对比</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:22%">对比维度</th>
+          <th class="col-aoa" style="width:39%">AoS (Array of Structures)</th>
+          <th class="col-soa" style="width:39%">SoA (Structure of Arrays)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>排列方式</td>
+          <td>[child0 全部字段] [child1 全部字段] [child2] [child3]</td>
+          <td>[所有child的R0] [所有child的R1] [所有child的R2] [所有child的R3]</td>
+        </tr>
+        <tr>
+          <td>单 child 读取</td>
+          <td>一次顺序读，地址连续</td>
+          <td>4 次分散读取，地址跨 4 个区</td>
+        </tr>
+        <tr>
+          <td>多线程同字段读取</td>
+          <td>地址跨度大（52B 间隔），cache line 浪费</td>
+          <td>地址紧密连续（16B 间隔），内存合并访问最优</td>
+        </tr>
+        <tr>
+          <td>cache line 利用率</td>
+          <td>通常较低；具体取决于硬件事务粒度与对齐</td>
+          <td>通常较高；连续地址更容易合并</td>
+        </tr>
+        <tr>
+          <td>适合场景</td>
+          <td>CPU 单线程逐个处理对象</td>
+          <td>适合 GPU 多线程批量处理同字段的设计方向</td>
+        </tr>
+        <tr>
+          <td>代码读法</td>
+          <td><code>Load(Base + childIdx * 52)</code></td>
+          <td><code>Load(Base + 区偏移 + childIdx * 字段大小)</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="note-box">
+    <p>
+      <strong>Nanite 为什么选 SoA？</strong>
+      在设计良好的并行遍历中，不同线程处理不同 child 或 node 时，SoA 可让同类字段地址更连续，从而更容易合并内存请求。
+      <code>GetHierarchyNodeSlice</code> 的 <code>Load4(Base + 区偏移 + 16 * ChildIndex)</code> 体现了这种布局。
+      但 038 当前 <code>NodeAndClusterCull</code> 虽声明 64 线程，却没有使用线程 ID，各 lane 会重复相同循环；所以本页展示的是数据布局的访问潜力，不是当前 shader 已经获得的性能结论。
+    </p>
+  </div>
+
+  <div class="footer">
+    <p>Nanite Learning Notes · AoS vs SoA 内存布局可视化 · 基于 <code>ClusterSelection.hlsl</code> 的 FPackedHierarchyNode</p>
+    <p><a href="index.html">← 返回总目录</a></p>
+  </div>
+</div>
+
+</body>
+</html>

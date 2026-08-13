@@ -41,3 +41,11 @@ __pdf_probe.py
 tmp/
 output/
 
+# Local OS / Python / learning-site build state
+.DS_Store
+**/.DS_Store
+__pycache__/
+**/__pycache__/
+learning_notes/.venv/
+learning_notes/_site-build-*/
+learning_notes/_site.previous/

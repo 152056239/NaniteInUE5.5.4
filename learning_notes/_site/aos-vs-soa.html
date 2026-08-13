@@ -102,6 +102,10 @@ h1{font-size:clamp(1.6rem,3vw,2.4rem);margin:0 0 8px}
 
 .footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--line);text-align:center;color:var(--muted);font-size:.82rem}
 .footer a{color:var(--teal);text-decoration:none}
+.nav{display:flex;flex:1 1 auto;gap:4px;overflow-x:auto;scrollbar-width:none}
+.nav::-webkit-scrollbar{display:none}
+.nav a{flex:0 0 auto;padding:6px 10px;border-radius:6px;color:#3f5058;font-size:.8rem;font-weight:650;text-decoration:none;white-space:nowrap}
+.nav a:hover,.nav a.active{color:var(--teal);background:var(--teal-soft)}
 </style>
 </head>
 <body>
@@ -112,6 +116,18 @@ h1{font-size:clamp(1.6rem,3vw,2.4rem);margin:0 0 8px}
       <strong>Nanite Learning Notes</strong>
       <span>AoS vs SoA 内存布局对比</span>
     </a>
+    <nav class="nav">
+      <a href="index.html">总目录</a>
+      <a href="readme.html">README</a>
+      <a href="learning-state.html">进度</a>
+      <a href="content-scope.html">证据规则</a>
+      <a href="ai-context-card.html">AI 卡</a>
+      <a href="hierarchy-memory-layout.html">内存布局</a>
+      <a href="aos-vs-soa.html" class="active">AoS vs SoA</a>
+      <a href="dx12-nanite-framework.html">DX12 框架</a>
+      <a href="nanite-architecture-overview.html">架构总览</a>
+      <a href="index.html#stages">阶段 0–10</a>
+    </nav>
   </div>
 </header>
 
@@ -197,7 +213,7 @@ h1{font-size:clamp(1.6rem,3vw,2.4rem);margin:0 0 8px}
         </div>
         <p style="margin:8px 0 0;font-size:.8rem;color:var(--muted)">
           ✓ 单 child 数据连续，一次顺序读取即可拿到全部字段。<br>
-          ✗ 但多线程读不同 child 时，各线程地址跨度大（52B 间隔），cache line 利用率低。
+          △ 多线程读不同 child 的同一字段时地址跨度更大，通常不利于合并访问；实际代价取决于线程映射与硬件缓存。
         </p>
       </div>
     </div>
@@ -268,7 +284,7 @@ h1{font-size:clamp(1.6rem,3vw,2.4rem);margin:0 0 8px}
         </div>
         <p style="margin:8px 0 0;font-size:.8rem;color:var(--muted)">
           ✗ 单 child 数据分散，要 4 次不同地址读取。<br>
-          ✓ 但多线程并行读不同 child 的同一字段时，地址紧密连续（16B 间隔），GPU 内存合并访问效率极高。
+          ✓ 多线程并行读不同 child 的同一字段时，地址紧密连续（16B 间隔），为 GPU 合并访问提供了更好的条件。
         </p>
       </div>
     </div>
@@ -282,7 +298,7 @@ h1{font-size:clamp(1.6rem,3vw,2.4rem);margin:0 0 8px}
       <div class="layout-card">
         <div class="layout-head">
           <h2 style="font-size:1.05rem">AoS：4 线程各读一个 child 的 R0</h2>
-          <p>地址跨度大，2 条 cache line 才能覆盖 4 份 R0</p>
+          <p>地址跨度大；在下方 64B cache-line 示例中覆盖约 3 条线</p>
         </div>
         <div class="access-section" style="border-top:0">
           <div class="thread-row">
@@ -310,7 +326,7 @@ h1{font-size:clamp(1.6rem,3vw,2.4rem);margin:0 0 8px}
             <span style="color:var(--muted);font-size:.72rem">cache line C</span>
           </div>
           <p style="margin:10px 0 0;font-size:.82rem;color:var(--coral)">
-            ✗ 4 份 R0 散布在 0~156 字节，跨 3 条 cache line，带宽浪费大
+            示例假定 64B cache line：4 份 R0 散布在 0~156 字节，覆盖约 3 条线；真实事务大小由 GPU 决定
           </p>
         </div>
       </div>
@@ -346,7 +362,7 @@ h1{font-size:clamp(1.6rem,3vw,2.4rem);margin:0 0 8px}
             <span style="color:var(--muted);font-size:.72rem">cache line A</span>
           </div>
           <p style="margin:10px 0 0;font-size:.82rem;color:var(--green)">
-            ✓ 4 份 R0 连续排在 0~48 字节，1 条 cache line 全部命中，带宽利用率最高
+            示例假定 64B cache line：4 份 R0 连续排在 0~48 字节，可落在 1 条线内
           </p>
         </div>
       </div>
@@ -382,13 +398,13 @@ h1{font-size:clamp(1.6rem,3vw,2.4rem);margin:0 0 8px}
         </tr>
         <tr>
           <td>cache line 利用率</td>
-          <td>低 — 一次 128B 事务只能覆盖 ~2 个 child</td>
-          <td>高 — 一次 128B 事务覆盖全部 4 个 child 的同字段</td>
+          <td>通常较低；具体取决于硬件事务粒度与对齐</td>
+          <td>通常较高；连续地址更容易合并</td>
         </tr>
         <tr>
           <td>适合场景</td>
           <td>CPU 单线程逐个处理对象</td>
-          <td>GPU 多线程并行批量处理同字段（Nanite 选择）</td>
+          <td>适合 GPU 多线程批量处理同字段的设计方向</td>
         </tr>
         <tr>
           <td>代码读法</td>
@@ -402,10 +418,9 @@ h1{font-size:clamp(1.6rem,3vw,2.4rem);margin:0 0 8px}
   <div class="note-box">
     <p>
       <strong>Nanite 为什么选 SoA？</strong>
-      因为 <code>NodeAndClusterCull</code> 等 compute shader 会派发大量线程组，每个线程处理一个不同的 child。
-      SoA 让这些线程读取同名字段（如 RawData0）时地址连续，GPU 的内存控制器可以把多个线程的读请求合并成少数几次大事务，
-      最大化 cache line 命中率。这就是 <code>GetHierarchyNodeSlice</code> 中
-      <code>Load4(Base + 区偏移 + 16 * ChildIndex)</code> 这套写法的根本原因。
+      在设计良好的并行遍历中，不同线程处理不同 child 或 node 时，SoA 可让同类字段地址更连续，从而更容易合并内存请求。
+      <code>GetHierarchyNodeSlice</code> 的 <code>Load4(Base + 区偏移 + 16 * ChildIndex)</code> 体现了这种布局。
+      但 038 当前 <code>NodeAndClusterCull</code> 虽声明 64 线程，却没有使用线程 ID，各 lane 会重复相同循环；所以本页展示的是数据布局的访问潜力，不是当前 shader 已经获得的性能结论。
     </p>
   </div>
 

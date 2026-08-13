@@ -18,8 +18,12 @@
       <nav class="nav"><a href="index.html">总目录</a>
 <a href="readme.html">README</a>
 <a href="learning-state.html">进度</a>
+<a href="content-scope.html">证据规则</a>
 <a href="ai-context-card.html">AI 卡</a>
+<a href="hierarchy-memory-layout.html">内存布局</a>
+<a href="aos-vs-soa.html">AoS vs SoA</a>
 <a href="dx12-nanite-framework.html">DX12 框架</a>
+<a href="nanite-architecture-overview.html">架构总览</a>
 <a href="index.html#stages">阶段 0–10</a></nav>
       <button class="nav-toggle" aria-label="菜单">☰</button>
     </div>
@@ -29,15 +33,42 @@
     <aside class="toc-side">
       <h4>本页目录</h4>
       <ul>
-<li class="toc-h2"><a href="#模块定位">模块定位</a></li>
-<li class="toc-h2"><a href="#为什么需要它">为什么需要它</a></li>
-<li class="toc-h2"><a href="#输入">输入</a></li>
-<li class="toc-h2"><a href="#输出">输出</a></li>
-<li class="toc-h2"><a href="#项目实现">项目实现</a></li>
-<li class="toc-h2"><a href="#小架构图">小架构图</a></li>
-<li class="toc-h2"><a href="#renderdoc-验证">RenderDoc 验证</a></li>
-<li class="toc-h2"><a href="#1-分钟面试表达">1 分钟面试表达</a></li>
-<li class="toc-h2"><a href="#常见追问">常见追问</a></li>
+<li class="toc-h2"><a href="#本阶段结论卡">本阶段结论卡</a></li>
+<li class="toc-h2"><a href="#1-为什么先画硬编码三角形">1. 为什么先画硬编码三角形</a></li>
+<li class="toc-h2"><a href="#2-c-侧建立的图形管线">2. C++ 侧建立的图形管线</a></li>
+<li class="toc-h2 toc-h3"><a href="#21-shader-model-与阶段">2.1 Shader Model 与阶段</a></li>
+<li class="toc-h2 toc-h3"><a href="#22-root-signature">2.2 Root Signature</a></li>
+<li class="toc-h2 toc-h3"><a href="#23-没有-input-layout也没有-vertex-buffer">2.3 没有 Input Layout，也没有 Vertex Buffer</a></li>
+<li class="toc-h2 toc-h3"><a href="#24-无颜色附件无硬件深度">2.4 无颜色附件、无硬件深度</a></li>
+<li class="toc-h2"><a href="#3-shader-如何生成三角形">3. Shader 如何生成三角形</a></li>
+<li class="toc-h2 toc-h3"><a href="#31-这验证了什么">3.1 这验证了什么</a></li>
+<li class="toc-h2 toc-h3"><a href="#32-这没有验证什么">3.2 这没有验证什么</a></li>
+<li class="toc-h2"><a href="#4-draw-调用的精确含义">4. Draw 调用的精确含义</a></li>
+<li class="toc-h2"><a href="#5-硬件光栅化到底硬件做了什么">5. “硬件光栅化”到底硬件做了什么</a></li>
+<li class="toc-h2"><a href="#6-为什么-ps-可以不返回颜色">6. 为什么 PS 可以不返回颜色</a></li>
+<li class="toc-h2"><a href="#7-为什么-visbuffer64-的-barrier-仍不能证明写入">7. 为什么 VisBuffer64 的 Barrier 仍不能证明写入</a></li>
+<li class="toc-h2"><a href="#8-从-018-到-038-的演化">8. 从 018 到 038 的演化</a></li>
+<li class="toc-h2"><a href="#9-与完整-ue-nanite-的边界">9. 与完整 UE Nanite 的边界</a></li>
+<li class="toc-h2"><a href="#10-renderdoc-验证任务">10. RenderDoc 验证任务</a></li>
+<li class="toc-h2 toc-h3"><a href="#101-018-历史版本">10.1 018 历史版本</a></li>
+<li class="toc-h2 toc-h3"><a href="#102-038-最终版本对照">10.2 038 最终版本对照</a></li>
+<li class="toc-h2"><a href="#11-高频误区纠正">11. 高频误区纠正</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-1018-已经在屏幕上画出三角形">误区 1：018 已经在屏幕上画出三角形</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-2没有-vertex-buffer-就不是硬件光栅">误区 2：没有 Vertex Buffer 就不是硬件光栅</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-3shader-model-66-等于-mesh-shader">误区 3：Shader Model 6.6 等于 Mesh Shader</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-4draw-以后切换了-uav-状态所以-uav-一定被写">误区 4：Draw 以后切换了 UAV 状态，所以 UAV 一定被写</a></li>
+<li class="toc-h2 toc-h3"><a href="#误区-5一个三角形跑通就等于-nanite-跑通">误区 5：一个三角形跑通就等于 Nanite 跑通</a></li>
+<li class="toc-h2"><a href="#12-面试表达">12. 面试表达</a></li>
+<li class="toc-h2 toc-h3"><a href="#10-秒版">10 秒版</a></li>
+<li class="toc-h2 toc-h3"><a href="#1-分钟版">1 分钟版</a></li>
+<li class="toc-h2"><a href="#13-常见追问与参考回答">13. 常见追问与参考回答</a></li>
+<li class="toc-h2 toc-h3"><a href="#q1为什么-nanite-硬件路径常用-vertex-pulling">Q1：为什么 Nanite 硬件路径常用 vertex pulling？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q2svvertexid-和-svinstanceid-后续分别做什么">Q2：SV_VertexID 和 SV_InstanceID 后续分别做什么？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q3无-rtv-的-ps-有什么用途">Q3：无 RTV 的 PS 有什么用途？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q4为什么最大每-cluster-画-384-个顶点">Q4：为什么最大每 Cluster 画 384 个顶点？</a></li>
+<li class="toc-h2 toc-h3"><a href="#q5如何证明三角形真的经过光栅阶段">Q5：如何证明三角形真的经过光栅阶段？</a></li>
+<li class="toc-h2"><a href="#14-自测题">14. 自测题</a></li>
+<li class="toc-h2"><a href="#15-延伸资料">15. 延伸资料</a></li>
 </ul>
     </aside>
     <article class="article">
@@ -45,62 +76,347 @@
         <p class="eyebrow">阶段 5 笔记</p>
         <h1>阶段 5 - 018 | 硬件光栅化第一个三角形</h1>
         <div class="article-meta">
-          <span class="status-badge todo">待讲解。</span>
-          <a class="src-link" href="../stage_05_first_hardware_raster_triangle.md" target="_blank">↗ 查看源码 .md</a>
+          <span class="status-badge partial">已完成代码证据与专业讲解；RenderDoc 实帧验证待完成。</span>
+          <a class="src-link" href="source/stage_05_first_hardware_raster_triangle.md" target="_blank">↗ 查看源 .md</a>
         </div>
       </div>
       <div class="article-body">
-        <h2 id="模块定位">模块定位</h2>
-<div class="codehilite"><pre><span></span><code>验证从 Cluster 数据到 GPU 绘制的最小闭环。
+        <h2 id="本阶段结论卡">本阶段结论卡</h2>
+<p>018 验证了一个最小的 <strong>无 Vertex Buffer、由 <code>SV_VertexID</code> 生成顶点、进入固定功能硬件光栅器</strong> 的图形管线通路。</p>
+<p>它没有把三角形写进 RTV，也没有写入 <code>VisBuffer64</code>。因此准确表述是：</p>
+<blockquote>
+<p>018 建立并调用了第一个硬件光栅 Draw，验证 VS 变换、图元装配和无附件图形 PSO 的执行契约；它不是可见画面闭环，也还没有读取 Nanite Cluster 几何。</p>
+</blockquote>
+<p>这个阶段最重要的专业能力，是能区分“Draw 被提交”“光栅器产生片元”“片元被保存到可观察目标”三件不同的事。</p>
+<h2 id="1-为什么先画硬编码三角形">1. 为什么先画硬编码三角形</h2>
+<p>如果直接把 Hierarchy、分页地址、Cluster vertex pulling、间接绘制和 Visibility Buffer 一次性接入，画面错误时无法判断问题来自哪里。</p>
+<p>018 暂时隔离数据系统，只验证图形管线：</p>
+<div class="codehilite"><pre><span></span><code>SV_VertexID
+    ↓
+VS 中生成 3 个位置
+    ↓ Model / View / Projection
+固定功能 Triangle Setup / Rasterization
+    ↓
+PS 被调用，但不写任何目标
 </code></pre></div>
 
-<h2 id="为什么需要它">为什么需要它</h2>
-<p>筛选出 Cluster 只是前半段，最终还要把三角形画出来。先画一个三角形，是为了证明硬件光栅化链路、shader、pipeline state 和输出目标都能正常工作。</p>
-<h2 id="输入">输入</h2>
-<div class="codehilite"><pre><span></span><code>最小三角形数据
-HardwareRasterizationPass
-HWRasterize.hlsl
+<p>这是典型的“最小契约测试”：每次只证明一段通路成立，再逐步替换输入与输出。</p>
+<h2 id="2-c-侧建立的图形管线">2. C++ 侧建立的图形管线</h2>
+<p>代码入口：<code>018使用硬件光栅化渲染第一个三角形/HardwareRasterization.cpp</code>。</p>
+<h3 id="21-shader-model-与阶段">2.1 Shader Model 与阶段</h3>
+<p><code>HardwareRasterization.cpp:9-11</code> 编译：</p>
+<div class="codehilite"><pre><span></span><code>MainVS → vs_6_6
+MainPS → ps_6_6
 </code></pre></div>
 
-<h2 id="输出">输出</h2>
-<div class="codehilite"><pre><span></span><code>屏幕或中间目标上的第一个硬件光栅化结果
+<p>虽然 shader 使用 Shader Model 6.6，但当前逻辑只依赖普通 VS/PS 和 64 位资源路径的后续准备。不能仅凭版本号把它描述成 Mesh Shader 或 Nanite 完整硬件路径。</p>
+<h3 id="22-root-signature">2.2 Root Signature</h3>
+<p>018 的根参数只有两项：</p>
+<div class="codehilite"><pre><span></span><code>root parameter 0 → b0 GlobalConstants
+root parameter 1 → descriptor table（t0..t6 + u0）
 </code></pre></div>
 
-<h2 id="项目实现">项目实现</h2>
-<div class="codehilite"><pre><span></span><code>018使用硬件光栅化渲染第一个三角形/HardwareRasterization.cpp
-018使用硬件光栅化渲染第一个三角形/Res/Shader/HWRasterize.hlsl
+<p>但本次 VS 的三个位置是硬编码的，PS 也没有使用 UAV。因此 descriptor table 主要是为后续 ClusterPageData 和 VisBuffer 接入预留契约。</p>
+<h3 id="23-没有-input-layout也没有-vertex-buffer">2.3 没有 Input Layout，也没有 Vertex Buffer</h3>
+<p><code>HardwareRasterization.cpp:123-128</code> 把 Input Layout 设为 0 elements。执行时也没有调用 <code>IASetVertexBuffers</code>。</p>
+<p>顶点来源完全是系统值：</p>
+<div class="codehilite"><pre><span></span><code>SV_VertexID = 0, 1, 2
 </code></pre></div>
 
-<h2 id="小架构图">小架构图</h2>
-<div class="codehilite"><pre><span></span><code>Draw call / minimal geometry
-   -&gt;
-HWRasterize VS / PS
-   -&gt;
-Render target / output buffer
+<p>这和后续 vertex pulling 的思想一致：VS 根据一个整数索引主动从 Buffer 获取顶点，而不是让 Input Assembler 按固定 Vertex Buffer Layout 自动取数。</p>
+<p>不过 018 还没有真正“pull”资源；它只是根据 <code>VertexID</code> 在 shader 中选择常量位置。</p>
+<h3 id="24-无颜色附件无硬件深度">2.4 无颜色附件、无硬件深度</h3>
+<p><code>HardwareRasterization.cpp:129-167</code> 的关键 PSO 状态是：</p>
+<div class="codehilite"><pre><span></span><code>PrimitiveTopologyType = TRIANGLE
+CullMode              = BACK
+FrontCounterClockwise = true
+DepthClipEnable       = true
+DepthEnable           = false
+NumRenderTargets      = 0
+RTVFormat             = UNKNOWN
+DSVFormat             = UNKNOWN
 </code></pre></div>
 
-<h2 id="renderdoc-验证">RenderDoc 验证</h2>
-<p>待补充：</p>
-<div class="codehilite"><pre><span></span><code>抓 HWRasterize draw event。
-在 Mesh Viewer 或 Pipeline State 中确认 VS/PS、primitive topology 和输出目标。
+<p>因此它既不写 RTV，也不写 DSV。后期 Visibility Buffer 路径会在 Pixel Shader 中写 UAV，所以不需要传统颜色附件；但 018 的 PS 目前连 UAV 写入也没有。</p>
+<h2 id="3-shader-如何生成三角形">3. Shader 如何生成三角形</h2>
+<p>代码入口：<code>018.../Res/Shader/HWRasterize.hlsl:16-41</code>。</p>
+<p>VS 硬编码三个模型空间点：</p>
+<div class="codehilite"><pre><span></span><code>v0 = (-0.5, -0.5, 0, 1)
+v1 = ( 0.5, -0.5, 0, 1)
+v2 = ( 0.0,  0.5, 0, 1)
 </code></pre></div>
 
-<h2 id="1-分钟面试表达">1 分钟面试表达</h2>
-<div class="codehilite"><pre><span></span><code>这个模块证明运行时已经具备从 GPU 数据读取几何并进入硬件光栅管线的能力。它还不是 Nanite 完整运行时，只是一个最小绘制闭环。后面的多 Cluster 渲染、ClusterPageData 读取和间接绘制都建立在这个硬件光栅化基础上。
+<p>然后通过 <code>SV_VertexID</code> 选择位置，并做：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">positionWS</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">mul</span><span class="p">(</span><span class="n">ModelMatrix</span><span class="p">,</span><span class="w"> </span><span class="n">positionMS</span><span class="p">);</span>
+<span class="n">positionVS</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">mul</span><span class="p">(</span><span class="n">ViewMatrix</span><span class="p">,</span><span class="w"> </span><span class="n">positionWS</span><span class="p">);</span>
+<span class="n">Out</span><span class="p">.</span><span class="n">Position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">mul</span><span class="p">(</span><span class="n">ProjectionMatrix</span><span class="p">,</span><span class="w"> </span><span class="n">positionVS</span><span class="p">);</span>
 </code></pre></div>
 
-<h2 id="常见追问">常见追问</h2>
+<p>最后 <code>MainPS</code> 返回 <code>void</code>，函数体为空。</p>
+<h3 id="31-这验证了什么">3.1 这验证了什么</h3>
+<ul>
+<li>Draw 的 3 个顶点能触发 VS；</li>
+<li>无 Vertex Buffer 的系统值输入可工作；</li>
+<li>Model / View / Projection 常量可以进入 VS；</li>
+<li>输出 <code>SV_Position</code> 可以进入固定功能图元装配和光栅阶段；</li>
+<li>无 RTV / DSV 的 Graphics PSO 可以被用于后续 UAV raster 方案。</li>
+</ul>
+<h3 id="32-这没有验证什么">3.2 这没有验证什么</h3>
+<ul>
+<li>没有验证 <code>ClusterPageData</code> 地址计算；</li>
+<li>没有验证索引与顶点读取；</li>
+<li>没有验证 <code>VisBuffer64</code> 写入；</li>
+<li>没有验证多个 Cluster；</li>
+<li>没有验证间接绘制参数；</li>
+<li>没有验证最终屏幕颜色。</li>
+</ul>
+<h2 id="4-draw-调用的精确含义">4. Draw 调用的精确含义</h2>
+<p><code>HardwareRasterization.cpp:169-190</code> 绑定 viewport、scissor、Root Signature、PSO、常量缓冲和 descriptor table，最后执行：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">DrawInstanced</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+</code></pre></div>
+
+<p>参数解释：</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th style="text-align: right;">值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>VertexCountPerInstance</td>
+<td style="text-align: right;">3</td>
+<td>一个三角形的三个顶点</td>
+</tr>
+<tr>
+<td>InstanceCount</td>
+<td style="text-align: right;">1</td>
+<td>只运行一个实例</td>
+</tr>
+<tr>
+<td>StartVertexLocation</td>
+<td style="text-align: right;">0</td>
+<td><code>SV_VertexID</code> 从 0 开始</td>
+</tr>
+<tr>
+<td>StartInstanceLocation</td>
+<td style="text-align: right;">0</td>
+<td><code>SV_InstanceID</code> 从 0 开始</td>
+</tr>
+</tbody>
+</table>
+<p>这一阶段由 CPU 决定 Draw 的规模。后期 038 改为：</p>
+<div class="codehilite"><pre><span></span><code>GPU Cull 写 D3D12_DRAW_ARGUMENTS
+          ↓
+ExecuteIndirect
+          ↓
+VertexCountPerInstance = 384
+InstanceCount = visible cluster count
+</code></pre></div>
+
+<p>这才是 GPU-driven 的关键转变：CPU 不再逐 Cluster 发 Draw，也不需要读回可见数量。</p>
+<h2 id="5-硬件光栅化到底硬件做了什么">5. “硬件光栅化”到底硬件做了什么</h2>
+<p>即使顶点来自 shader，传统硬件光栅器仍负责：</p>
+<ul>
+<li>三角形装配；</li>
+<li>背面剔除；</li>
+<li>裁剪与 viewport 变换；</li>
+<li>覆盖测试与 fragment 生成；</li>
+<li>插值 <code>VSOut</code>；</li>
+<li>调用 Pixel Shader。</li>
+</ul>
+<p>所以“vertex pulling”不等于“软件光栅化”。判断路径要看谁负责 triangle setup 和 coverage：</p>
+<div class="codehilite"><pre><span></span><code>VS 拉取顶点 + 固定功能 rasterizer → 硬件光栅路径
+Compute shader 自己做投影、包围盒和像素覆盖 → 软件光栅路径
+</code></pre></div>
+
+<p>本项目最终 038 只保留 VS/PS 硬件路径，没有实现完整 Nanite 的硬件/软件双路径选择。</p>
+<h2 id="6-为什么-ps-可以不返回颜色">6. 为什么 PS 可以不返回颜色</h2>
+<p>传统教程通常写：</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">float4</span><span class="w"> </span><span class="n">MainPS</span><span class="p">(...)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="nd">SV_Target0</span>
+</code></pre></div>
+
+<p>但 Visibility Buffer 路径关注的是向 UAV 写入压缩 ID，而不是输出材质颜色到 RTV。因此可以创建 <code>NumRenderTargets = 0</code> 的管线，让 PS 只执行副作用写入。</p>
+<p>018 只是把管线状态提前搭好，PS 还没有副作用；023 才开始标记 <code>VisBuffer64</code>，028 又加入深度打包和原子竞争。</p>
+<p>因此不能说“PS 返回 void 所以三角形没有被光栅化”；更准确地说：</p>
+<blockquote>
+<p>光栅化可能产生了 PS invocation，但没有任何持久输出，无法从目标资源证明结果。</p>
+</blockquote>
+<h2 id="7-为什么-visbuffer64-的-barrier-仍不能证明写入">7. 为什么 <code>VisBuffer64</code> 的 Barrier 仍不能证明写入</h2>
+<p>018 在 Draw 前把 <code>VisBuffer64</code> 从 <code>GENERIC_READ</code> 转到 <code>UNORDERED_ACCESS</code>，Draw 后再转回去。</p>
+<p>Barrier 只说明 C++ 预期这段 Pass 可能写 UAV；它不会自动产生写入。必须同时满足：</p>
 <ol>
-<li>为什么画一个三角形还不算 Nanite 完成？</li>
-<li>最小硬件光栅闭环验证了图形管线中的哪些部分？</li>
-<li>HWRasterize 的输入输出是什么？</li>
-<li>后续 Cluster 渲染和这个最小三角形有什么关系？</li>
-<li>RenderDoc 中 Mesh Viewer 可以证明什么？</li>
+<li>shader 声明正确的 UAV；</li>
+<li>descriptor 指向正确资源；</li>
+<li>Root Signature 可见；</li>
+<li>shader 执行写操作；</li>
+<li>坐标和格式合法。</li>
 </ol>
+<p>018 的第 4 条不成立，所以资源状态转换只是预备动作。</p>
+<h2 id="8-从-018-到-038-的演化">8. 从 018 到 038 的演化</h2>
+<table>
+<thead>
+<tr>
+<th>版本</th>
+<th>顶点来源</th>
+<th>Draw 规模</th>
+<th>像素输出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>018</td>
+<td>VS 硬编码 3 点</td>
+<td><code>DrawInstanced(3,1)</code></td>
+<td>无</td>
+</tr>
+<tr>
+<td>022</td>
+<td>固定 Page 0 / Cluster 0，从 PageData 拉取</td>
+<td><code>DrawInstanced(384,1)</code></td>
+<td>无</td>
+</tr>
+<tr>
+<td>023</td>
+<td>同上</td>
+<td>固定 384</td>
+<td>写几何标识</td>
+</tr>
+<tr>
+<td>025-026</td>
+<td><code>SV_InstanceID</code> 索引多个候选 Cluster</td>
+<td>GPU/间接参数开始成形</td>
+<td>多 Cluster ID</td>
+</tr>
+<tr>
+<td>028</td>
+<td>多 Cluster vertex pulling</td>
+<td>间接绘制</td>
+<td><code>[depth bits | ID]</code> + <code>InterlockedMin</code></td>
+</tr>
+<tr>
+<td>038</td>
+<td><code>VisibleClustersSWHW</code> + 新 Cluster header</td>
+<td><code>ExecuteIndirect</code></td>
+<td>原子 Visibility Buffer</td>
+</tr>
+</tbody>
+</table>
+<p>专业学习顺序不是“重复画三角形”，而是每一版只增加一个不变量：</p>
+<div class="codehilite"><pre><span></span><code>管线能执行
+  → 数据能取出
+    → 多 Cluster 能索引
+      → 像素能标识
+        → 深度能竞争
+          → 可见数能由 GPU 驱动
+</code></pre></div>
+
+<h2 id="9-与完整-ue-nanite-的边界">9. 与完整 UE Nanite 的边界</h2>
+<p>完整 Nanite 会根据 Cluster 大小和平台能力选择硬件或软件光栅路径，并将可见性结果用于后续材质求值。项目 018-038 主要展示：</p>
+<ul>
+<li>VS/PS 硬件光栅；</li>
+<li><code>ByteAddressBuffer</code> vertex pulling；</li>
+<li>64 位原子 VisBuffer；</li>
+<li>一个简化的 Cluster ID 编码。</li>
+</ul>
+<p>项目没有证明或实现：</p>
+<ul>
+<li>software rasterizer；</li>
+<li>小三角形路径选择；</li>
+<li>Mesh Shader / Primitive Shader 生产分支；</li>
+<li>完整 instance/triangle ID 编码；</li>
+<li>材质分类与 GBuffer 输出；</li>
+<li>完整 UE 5.5.4 平台兼容矩阵。</li>
+</ul>
+<p>阅读 Epic 文档和原始演讲时，应把它们作为完整架构口径；阅读本项目时，以代码实际存在的 VS/PS 路径为准。</p>
+<h2 id="10-renderdoc-验证任务">10. RenderDoc 验证任务</h2>
+<p>仓库没有 <code>.rdc</code>，以下是待执行验收。</p>
+<h3 id="101-018-历史版本">10.1 018 历史版本</h3>
+<ol>
+<li>在 Event Browser 定位 <code>HWRasterize</code>；</li>
+<li>选中 <code>DrawInstanced(3,1,0,0)</code>；</li>
+<li>Pipeline State 检查：
+   - topology 为 Triangle List；
+   - Vertex Input 没有 Vertex Buffer；
+   - VS/PS 为 <code>HWRasterize.hlsl</code>；
+   - RTV / DSV 均未绑定；
+   - Depth Test disabled；</li>
+<li>Mesh Viewer 检查 VS Out 的三个 clip-space 坐标；</li>
+<li>Pixel History 预计不能看到该 Draw 对颜色目标或 VisBuffer 的有效写入。</li>
+</ol>
+<h3 id="102-038-最终版本对照">10.2 038 最终版本对照</h3>
+<ol>
+<li>选中 <code>ExecuteIndirect</code>；</li>
+<li>查看参数 Buffer 的四个 <code>uint</code>；</li>
+<li>验证 <code>VertexCountPerInstance == 384</code>；</li>
+<li>验证 <code>InstanceCount</code> 等于 Cull 输出的可见 Cluster 数；</li>
+<li>查看 VS 输入中 <code>SV_InstanceID</code> 是否映射到正确的 <code>(pageIndex, clusterIndex)</code>；</li>
+<li>检查 PS 的 UAV 为 <code>R32G32_UINT</code> VisBuffer；</li>
+<li>确认 PSO 的 <code>DepthEnable == false</code>，深度竞争来自原子写而不是 DSV。</li>
+</ol>
+<p>建议截图：</p>
+<div class="codehilite"><pre><span></span><code>stage05_01_draw3_pipeline.png
+stage05_02_no_vertex_buffer.png
+stage05_03_vs_output_triangle.png
+stage05_04_no_attachments.png
+stage05_05_038_execute_indirect.png
+</code></pre></div>
+
+<h2 id="11-高频误区纠正">11. 高频误区纠正</h2>
+<h3 id="误区-1018-已经在屏幕上画出三角形">误区 1：018 已经在屏幕上画出三角形</h3>
+<p>代码不能支持这个结论。PS 无输出，PSO 无 RTV，VisBuffer 也没有写入。</p>
+<h3 id="误区-2没有-vertex-buffer-就不是硬件光栅">误区 2：没有 Vertex Buffer 就不是硬件光栅</h3>
+<p>错误。顶点可由 VS 根据系统值主动读取/生成；固定功能硬件仍可负责三角形装配与 coverage。</p>
+<h3 id="误区-3shader-model-66-等于-mesh-shader">误区 3：Shader Model 6.6 等于 Mesh Shader</h3>
+<p>错误。shader profile 明确是 <code>vs_6_6</code> 和 <code>ps_6_6</code>，不是 <code>ms_6_x</code>。</p>
+<h3 id="误区-4draw-以后切换了-uav-状态所以-uav-一定被写">误区 4：Draw 以后切换了 UAV 状态，所以 UAV 一定被写</h3>
+<p>错误。Barrier 不产生 shader 副作用。</p>
+<h3 id="误区-5一个三角形跑通就等于-nanite-跑通">误区 5：一个三角形跑通就等于 Nanite 跑通</h3>
+<p>错误。Nanite 的关键还包括 Cluster 数据、层级 LOD、GPU 可见列表、间接绘制、Visibility Buffer 和更完整的流送/材质系统。</p>
+<h2 id="12-面试表达">12. 面试表达</h2>
+<h3 id="10-秒版">10 秒版</h3>
+<div class="codehilite"><pre><span></span><code>018 用 SV_VertexID 在 VS 中生成三个点，通过 DrawInstanced(3,1) 验证了无 Vertex Buffer 的硬件光栅通路；但 PS 无输出、PSO 无 RTV/DSV，所以它只是管线契约测试，不是可见 Nanite 结果。
+</code></pre></div>
+
+<h3 id="1-分钟版">1 分钟版</h3>
+<div class="codehilite"><pre><span></span><code>我会把 018 定义为最小硬件光栅管线验证。C++ 创建了 VS/PS Graphics PSO，Input Layout 为空，DrawInstanced 发出三个顶点；VS 根据 SV_VertexID 生成三角形并经过 Model、View、Projection 变换，固定功能硬件负责装配、裁剪和 coverage。这个版本的 Pixel Shader 是空的，NumRenderTargets 为 0，也没有对 VisBuffer64 做 UAV 写入，所以不能说屏幕结果已经闭环。它的价值在于把后续复杂问题隔离：022 再接 ClusterPageData，025 接多 Cluster，028 接原子深度，038 才由 GPU Cull 生成 ExecuteIndirect 参数。
+</code></pre></div>
+
+<h2 id="13-常见追问与参考回答">13. 常见追问与参考回答</h2>
+<h3 id="q1为什么-nanite-硬件路径常用-vertex-pulling">Q1：为什么 Nanite 硬件路径常用 vertex pulling？</h3>
+<p>因为可见 Cluster 列表和 Cluster 内压缩/变长布局更适合通过索引在 shader 中主动寻址，不必为大量 Cluster 建立传统独立 Vertex Buffer / Draw Call。</p>
+<h3 id="q2svvertexid-和-svinstanceid-后续分别做什么">Q2：<code>SV_VertexID</code> 和 <code>SV_InstanceID</code> 后续分别做什么？</h3>
+<p><code>SV_InstanceID</code> 选择第几个可见 Cluster；<code>SV_VertexID</code> 选择该 Cluster 内第几个索引条目。二者组合得到实际顶点。</p>
+<h3 id="q3无-rtv-的-ps-有什么用途">Q3：无 RTV 的 PS 有什么用途？</h3>
+<p>它可以通过 UAV 原子操作写 Visibility Buffer，或执行其他具有副作用的像素级工作。018 尚未加入副作用。</p>
+<h3 id="q4为什么最大每-cluster-画-384-个顶点">Q4：为什么最大每 Cluster 画 384 个顶点？</h3>
+<p>项目遵循每 Cluster 最多 128 个三角形的上限，Triangle List 需要 <code>128 × 3 = 384</code> 个索引位置。后续仍要用真实 <code>IndexCount</code> 做安全边界控制。</p>
+<h3 id="q5如何证明三角形真的经过光栅阶段">Q5：如何证明三角形真的经过光栅阶段？</h3>
+<p>RenderDoc 中看 VS Out 和 PS invocation 计数可以提供证据；要证明结果持久化，还必须看到正确目标的写入或像素历史。</p>
+<h2 id="14-自测题">14. 自测题</h2>
+<ol>
+<li>写出 018 的四个 Draw 参数及其系统值影响。</li>
+<li>解释 Input Layout 为空时顶点从哪里来。</li>
+<li>找出证明 018 不写 RTV/DSV 的 PSO 字段。</li>
+<li>解释为什么 PS 返回 <code>void</code> 仍可能被调用。</li>
+<li>比较 <code>DrawInstanced(3,1)</code> 与 038 <code>ExecuteIndirect</code> 的控制权差异。</li>
+<li>说出“Draw 提交”和“像素结果可观察”之间还需满足哪些条件。</li>
+</ol>
+<h2 id="15-延伸资料">15. 延伸资料</h2>
+<ul>
+<li><a href="stage-03-minimal-dx12-runtime.html">阶段 3：最小 DX12 运行时</a></li>
+<li><a href="stage-06-cluster-page-data-rendering.html">阶段 6：ClusterPageData 与 vertex pulling</a></li>
+<li><a href="stage-07-visbuffer64-and-multi-cluster.html">阶段 7：VisBuffer64 与多 Cluster</a></li>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-technical-details">Epic：Nanite Technical Details</a></li>
+<li><a href="https://advances.realtimerendering.com/s2021/Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf">Brian Karis：Nanite—A Deep Dive（SIGGRAPH 2021 PDF）</a></li>
+</ul>
+<p>下一阶段把 VS 中的三个常量点替换为 <code>ClusterPageData</code> 的真实索引和位置。</p>
       </div>
       <div class="article-footer">
         <a class="btn primary" href="index.html">← 返回总目录</a>
-        <a class="btn" href="../stage_05_first_hardware_raster_triangle.md" target="_blank">编辑源 .md</a>
+        <a class="btn" href="source/stage_05_first_hardware_raster_triangle.md" target="_blank">查看源 .md</a>
       </div>
     </article>
   </div>

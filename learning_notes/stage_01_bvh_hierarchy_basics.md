@@ -364,7 +364,7 @@ Material / Raster bin / Skinning / Assembly / Voxel 相关数据
 2. 没有检查 fopen 是否成功。
 3. fwrite 写法是 size=1,count=sizeof(node)，可以工作，但不如 fwrite(&node, sizeof(node), 1, pFile) 清楚。
 4. 直接 fwrite 内部结构体，强依赖当前 UE 版本的 FPackedHierarchyNode layout。
-5. UE5.4 / UE5.7.4 不能假设 layout 不变，必须重新校验 sizeof 和 shader decode。
+5. 不同 UE 版本不能假设 layout 不变；针对本项目目标 UE 5.5.4，仍应重新校验 `sizeof` 和 shader decode。
 ```
 
 一句话归档：
