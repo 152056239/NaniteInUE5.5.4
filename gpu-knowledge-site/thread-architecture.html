@@ -981,11 +981,11 @@ uint FlatGlobalID3D = flatGroup * (Nx * Ny * Nz) + SV_GroupIndex;</code></pre>
 <div class="table-wrap"><table>
 <thead><tr><th>约束维度</th><th>Turing 单 SM 上限</th><th>为什么卡住</th><th>优化方向</th></tr></thead>
 <tbody>
-<tr><td>Block 槽</td><td>16 个 Block/SM</td><td>即使每组极小，SM 也不能堆超过 16 个</td><td>增大每组线程数以合并 Block</td></tr>
+<tr><td>Block 槽</td><td><strong data-fact="nvidia.cc75.max_blocks_sm">16 个 Block/SM</strong></td><td>即使每组极小，SM 也不能堆超过 16 个</td><td>增大每组线程数以合并 Block</td></tr>
 <tr><td>线程槽</td><td>1024 线程/SM</td><td>例如每组 256 线程，最多驻留 4 组</td><td>减小每组线程数以放进更多组</td></tr>
 <tr><td>Warp 槽</td><td>32 Warp/SM</td><td>不满 32 线程的残量 Warp 也占一个槽</td><td>组大小为 32 整数倍以消除残量 Warp</td></tr>
 <tr><td>寄存器</td><td>65536 个 GPR/SM</td><td>最常遇到：变量太多把寄存器撑满。硬件分配有粒度，手算只能近似</td><td>减少局部变量、拆分结构体、缩短活跃区间</td></tr>
-<tr><td>Shared Memory</td><td>64 KB/SM</td><td>多组共用；D3D12 单组还有 32KB 额外上限</td><td>减小 groupshared 数组，或拆分成 Tile 分批处理</td></tr>
+<tr><td>Shared Memory</td><td>64 KB/SM</td><td>多组共用；CUDA 单 block 默认上限 48KB，超过需 dynamic shared + opt-in；D3D12 单组固定 32KB</td><td>减小 groupshared 数组，或拆分成 Tile 分批处理</td></tr>
 </tbody>
 </table></div>
 <blockquote class="note">精确值以目标 GPU 上编译后的 Shader 和 PIX/Nsight 实测为准。手算用于建立上限直觉和快速定位瓶颈。</blockquote>

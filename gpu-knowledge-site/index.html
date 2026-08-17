@@ -1202,6 +1202,7 @@
             <div class="arch-sm-box">
               <div class="arch-chip-tag"><span class="cc-tag">SM 7.5</span><span class="cc-node" style="background:#fdecea;color:#b7433d;">台积电 12nm</span><span>RTX 20 系 · Tesla T4</span></div>
               <table class="arch-sm-table">
+                <tr><th>单 SM 最大驻留 Block</th><td><strong data-fact="nvidia.cc75.max_blocks_sm">16 个（Block 管理槽）</strong></td></tr>
                 <tr><th>32bit GPR 总数</th><td><strong>65536（64K）</strong></td></tr>
                 <tr><th>片上共享内存总容量</th><td>64KB</td></tr>
                 <tr><th>单线程块最大共享内存</th><td>64KB（CUDA 超过 48KB 需 dynamic shared + opt-in；HLSL groupshared 为 32KB/组）</td></tr>
@@ -1236,6 +1237,7 @@
             <div class="arch-sm-box">
               <div class="arch-chip-tag"><span class="cc-tag">SM 8.6</span><span class="cc-node" style="background:#fdecea;color:#b7433d;">三星 8nm</span><span>RTX 30 系 · GA102</span></div>
               <table class="arch-sm-table">
+                <tr><th>单 SM 最大驻留 Block</th><td><strong data-fact="nvidia.cc86.max_blocks_sm">16 个（Block 管理槽）</strong></td></tr>
                 <tr><th>32bit GPR 总数</th><td><strong>65536（64K）</strong></td></tr>
                 <tr><th>片上共享内存总容量</th><td><span data-fact="nvidia.cc86.max_shared_sm">100KB</span>（统一数据缓存共 128KB）</td></tr>
                 <tr><th>单线程块最大共享内存</th><td>99KB</td></tr>
@@ -1275,6 +1277,7 @@
             <div class="arch-sm-box">
               <div class="arch-chip-tag"><span class="cc-tag">SM 8.0</span><span class="cc-node" style="background:#eaf0fa;color:#315fa8;">台积电 7nm</span><span>A100 · 纯计算卡（无 RT Core）</span></div>
               <table class="arch-sm-table">
+                <tr><th>单 SM 最大驻留 Block</th><td><strong data-fact="nvidia.cc80.max_blocks_sm">32 个（Block 管理槽）</strong></td></tr>
                 <tr><th>32bit GPR 总数</th><td><strong>65536（64K）</strong></td></tr>
                 <tr><th>片上共享内存总容量</th><td><strong data-fact="nvidia.cc80.max_shared_sm">164KB</strong></td></tr>
                 <tr><th>单线程块最大共享内存</th><td>163KB</td></tr>
@@ -1313,6 +1316,7 @@
             <div class="arch-sm-box">
               <div class="arch-chip-tag"><span class="cc-tag">SM 8.9</span><span class="cc-node" style="background:#fdecea;color:#b7433d;">台积电 4N</span><span>RTX 40 系 · AD102</span></div>
               <table class="arch-sm-table">
+                <tr><th>单 SM 最大驻留 Block</th><td><strong data-fact="nvidia.cc89.max_blocks_sm">24 个（Block 管理槽）</strong></td></tr>
                 <tr><th>32bit GPR 总数</th><td><strong>65536（64K）</strong></td></tr>
                 <tr><th>片上共享内存总容量</th><td data-fact="nvidia.cc89.max_shared_sm">100KB</td></tr>
                 <tr><th>单线程块最大共享内存</th><td>99KB</td></tr>
@@ -1348,6 +1352,7 @@
             <div class="arch-sm-box">
               <div class="arch-chip-tag"><span class="cc-tag">SM 9.0</span><span class="cc-node" style="background:#eaf0fa;color:#315fa8;">台积电 4N</span><span>H100 · 纯计算卡</span></div>
               <table class="arch-sm-table">
+                <tr><th>单 SM 最大驻留 Block</th><td><strong data-fact="nvidia.cc90.max_blocks_sm">32 个（Block 管理槽）</strong></td></tr>
                 <tr><th>32bit GPR 总数</th><td><strong>65536（64K）</strong></td></tr>
                 <tr><th>片上共享内存总容量</th><td><strong data-fact="nvidia.cc90.max_shared_sm">228KB</strong></td></tr>
                 <tr><th>单线程块最大共享内存</th><td>227KB</td></tr>
@@ -1384,6 +1389,7 @@
             <div class="arch-sm-box">
               <div class="arch-chip-tag"><span class="cc-tag">SM 12.0</span><span class="cc-node" style="background:#fdecea;color:#b7433d;">台积电 4N</span><span>RTX 50 系 · GB202</span></div>
               <table class="arch-sm-table">
+                <tr><th>单 SM 最大驻留 Block</th><td><strong data-fact="nvidia.cc12x.max_blocks_sm">32 个（Block 管理槽）</strong></td></tr>
                 <tr><th>32bit GPR 总数</th><td><strong>65536（64K）</strong></td></tr>
                 <tr><th>片上共享内存总容量</th><td data-fact="nvidia.cc12x.max_shared_sm">100KB</td></tr>
                 <tr><th>单线程块最大共享内存</th><td>99KB</td></tr>
@@ -1419,6 +1425,7 @@
             <div class="arch-sm-box">
               <div class="arch-chip-tag"><span class="cc-tag">SM 10.0</span><span class="cc-node" style="background:#eaf0fa;color:#315fa8;">台积电 4NP</span><span>B100/B200/GB200</span></div>
               <table class="arch-sm-table">
+                <tr><th>单 SM 最大驻留 Block</th><td><strong data-fact="nvidia.cc100.max_blocks_sm">32 个（Block 管理槽）</strong></td></tr>
                 <tr><th>32bit GPR 总数</th><td><strong>65536（64K）</strong></td></tr>
                 <tr><th>片上共享内存总容量</th><td><strong data-fact="nvidia.cc100.max_shared_sm">228KB</strong></td></tr>
                 <tr><th>单线程块最大共享内存</th><td>227KB</td></tr>
@@ -1443,18 +1450,18 @@
         <!-- == SUMMARY == -->
         <div class="gen-panel" id="gen-summary">
           <div class="table-scroll">
-            <table class="mapping-table" style="min-width:1080px;">
+            <table class="mapping-table" style="min-width:1180px;">
               <thead>
-                <tr><th>架构</th><th>CC</th><th>GPR</th><th>共享内存</th><th>最大 Warp</th><th>最大线程</th><th>RT Core</th><th>Tensor Core</th></tr>
+                <tr><th>架构</th><th>CC</th><th>GPR</th><th>共享内存</th><th>最大 Warp</th><th>最大线程</th><th>最大 Block/SM</th><th>RT Core</th><th>Tensor Core</th></tr>
               </thead>
               <tbody>
-                <tr><td><strong>Turing</strong></td><td>7.5</td><td>64K</td><td>64KB</td><td>32</td><td>1024</td><td>第 1 代</td><td>第 2 代</td></tr>
-                <tr><td><strong>Ampere 消费级</strong></td><td>8.6</td><td>64K</td><td>100KB</td><td><span style="color:var(--coral);font-weight:800;">48</span></td><td><span style="color:var(--coral);font-weight:800;">1536</span></td><td>第 2 代</td><td>第 3 代</td></tr>
-                <tr><td><strong>Ampere DC</strong></td><td>8.0</td><td>64K</td><td>164KB</td><td>64</td><td>2048</td><td><span style="color:var(--coral);font-weight:800;">—</span></td><td>第 3 代</td></tr>
-                <tr><td><strong>Ada Lovelace</strong></td><td>8.9</td><td>64K</td><td>100KB</td><td>48</td><td>1536</td><td>第 3 代</td><td>第 4 代</td></tr>
-                <tr><td><strong>Hopper</strong></td><td>9.0</td><td>64K</td><td>228KB</td><td>64</td><td>2048</td><td><span style="color:var(--coral);font-weight:800;">—</span></td><td>第 4 代</td></tr>
-                <tr><td><strong>Blackwell 消费级</strong></td><td>12.0</td><td>64K</td><td>100KB</td><td>48</td><td>1536</td><td>第 4 代</td><td>第 5 代</td></tr>
-                <tr><td><strong>Blackwell DC</strong></td><td>10.0</td><td>64K</td><td>228KB</td><td>64</td><td>2048</td><td><span style="color:var(--coral);font-weight:800;">—</span></td><td>第 5 代</td></tr>
+                <tr><td><strong>Turing</strong></td><td>7.5</td><td>64K</td><td>64KB</td><td>32</td><td>1024</td><td><strong>16</strong></td><td>第 1 代</td><td>第 2 代</td></tr>
+                <tr><td><strong>Ampere 消费级</strong></td><td>8.6</td><td>64K</td><td>100KB</td><td><span style="color:var(--coral);font-weight:800;">48</span></td><td><span style="color:var(--coral);font-weight:800;">1536</span></td><td><strong>16</strong></td><td>第 2 代</td><td>第 3 代</td></tr>
+                <tr><td><strong>Ampere DC</strong></td><td>8.0</td><td>64K</td><td>164KB</td><td>64</td><td>2048</td><td><strong>32</strong></td><td><span style="color:var(--coral);font-weight:800;">—</span></td><td>第 3 代</td></tr>
+                <tr><td><strong>Ada Lovelace</strong></td><td>8.9</td><td>64K</td><td>100KB</td><td>48</td><td>1536</td><td><strong>24</strong></td><td>第 3 代</td><td>第 4 代</td></tr>
+                <tr><td><strong>Hopper</strong></td><td>9.0</td><td>64K</td><td>228KB</td><td>64</td><td>2048</td><td><strong>32</strong></td><td><span style="color:var(--coral);font-weight:800;">—</span></td><td>第 4 代</td></tr>
+                <tr><td><strong>Blackwell 消费级</strong></td><td>12.0</td><td>64K</td><td>100KB</td><td>48</td><td>1536</td><td><strong>32</strong></td><td>第 4 代</td><td>第 5 代</td></tr>
+                <tr><td><strong>Blackwell DC</strong></td><td>10.0</td><td>64K</td><td>228KB</td><td>64</td><td>2048</td><td><strong>32</strong></td><td><span style="color:var(--coral);font-weight:800;">—</span></td><td>第 5 代</td></tr>
               </tbody>
             </table>
           </div>
