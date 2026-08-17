@@ -1,11 +1,11 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="解释 GPU GEMM、Tensor/Matrix 指令、Attention、KV Cache、训练内存、低精度与量化的性能和正确性边界。">
   <meta name="content-status" content="reviewed"><meta name="last-reviewed" content="2026-08-13"><meta name="content-scope" content="通用 AI Kernel 方法；产品峰值和数据类型能力必须按具体 SKU 与库版本查询">
   <title>GPU AI Kernel、精度与量化</title>
-  <link rel="stylesheet" href="./styles.css"><script src="./site-data.js" defer></script><script src="./site.js" defer></script>
+  <link rel="stylesheet" href="../styles.css"><script src="../site-data.js" defer></script><script src="../site.js" defer></script>
 </head>
 <body class="knowledge-page">
   <header class="article-header"><div class="article-shell"><p class="kicker">AI · GEMM · ATTENTION · NUMERICS</p><h1>AI Kernel、精度与量化</h1><p class="article-lede">AI 性能不是“Tensor Core 峰值”一个数字。矩阵形状、数据搬运、融合、精度、缩放、KV Cache、通信以及批次共同决定端到端吞吐和延迟。</p></div></header>
@@ -22,6 +22,7 @@
         <pre><code>Arithmetic Intensity = useful_operations / bytes_moved
 Performance_upper_bound = min(compute_peak, memory_bandwidth × arithmetic_intensity)
 
+// 单位：useful_operations [FLOP]、bytes_moved [B]、compute_peak [FLOP/s]、memory_bandwidth [B/s]
 // 峰值必须与实际精度、dense/sparse、时钟和统计口径一致。
 // bytes_moved 应尽量用 profiler 的实际层级流量，而非只看张量逻辑大小。</code></pre>
         <p>Roofline 是上界模型，不解释全部延迟、依赖链、Wave 发散、Barrier 或 kernel launch 空洞。分类后继续看：是 HBM、L2、Shared、指令发射、矩阵管线，还是 Host/通信供给先饱和。</p>
@@ -45,6 +46,7 @@ Performance_upper_bound = min(compute_peak, memory_bandwidth × arithmetic_inten
       <section id="precision"><h2>5. 低精度不是只改 bytes/element</h2>
         <div class="table-scroll"><table><thead><tr><th>格式族</th><th>核心取舍</th><th>必须记录</th></tr></thead><tbody><tr><td>FP32 / TF32 路径</td><td>范围、尾数和矩阵吞吐之间取舍；TF32 是特定矩阵计算模式，不是存储类型的同义词</td><td>输入存储、乘法行为、累加与允许误差</td></tr><tr><td>FP16 / BF16</td><td>FP16 尾数更多、范围较窄；BF16 范围更接近 FP32、尾数更少</td><td>Loss Scaling、累加类型、溢出/下溢</td></tr><tr><td>FP8 家族</td><td>E4M3 与 E5M2 的范围/精度不同</td><td>per-tensor/channel scale、amax 历史、主权重、累加</td></tr><tr><td>INT8 / INT4</td><td>更低存储与带宽，量化误差和解量化成本更高</td><td>对称/非对称、group size、zero point、scale 精度、校准集</td></tr><tr><td>FP4 / 更低位</td><td>强依赖硬件、kernel 和训练/校准配方</td><td>具体编码、block scaling、fallback 算子和质量评测</td></tr></tbody></table></div>
         <p>端到端报告至少包含：模型、数据集、任务指标、校准/微调方法、排除算子、Scale 粒度、输入/输出/累加精度、硬件、库版本和延迟分位数。只写“4-bit 几乎无损”不具备可复核性。</p>
+        <div class="callout note"><strong>深入阅读：</strong><a href="./precision-formats.html">数值格式与精度（FP32 → FP4 / INT8 → INT4 / NF4）</a> — 逐个格式的位分布、偏置值、数值范围、相对精度与 GPU 架构代际，并澄清 INT4 硬件单元、NF4 非“对数间隔”、FP4 最大幅值为 ±6 等易错点。</div>
       </section>
       <section id="training"><h2>6. 训练内存：不要再用固定“每参数字节数”覆盖全部系统</h2>
         <p>一个基础账本可以从下列组成开始，但 ZeRO/FSDP、Tensor/Sequence/Pipeline Parallel、Offload、重计算和优化器实现会改变每张 GPU 的占用：</p>
@@ -55,7 +57,7 @@ Performance_upper_bound = min(compute_peak, memory_bandwidth × arithmetic_inten
         <ol><li><strong>问题定义：</strong>训练/推理、Prefill/Decode、吞吐/延迟/能耗/质量哪个是目标。</li><li><strong>Shape：</strong>Batch、Sequence、隐藏维、Head、稀疏模式和动态 Shape 分布。</li><li><strong>数值：</strong>输入/权重/累加/输出精度、量化 Scale、容差和质量指标。</li><li><strong>系统：</strong>GPU 完整 SKU/形态/数量、功耗上限、CPU、互联、驱动、Runtime、库和框架版本。</li><li><strong>测量：</strong>Warm-up、样本数、同步位置、P50/P95/P99、是否含数据准备/通信、峰值内存。</li><li><strong>证据：</strong>Profiler 捕获、编译产物 Hash、命令行和未通过的正确性测试。</li></ol>
         <pre><code>workload_id, model, phase, batch, sequence, precision
 gpu_sku, gpu_count, driver, runtime, library_commit
-latency_p50_ms, latency_p95_ms, throughput, peak_memory_bytes
+latency_p50_ms, latency_p95_ms, throughput_tokens_per_s, peak_memory_bytes
 quality_metric, quality_value, profiler_artifact, run_timestamp</code></pre>
       </section>
       <section id="sources"><h2>依据与继续阅读</h2><ul class="source-list"><li><a href="https://arxiv.org/abs/2205.14135" target="_blank" rel="noopener noreferrer">FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness</a> — 原始论文与 I/O-aware tiling。</li><li><a href="https://docs.nvidia.com/cuda/cuda-programming-guide/01-introduction/programming-model.html" target="_blank" rel="noopener noreferrer">CUDA Programming Guide: Programming Model</a> — 线程、片上存储与矩阵计算的基础边界。</li><li><a href="https://docs.nvidia.com/deeplearning/transformer-engine/user-guide/index.html" target="_blank" rel="noopener noreferrer">NVIDIA Transformer Engine User Guide</a> — FP8/低精度缩放与配方（厂商实现）。</li><li><a href="https://rocm.docs.amd.com/projects/HIP/en/develop/understand/hardware_implementation.html" target="_blank" rel="noopener noreferrer">AMD HIP Hardware Implementation</a> — Wavefront、矩阵/存储层级术语。</li></ul></section>

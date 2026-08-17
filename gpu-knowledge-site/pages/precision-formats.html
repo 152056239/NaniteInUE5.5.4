@@ -1,0 +1,285 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="标准浮点、定点整数与专用量化格式的位分布、数值范围、相对精度与 GPU 架构支持，覆盖 FP32/FP16/BF16/FP8/INT8/INT4/NF4/FP4。">
+  <meta name="content-status" content="reviewed"><meta name="last-reviewed" content="2026-08-16"><meta name="content-scope" content="数值格式的数学定义与 NVIDIA Tensor Core 架构支持；具体吞吐、软硬件配方与质量指标必须按 SKU、库版本和工作负载查询">
+  <title>数值格式与精度：FP32 → FP4 / INT8 → INT4 / NF4</title>
+  <link rel="stylesheet" href="../styles.css"><script src="../site-data.js" defer></script><script src="../site.js" defer></script>
+</head>
+<body class="knowledge-page">
+  <header class="article-header"><div class="article-shell"><p class="kicker">NUMERICS · FP · INT · QUANTIZATION</p><h1>数值格式与精度</h1><p class="article-lede">FP32、FP16、BF16、FP8、INT8、INT4、NF4、FP4 都是在「位宽（显存/带宽）、数值范围、计算精度」之间做权衡。本文逐个给出位分布、范围、相对精度、适用场景与对应的 GPU 架构代际，并把容易混淆的边界（如 INT4 是否有硬件单元、NF4 是否“对数间隔”、FP4 的实际范围）单独标注。</p></div></header>
+  <main id="main-content"><div class="article-shell article-layout">
+    <nav class="article-toc" aria-label="本页目录"><strong>本页目录</strong><a href="#basics">1. 浮点数构成</a><a href="#fp32">2. FP32</a><a href="#fp16-bf16">3. FP16 / BF16</a><a href="#fp8">4. FP8</a><a href="#int">5. INT8 / INT4</a><a href="#nf4-fp4">6. NF4 / FP4</a><a href="#comparison">7. 汇总对比</a><a href="#selection">8. 选型与误区</a><a href="#sources">依据</a></nav>
+    <article>
+      <section id="basics"><h2>1. 浮点数的构成逻辑</h2>
+        <p>标准浮点数都遵循类 IEEE 754 的三段式结构：<strong>符号位 S</strong>（1 位，0 正 1 负）、<strong>指数位 E</strong>（决定动态范围）、<strong>尾数位 M</strong>（决定相对精度）。</p>
+        <figure class="figure">
+          <svg viewBox="0 0 470 300" role="img" aria-label="各数值格式的位分布对比">
+            <text x="88" y="15" text-anchor="end" font-size="11" fill="#17242b" font-weight="700">FP32</text>
+            <rect x="100" y="0" width="10" height="22" fill="#aeb8bc"/><rect x="110" y="0" width="80" height="22" fill="#e8a33d"/><rect x="190" y="0" width="230" height="22" fill="#2aa79f"/>
+            <text x="150" y="15" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">E · 8</text><text x="305" y="15" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">M · 23</text><text x="428" y="15" font-size="10" fill="#5c6b73">32 bit</text>
+
+            <text x="88" y="45" text-anchor="end" font-size="11" fill="#17242b" font-weight="700">BF16</text>
+            <rect x="100" y="30" width="10" height="22" fill="#aeb8bc"/><rect x="110" y="30" width="80" height="22" fill="#e8a33d"/><rect x="190" y="30" width="70" height="22" fill="#2aa79f"/>
+            <text x="150" y="45" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">E · 8</text><text x="225" y="45" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">M · 7</text><text x="268" y="45" font-size="10" fill="#5c6b73">16 bit</text>
+
+            <text x="88" y="75" text-anchor="end" font-size="11" fill="#17242b" font-weight="700">FP16</text>
+            <rect x="100" y="60" width="10" height="22" fill="#aeb8bc"/><rect x="110" y="60" width="50" height="22" fill="#e8a33d"/><rect x="160" y="60" width="100" height="22" fill="#2aa79f"/>
+            <text x="135" y="75" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">E · 5</text><text x="210" y="75" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">M · 10</text><text x="268" y="75" font-size="10" fill="#5c6b73">16 bit</text>
+
+            <text x="88" y="105" text-anchor="end" font-size="11" fill="#17242b" font-weight="700">FP8 E4M3</text>
+            <rect x="100" y="90" width="10" height="22" fill="#aeb8bc"/><rect x="110" y="90" width="40" height="22" fill="#e8a33d"/><rect x="150" y="90" width="30" height="22" fill="#2aa79f"/>
+            <text x="130" y="105" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">E·4</text><text x="165" y="105" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">M</text><text x="188" y="105" font-size="10" fill="#5c6b73">8 bit</text>
+
+            <text x="88" y="135" text-anchor="end" font-size="11" fill="#17242b" font-weight="700">FP8 E5M2</text>
+            <rect x="100" y="120" width="10" height="22" fill="#aeb8bc"/><rect x="110" y="120" width="50" height="22" fill="#e8a33d"/><rect x="160" y="120" width="20" height="22" fill="#2aa79f"/>
+            <text x="135" y="135" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">E·5</text><text x="170" y="135" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">M</text><text x="188" y="135" font-size="10" fill="#5c6b73">8 bit</text>
+
+            <text x="88" y="165" text-anchor="end" font-size="11" fill="#17242b" font-weight="700">INT8</text>
+            <rect x="100" y="150" width="80" height="22" fill="#8b74a8"/>
+            <text x="140" y="165" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">INT · 8</text><text x="188" y="165" font-size="10" fill="#5c6b73">8 bit</text>
+
+            <text x="88" y="195" text-anchor="end" font-size="11" fill="#17242b" font-weight="700">INT4</text>
+            <rect x="100" y="180" width="40" height="22" fill="#8b74a8"/>
+            <text x="120" y="195" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">INT·4</text><text x="148" y="195" font-size="10" fill="#5c6b73">4 bit</text>
+
+            <text x="88" y="225" text-anchor="end" font-size="11" fill="#17242b" font-weight="700">NF4</text>
+            <rect x="100" y="210" width="40" height="22" fill="#4a9bb0"/>
+            <text x="120" y="225" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">码本·4</text><text x="148" y="225" font-size="10" fill="#5c6b73">4 bit</text>
+
+            <text x="88" y="255" text-anchor="end" font-size="11" fill="#17242b" font-weight="700">FP4 E2M1</text>
+            <rect x="100" y="240" width="10" height="22" fill="#aeb8bc"/><rect x="110" y="240" width="20" height="22" fill="#e8a33d"/><rect x="130" y="240" width="10" height="22" fill="#2aa79f"/>
+            <text x="120" y="255" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">E</text><text x="148" y="255" font-size="10" fill="#5c6b73">4 bit</text>
+          </svg>
+          <figcaption><b>图 1 · 位分布总览</b>　位条长度正比于位宽，一眼看出位宽与 S/E/M 占比差异。<span class="fig-swatch" style="background:#aeb8bc"></span>S 符号位　<span class="fig-swatch" style="background:#e8a33d"></span>E 指数（决定范围）　<span class="fig-swatch" style="background:#2aa79f"></span>M 尾数（决定精度）　<span class="fig-swatch" style="background:#8b74a8"></span>整数位　<span class="fig-swatch" style="background:#4a9bb0"></span>NF4 码本索引。注意 BF16 与 FP16 同为 16 位，但 BF16 把指数从 5 位扩到 8 位（范围对齐 FP32）、尾数从 10 位减到 7 位（精度下降）。</figcaption>
+        </figure>
+        <pre><code>规格化数：  value = (-1)^S × (1 + M / 2^m) × 2^(E - bias)
+其中 m = 尾数位宽，E = 指数字段值，bias = 2^(指数位宽 - 1) - 1
+
+偏置值示例：
+  FP32  (8 位指数) → bias = 2^7 - 1 = 127
+  FP16  (5 位指数) → bias = 2^4 - 1 = 15
+  BF16  (8 位指数) → bias = 127
+  FP8 E4M3 (4 位指数) → bias = 2^3 - 1 = 7
+  FP4 E2M1 (2 位指数) → bias = 2^1 - 1 = 1</code></pre>
+        <div class="callout warning"><strong>常见笔误：</strong>偏置值是 <code>2^(指数位宽−1) − 1</code>，而不是把指数位宽再嵌套一层 <code>2^(2^(…)−1)−1</code>。后者是排版转写时的常见错误，会导致 FP32 偏置被算成非 127 的怪值。</div>
+        <p>整数格式没有指数位，是均匀离散的线性数值，实际数值由缩放因子决定。下表三类格式的精度本质：标准浮点用「指数 + 尾数」覆盖范围与精度；定点整数用「缩放因子 + 零点」线性映射；专用量化浮点用「非均匀码本」贴合特定数据分布。</p>
+      </section>
+
+      <section id="fp32"><h2>2. 高精度基准：FP32</h2>
+        <p>位分布 <code>1 + 8 + 23 = 32 bit</code>（4 字节），偏置值 127，符合 IEEE 754 单精度。</p>
+        <ul>
+          <li><strong>数值范围：</strong>约 <code>±1.175×10^-38 ~ ±3.403×10^38</code>。</li>
+          <li><strong>相对精度：</strong>23 位尾数，<code>2^-23 ≈ 1.19×10^-7</code>，约 7 位十进制有效数字。</li>
+        </ul>
+        <p>FP32 是通用计算的精度基准，CUDA Core 原生支持、数值稳定，但显存与带宽开销大。适用高精度数值运算、渲染核心计算，以及训练中的梯度更新、优化器状态（如 Adam 动量）与规约求和等数值敏感算子。全系列 GPU 原生支持。</p>
+      </section>
+
+      <section id="fp16-bf16"><h2>3. 中精度：FP16 与 BF16</h2>
+        <h3>FP16（IEEE 754 半精度）</h3>
+        <p>位分布 <code>1 + 5 + 10 = 16 bit</code>（2 字节），偏置值 15。</p>
+        <ul>
+          <li><strong>数值范围：</strong>约 <code>±6.10×10^-5 ~ ±65504</code>。</li>
+          <li><strong>相对精度：</strong>10 位尾数，<code>2^-10 ≈ 9.77×10^-4</code>，约 3~4 位有效数字。</li>
+        </ul>
+        <p>位宽是 FP32 一半，显存/带宽减半、Tensor Core 吞吐翻倍；但动态范围窄，大模型训练中梯度易下溢为 0，需要损失缩放（Loss Scaling）。FP16 Tensor Core 自 <strong>Volta（SM 7.0）</strong> 引入，<strong>Turing（SM 7.5）</strong> 起覆盖消费级 GeForce；更早的 Pascal 主要是半精度存储/部分运算，不是完整 Tensor Core 路径。</p>
+
+        <h3>BF16（Brain Float 16）</h3>
+        <p>位分布 <code>1 + 8 + 7 = 16 bit</code>（2 字节），偏置值 127（与 FP32 完全一致）。</p>
+        <ul>
+          <li><strong>数值范围：</strong>与 FP32 相同，约 <code>±1.175×10^-38 ~ ±3.403×10^38</code>。</li>
+          <li><strong>相对精度：</strong>7 位尾数，<code>2^-7 ≈ 7.81×10^-3</code>，约 2~3 位有效数字。</li>
+        </ul>
+        <p>指数位与 FP32 对齐，动态范围大、训练无需损失缩放；与 FP32 互转只需截断/补齐低 16 位。它是当前大模型混合精度训练的工业标准（前向 + 反向梯度），以及大模型推理的权重/激活存储。由 Google 提出，<strong>Ampere（SM 8.0+）</strong> 起 Tensor Core 原生支持。</p>
+        <figure class="figure">
+          <svg viewBox="0 0 620 210" role="img" aria-label="各浮点格式数值范围对数刻度对比">
+            <text x="100" y="14" font-size="8" fill="#8ca0a6" text-anchor="middle">1e-40</text>
+            <text x="160" y="14" font-size="8" fill="#8ca0a6" text-anchor="middle">1e-30</text>
+            <text x="220" y="14" font-size="8" fill="#8ca0a6" text-anchor="middle">1e-20</text>
+            <text x="280" y="14" font-size="8" fill="#8ca0a6" text-anchor="middle">1e-10</text>
+            <text x="340" y="14" font-size="8" fill="#8ca0a6" text-anchor="middle">1</text>
+            <text x="400" y="14" font-size="8" fill="#8ca0a6" text-anchor="middle">1e10</text>
+            <text x="460" y="14" font-size="8" fill="#8ca0a6" text-anchor="middle">1e20</text>
+            <text x="520" y="14" font-size="8" fill="#8ca0a6" text-anchor="middle">1e30</text>
+            <text x="580" y="14" font-size="8" fill="#8ca0a6" text-anchor="middle">1e40</text>
+            <line x1="100" y1="22" x2="580" y2="22" stroke="#cbd7da"/>
+            <line x1="100" y1="22" x2="100" y2="28" stroke="#cbd7da"/><line x1="160" y1="22" x2="160" y2="28" stroke="#cbd7da"/><line x1="220" y1="22" x2="220" y2="28" stroke="#cbd7da"/><line x1="280" y1="22" x2="280" y2="28" stroke="#cbd7da"/><line x1="340" y1="22" x2="340" y2="28" stroke="#cbd7da"/><line x1="400" y1="22" x2="400" y2="28" stroke="#cbd7da"/><line x1="460" y1="22" x2="460" y2="28" stroke="#cbd7da"/><line x1="520" y1="22" x2="520" y2="28" stroke="#cbd7da"/><line x1="580" y1="22" x2="580" y2="28" stroke="#cbd7da"/>
+
+            <text x="88" y="48" text-anchor="end" font-size="10.5" fill="#17242b" font-weight="700">FP32</text>
+            <rect x="112.4" y="36" width="458.8" height="16" fill="#2aa79f"/>
+            <text x="118" y="48" font-size="8" fill="#fff">1.2e-38</text>
+            <text x="578" y="48" font-size="8.5" fill="#5c6b73">3.4e38</text>
+
+            <text x="88" y="74" text-anchor="end" font-size="10.5" fill="#17242b" font-weight="700">BF16</text>
+            <rect x="112.4" y="62" width="458.8" height="16" fill="#e8a33d"/>
+            <text x="118" y="74" font-size="8" fill="#fff">1.2e-38</text>
+            <text x="578" y="74" font-size="8.5" fill="#5c6b73">同 FP32</text>
+
+            <text x="88" y="100" text-anchor="end" font-size="10.5" fill="#17242b" font-weight="700">FP16</text>
+            <rect x="314.7" y="88" width="54.2" height="16" fill="#4a9bb0"/>
+            <text x="377" y="100" font-size="8.5" fill="#5c6b73">6.5e4</text>
+
+            <text x="88" y="126" text-anchor="end" font-size="10.5" fill="#17242b" font-weight="700">FP8 E5M2</text>
+            <rect x="311.1" y="114" width="57.4" height="16" fill="#4a9bb0"/>
+            <text x="377" y="126" font-size="8.5" fill="#5c6b73">5.7e4</text>
+
+            <text x="88" y="152" text-anchor="end" font-size="10.5" fill="#17242b" font-weight="700">FP8 E4M3</text>
+            <rect x="323.7" y="140" width="32.2" height="16" fill="#4a9bb0"/>
+            <text x="364" y="152" font-size="8.5" fill="#5c6b73">448</text>
+          </svg>
+          <figcaption><b>图 2 · 数值范围对数刻度对比</b>　横轴每格相差 10 倍（对数刻度）。<span class="fig-swatch" style="background:#2aa79f"></span>FP32 与 <span class="fig-swatch" style="background:#e8a33d"></span>BF16 覆盖约 76 个数量级，几乎横贯全轴；<span class="fig-swatch" style="background:#4a9bb0"></span>FP16 / FP8 只剩中间约 5~9 个数量级的一小段——这就是“FP16 范围窄、梯度易下溢”的直观来源。</figcaption>
+        </figure>
+      </section>
+
+      <section id="fp8"><h2>4. 低精度浮点：FP8 E4M3 / E5M2</h2>
+        <p>FP8 是两种编码的统称，由 OCP OFP8 规格标准化，Hopper 起进入硬件：</p>
+        <ul>
+          <li><strong>E4M3</strong>（<code>1 + 4 + 3</code>，偏置值 7）：偏激活/权重，推理最常用。最大规格化值 <code>±448</code>，最小规格化 <code>±2^-6</code>，最小非规格化 <code>±2^-9 ≈ 0.00195</code>。相对精度 <code>2^-3 = 12.5%</code>。E4M3 不表示 Inf，只保留一个 NaN 编码，以换取更大动态范围。</li>
+          <li><strong>E5M2</strong>（<code>1 + 5 + 2</code>，偏置值 15）：偏梯度，范围更大，最大 <code>±57344</code>，并保留 ±Inf/NaN；代价是尾数更少、精度更低。</li>
+        </ul>
+        <p>位宽是 FP16 的一半，显存/带宽再减半、Tensor Core 吞吐再翻倍。工程上必须配合 per-tensor/per-block 缩放因子（如 Transformer Engine 的 amax 缩放）。<strong>Ada Lovelace（SM 8.9）、Hopper（SM 9.0）及以后</strong> 原生支持 FP8 混合精度训练；大模型推理的主流高精度低比特方案即 FP8。</p>
+        <div class="callout note"><strong>E4M3 与 E5M2 的分工：</strong>E4M3 尾数多 1 位、精度更高，覆盖激活值常见分布；E5M2 指数多 1 位、范围更大，适配梯度。不能把两者当作“同一种 8 位浮点”。</div>
+      </section>
+
+      <section id="int"><h2>5. 整数格式：INT8 / INT4</h2>
+        <p>整数格式是线性均匀量化，无指数/尾数之分。重建关系（非对称量化）：</p>
+        <pre><code>实际值 = (INT 数值 - 零点) × 缩放因子</code></pre>
+        <h3>INT8</h3>
+        <p>8 位补码有符号整数，范围固定 <code>-128 ~ +127</code>（256 个离散值），1 字节。绝对误差约 1 个缩放因子单位；量化范围越大，相对精度越差。使用前需校准（Calibration）确定最优缩放因子。INT8 延迟低、功耗小，Tensor Core 的 INT8 吞吐远高于 FP16，适合传统 CNN 量化推理；对数值分布均匀的算子友好，对大动态范围数据精度损失明显。</p>
+        <h3>INT4</h3>
+        <p>4 位补码有符号整数，范围固定 <code>-8 ~ +7</code>（16 个离散值），0.5 字节（1 字节存 2 个）。离散档位极少，原生量化误差大，工程上需配合分组量化（per-group scale）在小范围单独设缩放因子来缓解。</p>
+        <div class="callout danger"><strong>易错点：INT4 并非“无硬件计算单元”。</strong>NVIDIA Tensor Core 自 <strong>Turing（SM 7.5）</strong> 起即原生支持 INT4（及 INT1）矩阵运算，无需先反量化到高精度再乘。真正需要区分的是：许多 LLM 的 INT4 <em>权重量化方案</em>（GPTQ/AWQ 等）在具体 kernel 里仍会把权重反量化到 FP16/BF16 再算，以兼容更多算子——这是“软件配方选择”，不是“硬件没有 INT4 单元”。</div>
+        <p>INT8/INT4 的 Tensor Core 支持均为 <strong>Turing（SM 7.5）及以后</strong>。</p>
+      </section>
+
+      <section id="nf4-fp4"><h2>6. 专用量化：NF4 与 FP4 E2M1</h2>
+        <h3>NF4（Normalized Float 4，4 位归一化浮点）</h3>
+        <p>由 QLoRA 提出、针对神经网络权重的软件量化格式。神经网络权重近似服从正态分布，绝大多数值集中在 0 附近、两端稀少：INT4 的均匀间隔会在中间浪费精度、两端精度不足；NF4 采用<strong>按标准正态分布分位数取值的非均匀码本</strong>，0 附近更密集、两端更稀疏，同比特下比 INT4 更贴合权重分布。</p>
+        <figure class="figure">
+          <svg viewBox="0 0 660 210" role="img" aria-label="INT4 均匀量化与 NF4 分位数量化的码本对比">
+            <text x="40" y="20" font-size="11" fill="#8b74a8" font-weight="700">INT4 · 均匀码本（16 个等距值）</text>
+            <text x="370" y="20" font-size="11" fill="#2aa79f" font-weight="700">NF4 · 分位码本（16 个非均匀值）</text>
+            <path d="M40,168.7 L60,164.7 L80,153.8 L100,131.1 L120,97.4 L140,64.4 L160,50.3 L180,64.4 L200,97.4 L220,131.1 L240,153.8 L260,164.7 L280,168.7" fill="none" stroke="#b96f00" stroke-width="2"/>
+            <path d="M370,168.7 L390,164.7 L410,153.8 L430,131.1 L450,97.4 L470,64.4 L490,50.3 L510,64.4 L530,97.4 L550,131.1 L570,153.8 L590,164.7 L610,168.7" fill="none" stroke="#b96f00" stroke-width="2"/>
+            <line x1="40" y1="170" x2="280" y2="170" stroke="#cbd7da"/>
+            <line x1="370" y1="170" x2="610" y2="170" stroke="#cbd7da"/>
+
+            <g stroke="#8b74a8" stroke-width="1.6">
+              <line x1="40" y1="170" x2="40" y2="156"/><line x1="56" y1="170" x2="56" y2="156"/><line x1="72" y1="170" x2="72" y2="156"/><line x1="88" y1="170" x2="88" y2="156"/><line x1="104" y1="170" x2="104" y2="156"/><line x1="120" y1="170" x2="120" y2="156"/><line x1="136" y1="170" x2="136" y2="156"/><line x1="152" y1="170" x2="152" y2="156"/><line x1="168" y1="170" x2="168" y2="156"/><line x1="184" y1="170" x2="184" y2="156"/><line x1="200" y1="170" x2="200" y2="156"/><line x1="216" y1="170" x2="216" y2="156"/><line x1="232" y1="170" x2="232" y2="156"/><line x1="248" y1="170" x2="248" y2="156"/><line x1="264" y1="170" x2="264" y2="156"/><line x1="280" y1="170" x2="280" y2="156"/>
+            </g>
+            <g fill="#8b74a8">
+              <circle cx="40" cy="154" r="2.6"/><circle cx="56" cy="154" r="2.6"/><circle cx="72" cy="154" r="2.6"/><circle cx="88" cy="154" r="2.6"/><circle cx="104" cy="154" r="2.6"/><circle cx="120" cy="154" r="2.6"/><circle cx="136" cy="154" r="2.6"/><circle cx="152" cy="154" r="2.6"/><circle cx="168" cy="154" r="2.6"/><circle cx="184" cy="154" r="2.6"/><circle cx="200" cy="154" r="2.6"/><circle cx="216" cy="154" r="2.6"/><circle cx="232" cy="154" r="2.6"/><circle cx="248" cy="154" r="2.6"/><circle cx="264" cy="154" r="2.6"/><circle cx="280" cy="154" r="2.6"/>
+            </g>
+
+            <g stroke="#2aa79f" stroke-width="1.6">
+              <line x1="415.6" y1="170" x2="415.6" y2="156"/><line x1="437.2" y1="170" x2="437.2" y2="156"/><line x1="449.6" y1="170" x2="449.6" y2="156"/><line x1="458.8" y1="170" x2="458.8" y2="156"/><line x1="466.8" y1="170" x2="466.8" y2="156"/><line x1="474" y1="170" x2="474" y2="156"/><line x1="480.4" y1="170" x2="480.4" y2="156"/><line x1="486.8" y1="170" x2="486.8" y2="156"/><line x1="493.2" y1="170" x2="493.2" y2="156"/><line x1="499.6" y1="170" x2="499.6" y2="156"/><line x1="506" y1="170" x2="506" y2="156"/><line x1="513.2" y1="170" x2="513.2" y2="156"/><line x1="521.2" y1="170" x2="521.2" y2="156"/><line x1="530.4" y1="170" x2="530.4" y2="156"/><line x1="542.8" y1="170" x2="542.8" y2="156"/><line x1="564.4" y1="170" x2="564.4" y2="156"/>
+            </g>
+            <g fill="#2aa79f">
+              <circle cx="415.6" cy="154" r="2.6"/><circle cx="437.2" cy="154" r="2.6"/><circle cx="449.6" cy="154" r="2.6"/><circle cx="458.8" cy="154" r="2.6"/><circle cx="466.8" cy="154" r="2.6"/><circle cx="474" cy="154" r="2.6"/><circle cx="480.4" cy="154" r="2.6"/><circle cx="486.8" cy="154" r="2.6"/><circle cx="493.2" cy="154" r="2.6"/><circle cx="499.6" cy="154" r="2.6"/><circle cx="506" cy="154" r="2.6"/><circle cx="513.2" cy="154" r="2.6"/><circle cx="521.2" cy="154" r="2.6"/><circle cx="530.4" cy="154" r="2.6"/><circle cx="542.8" cy="154" r="2.6"/><circle cx="564.4" cy="154" r="2.6"/>
+            </g>
+            <text x="160" y="195" font-size="9" fill="#8b74a8" text-anchor="middle">等距分布：两端点落到曲线外的稀疏区</text>
+            <text x="490" y="195" font-size="9" fill="#2aa79f" text-anchor="middle">0 附近密集、两端稀疏：贴合权重分布</text>
+          </svg>
+          <figcaption><b>图 3 · NF4 为何优于 INT4</b>　橙色曲线是神经网络权重的正态分布，圆点是 4 位（16 值）码本刻度。<span class="fig-swatch" style="background:#8b74a8"></span>INT4 等距取值，两端点落在权重稀少的区域、中间却浪费精度；<span class="fig-swatch" style="background:#2aa79f"></span>NF4 按分位数取值，0 附近密集、两端稀疏，同样 4 位却把“刻度”花在权重真正集中的地方。</figcaption>
+        </figure>
+        <div class="callout warning"><strong>表述修正：</strong>NF4 常被说成“对数间隔”，但其构造机制是<strong>分位数/信息论最优的非均匀量化</strong>（针对 N(0,1)），不是严格的对数刻度。二者效果上都体现为“中间密、两端疏”，但原理不同，应避免混用。</div>
+        <ul>
+          <li><strong>存储：</strong>4 位（0.5 字节），16 个编码映射到 <code>[-1, 1]</code> 区间内的 16 个非均匀值。</li>
+          <li><strong>硬件：</strong>无原生计算支持，运算时反量化到 FP16/BF16。</li>
+          <li><strong>场景：</strong>大模型 4 位量化推理、QLoRA 低成本微调；消费级显卡跑大模型的关键技术之一。</li>
+        </ul>
+        <p>NF4 在 QLoRA 实验中可接近更高精度基线，但“误差比 INT4 低 40%”这类具体数字依赖任务、校准与评测指标，不具备通用性，不应作为固定常数引用。</p>
+
+        <h3>FP4 E2M1（NVIDIA NVFP4 的元素格式）</h3>
+        <p>Blackwell 架构引入的硬件原生 4 位浮点。位分布 <code>1 + 2 + 1 = 4 bit</code>，偏置值 1。</p>
+        <ul>
+          <li><strong>可表示值：</strong><code>0, 0.5, 1, 1.5, 2, 3, 4, 6</code>（正负各一组），最大幅值 <code>±6</code>；不保留 Inf/NaN，把全部编码用于有限值以扩大可用范围。</li>
+          <li><strong>相对精度：</strong>仅 1 位尾数，同一指数档内只有 1.0/1.5 两档尾数，精度极低。</li>
+        </ul>
+        <figure class="figure">
+          <svg viewBox="0 0 560 170" role="img" aria-label="FP4 E2M1 的可表示值码本">
+            <line x1="60" y1="85" x2="500" y2="85" stroke="#cbd7da"/>
+            <line x1="60" y1="85" x2="60" y2="65" stroke="#aeb8bc"/><circle cx="60" cy="62" r="3" fill="#aeb8bc"/>
+            <line x1="96.7" y1="85" x2="96.7" y2="65" stroke="#aeb8bc"/><circle cx="96.7" cy="62" r="3" fill="#aeb8bc"/>
+            <line x1="133.3" y1="85" x2="133.3" y2="65" stroke="#2aa79f"/><circle cx="133.3" cy="62" r="3" fill="#2aa79f"/>
+            <line x1="170" y1="85" x2="170" y2="65" stroke="#2aa79f"/><circle cx="170" cy="62" r="3" fill="#2aa79f"/>
+            <line x1="206.7" y1="85" x2="206.7" y2="65" stroke="#2aa79f"/><circle cx="206.7" cy="62" r="3" fill="#2aa79f"/>
+            <line x1="280" y1="85" x2="280" y2="65" stroke="#2aa79f"/><circle cx="280" cy="62" r="3" fill="#2aa79f"/>
+            <line x1="353.3" y1="85" x2="353.3" y2="65" stroke="#e8a33d"/><circle cx="353.3" cy="62" r="3" fill="#e8a33d"/>
+            <line x1="500" y1="85" x2="500" y2="65" stroke="#e8a33d"/><circle cx="500" cy="62" r="3" fill="#e8a33d"/>
+            <text x="60" y="52" font-size="9" fill="#17242b" text-anchor="middle">0</text>
+            <text x="96.7" y="52" font-size="9" fill="#17242b" text-anchor="middle">0.5</text>
+            <text x="133.3" y="52" font-size="9" fill="#17242b" text-anchor="middle">1</text>
+            <text x="170" y="52" font-size="9" fill="#17242b" text-anchor="middle">1.5</text>
+            <text x="206.7" y="52" font-size="9" fill="#17242b" text-anchor="middle">2</text>
+            <text x="280" y="52" font-size="9" fill="#17242b" text-anchor="middle">3</text>
+            <text x="353.3" y="52" font-size="9" fill="#17242b" text-anchor="middle">4</text>
+            <text x="500" y="52" font-size="9" fill="#17242b" text-anchor="middle">6</text>
+            <line x1="280" y1="85" x2="280" y2="34" stroke="#b7433d" stroke-dasharray="3,3"/>
+            <text x="280" y="26" font-size="9" fill="#b7433d" text-anchor="middle" font-weight="700">误解上界 ±3</text>
+            <text x="500" y="26" font-size="9" fill="#477b3b" text-anchor="middle" font-weight="700">实际最大 ±6</text>
+            <text x="60" y="112" font-size="8.5" fill="#aeb8bc">E=00 次正规（subnormal）→ 0、0.5</text>
+            <text x="60" y="128" font-size="8.5" fill="#2aa79f">E=01 / 10 正规 → 1、1.5、2、3</text>
+            <text x="60" y="144" font-size="8.5" fill="#e8a33d">E=11 正规 → 4、6（把 Inf/NaN 的编码让给有限值）</text>
+          </svg>
+          <figcaption><b>图 4 · FP4 E2M1 的可表示值</b>　2 位指数（偏置 1）且不保留 Inf/NaN 时，指数字段 <code>11</code> 仍是有限值，对应 4 与 6，因此最大幅值是 <b>±6 而非 ±3</b>。红色虚线标出的“±3”正是常见误解的位置——实际码本还在向右继续到 6。</figcaption>
+        </figure>
+        <div class="callout danger"><strong>易错点：FP4 E2M1 的最大幅值是 ±6，不是 ±3。</strong>用 2 位指数（偏置 1）且不保留 Inf/NaN 时，指数字段 11 仍是有限数（对应 4.0 与 6.0）。「±0.5~±3.0（规格化）」的写法有两处不准确：0.5 是非规格化（subnormal）值，且规格化上界是 6 而非 3。</div>
+        <p>NVFP4 是“E2M1 元素 + 分级缩放（每 16 元素一个 E4M3 块尺度 + 每张量一个 FP32 全局尺度）”的完整方案；单独一个 E2M1 码本不携带动态范围，必须配合缩放因子才还原成真实数值。硬件原生支持，Tensor Core 可直接计算、无需反量化开销，显存/带宽为 FP8 的一半。用于万亿参数级大模型的极致压缩推理，<strong>Blackwell（SM 10.0 / SM 12.0）及以后</strong> 支持。</p>
+      </section>
+
+      <section id="comparison"><h2>7. 全格式参数汇总</h2>
+        <div class="table-scroll"><table>
+          <thead><tr><th>格式</th><th>总位宽</th><th>符号</th><th>指数</th><th>尾数</th><th>典型范围</th><th>相对精度</th><th>存储</th><th>核心定位</th><th>硬件支持</th></tr></thead>
+          <tbody>
+            <tr><td><strong>FP32</strong></td><td>32</td><td>1</td><td>8</td><td>23</td><td>±3.4×10^38</td><td>~1e-7</td><td>4 B</td><td>高精度基准</td><td>全系列</td></tr>
+            <tr><td><strong>BF16</strong></td><td>16</td><td>1</td><td>8</td><td>7</td><td>同 FP32</td><td>~1e-2</td><td>2 B</td><td>训练主力</td><td>Ampere (SM8.0)+</td></tr>
+            <tr><td><strong>FP16</strong></td><td>16</td><td>1</td><td>5</td><td>10</td><td>±65504</td><td>~1e-3</td><td>2 B</td><td>推理/旧训练</td><td>Volta (SM7.0)+ Tensor Core；Turing+ 消费级</td></tr>
+            <tr><td><strong>FP8 E4M3</strong></td><td>8</td><td>1</td><td>4</td><td>3</td><td>±448</td><td>~1e-1</td><td>1 B</td><td>推理/新训练</td><td>Ada/Hopper (SM8.9/SM9.0)+</td></tr>
+            <tr><td><strong>INT8</strong></td><td>8</td><td>—</td><td>—</td><td>—</td><td>−128 ~ +127</td><td>由缩放因子决定</td><td>1 B</td><td>传统量化推理</td><td>Turing (SM7.5)+ Tensor Core</td></tr>
+            <tr><td><strong>INT4</strong></td><td>4</td><td>—</td><td>—</td><td>—</td><td>−8 ~ +7</td><td>由缩放因子决定</td><td>0.5 B</td><td>极致压缩</td><td>Turing (SM7.5)+ Tensor Core；LLM 权重常反量化</td></tr>
+            <tr><td><strong>NF4</strong></td><td>4</td><td>—</td><td>—</td><td>—</td><td>[−1,1] 非均匀</td><td>优于 INT4</td><td>0.5 B</td><td>大模型量化</td><td>软件/反量化</td></tr>
+            <tr><td><strong>FP4 E2M1</strong></td><td>4</td><td>1</td><td>2</td><td>1</td><td>±6</td><td>极低</td><td>0.5 B</td><td>硬件原生极致压缩</td><td>Blackwell (SM10/12)+</td></tr>
+          </tbody>
+        </table></div>
+        <p class="callout note">FP8 的另一半 E5M2（<code>1+5+2</code>，偏置 15，最大 ±57344）用于梯度，不单独列行；“相对精度量级”按 <code>2^-尾数位宽</code> 粗略给出，实际 ulp 误差为量级的一半。</p>
+      </section>
+
+      <section id="selection"><h2>8. 选型原则与常见误区</h2>
+        <h3>精度与效率的权衡</h3>
+        <p>位宽越低，显存占用越小、计算吞吐越高，但精度损失越大。同比特下精度排序：<strong>标准浮点 &gt; 非均匀浮点（NF4）&gt; 线性整数</strong>。这条排序针对“同一位宽、匹配数据分布”的情形成立；换一种分布，结论可能反转。</p>
+        <h3>训练 vs 推理</h3>
+        <ul>
+          <li><strong>训练：</strong>需保证梯度更新数值稳定。主流是 BF16 混合精度，高端场景开始用 FP8（E4M3 前向 + E5M2 反向）混合训练；优化器状态、规约等敏感算子保留 FP32。</li>
+          <li><strong>推理：</strong>对精度容忍度更高，优先低比特：FP8 &gt; INT8 &gt; NF4/INT4/FP4，按模型大小与硬件选择。</li>
+        </ul>
+        <h3>与 GPU 架构的对应</h3>
+        <ul>
+          <li>Turing（SM7.5）：FP32 / FP16 / INT8 / INT4 / INT1</li>
+          <li>Ampere（SM8.0+）：新增 BF16 / TF32</li>
+          <li>Ada（SM8.9）/ Hopper（SM9.0）：新增 FP8</li>
+          <li>Blackwell（SM10.0 / SM12.0）：新增 FP4（NVFP4/MXFP4/FP4 E2M1）</li>
+        </ul>
+        <h3>常见误区</h3>
+        <ul>
+          <li><strong>“位宽越小精度一定越差”：</strong>4 位 NF4 的实际模型效果远好于 4 位 INT4，因为非均匀码本更匹配神经网络权重分布。</li>
+          <li><strong>“低精度只能用于推理”：</strong>BF16、FP8 均可训练，前提是硬件与缩放/舍入配方配套。</li>
+          <li><strong>“整个模型统一精度”：</strong>工业界普遍混合精度：敏感算子用高精度，大部分算子用低比特。</li>
+          <li><strong>“支持某格式 = 所有算子都加速”：</strong>硬件有 MMA 通路不代表框架/库/形状都走该通路；最终是否加速必须用 profiler 与具体 kernel 验证。</li>
+        </ul>
+      </section>
+
+      <section id="sources"><h2>依据与继续阅读</h2><ul class="source-list">
+        <li><a href="https://arxiv.org/abs/2209.05433" target="_blank" rel="noopener noreferrer">FP8 Formats for Deep Learning（NVIDIA/Arm/Intel）</a> — E4M3/E5M2 的编码、范围与不保留 Inf 的设计，FP8 原始论文。</li>
+        <li><a href="https://docs.nvidia.com/deeplearning/transformer-engine/user-guide/examples/fp8_primer.html" target="_blank" rel="noopener noreferrer">NVIDIA Transformer Engine FP8/FP4 Primer</a> — FP8 E4M3/E5M2、缩放策略与 NVFP4 的架构边界。</li>
+        <li><a href="https://docs.nvidia.com/deeplearning/transformer-engine/user-guide/features/low_precision_training/nvfp4/nvfp4.html" target="_blank" rel="noopener noreferrer">NVIDIA NVFP4</a> — E2M1 位布局、可表示值（0.5…6）与分级缩放结构。</li>
+        <li><a href="https://arxiv.org/abs/2305.14314" target="_blank" rel="noopener noreferrer">QLoRA: Efficient Finetuning of Quantized LLMs</a> — NF4 的定义与 NormalFloat 分位数量化。</li>
+        <li><a href="https://developer.nvidia.com/blog/nvidia-turing-architecture-in-depth/" target="_blank" rel="noopener noreferrer">NVIDIA Turing Architecture In-Depth</a> — INT8/INT4/INT1 与 FP16 Tensor Core 的代际起点。</li>
+        <li><a href="https://developer.nvidia.com/blog/nvidia-ampere-architecture-in-depth/" target="_blank" rel="noopener noreferrer">NVIDIA Ampere Architecture In-Depth</a> — BF16 与 TF32 的引入。</li>
+        <li><a href="https://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html" target="_blank" rel="noopener noreferrer">CUDA C++ Programming Guide</a> — Tensor Core 支持精度与 Warp Matrix 运算边界。</li>
+      </ul></section>
+    </article>
+  </div></main>
+  <footer class="article-footer"><div class="article-shell">内容版本 2.0.0 · 最后技术复核 2026-08-16 · 位分布与范围属于格式规范事实；具体吞吐、精度损失和是否走硬件 MMA 必须按 SKU、库版本与工作负载查询。</div></footer>
+</body></html>

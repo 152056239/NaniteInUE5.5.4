@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -8,7 +8,7 @@
 <meta name="last-reviewed" content="2026-08-13">
 <meta name="content-scope" content="AMD GCN 1.x 至 Vega、RDNA 2；现代 RDNA/CDNA 请转现代架构专题">
 <title>AMD GCN / RDNA 2 架构详解 — 从 Compute Unit 到 Workgroup Processor</title>
-<link rel="stylesheet" href="./styles.css"><script src="./site-data.js" defer></script><script src="./site.js" defer></script>
+<link rel="stylesheet" href="../styles.css"><script src="../site-data.js" defer></script><script src="../site.js" defer></script>
 </head>
 <body class="knowledge-page">
   <header class="article-header"><div class="article-shell">
@@ -509,7 +509,7 @@
 <tbody>
 <tr><td><strong>显存类型</strong></td><td>HBM / HBM2</td><td>GDDR6</td></tr>
 <tr><td><strong>显存总线宽度</strong></td><td>4096-bit</td><td>256-bit</td></tr>
-<tr><td><strong>显存带宽</strong></td><td>~512 GB/s (HBM) / ~1TB/s (HBM2)</td><td>~512 GB/s (GDDR6)</td></tr>
+<tr><td><strong>显存带宽</strong></td><td>Fiji (HBM1) ~512 GB/s；RX Vega 64 (HBM2) ~484 GB/s；Radeon VII (HBM2) ~1 TB/s</td><td>~512 GB/s (GDDR6)</td></tr>
 <tr><td><strong>L3 容量</strong></td><td>无独立 L3</td><td>128 MB</td></tr>
 <tr><td><strong>Cache 作用</strong></td><td>产品没有 RDNA 2 命名的 Infinity Cache 层</td><td>L3 命中可避免对应 GDDR6 事务；不能把命中流量换算成固定“等效带宽倍数”</td></tr>
 <tr><td><strong>系统取舍</strong></td><td>HBM 提供宽接口，需要先进封装</td><td>GDDR6 + 大 L3 在板级总线、芯片面积、功耗与命中工作集间取舍</td></tr>
@@ -616,8 +616,8 @@
 </tr>
 <tr>
   <td><strong>VGPR 物理组织</strong></td>
-  <td>64 KiB/SIMD × 4 = 256 KiB/CU（Vega 口径）</td>
-  <td>128 KiB/SIMD × 2 = 256 KiB/CU；WGP 含两个 CU</td>
+  <td>64 KB/SIMD × 4 = 256 KB/CU（Vega 口径）</td>
+  <td>128 KB/SIMD × 2 = 256 KB/CU；WGP 含两个 CU</td>
   <td>总量不能直接换算 occupancy；Wave 大小与分配粒度也变化</td>
 </tr>
 <tr>

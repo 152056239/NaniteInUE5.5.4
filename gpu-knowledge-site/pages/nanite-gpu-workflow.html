@@ -1,11 +1,11 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="面向 UE 5.5.4 项目理解 Nanite 的离线构建、层级/Cluster 剔除、流送、软硬件光栅、可见性缓冲和材质解析。">
   <meta name="content-status" content="reviewed"><meta name="last-reviewed" content="2026-08-13"><meta name="content-scope" content="UE 5.5.4 项目语境；官方公开概念与本仓库教学原型严格区分">
   <title>Nanite GPU 工作流（UE 5.5.4 语境）</title>
-  <link rel="stylesheet" href="./styles.css"><script src="./site-data.js" defer></script><script src="./site.js" defer></script>
+  <link rel="stylesheet" href="../styles.css"><script src="../site-data.js" defer></script><script src="../site.js" defer></script>
 </head>
 <body class="knowledge-page">
   <header class="article-header"><div class="article-shell"><p class="kicker">UNREAL ENGINE 5.5.4 · NANITE</p><h1>Nanite GPU 工作流</h1><p class="article-lede">把“自动 LOD”展开成可验证的数据与 Pass：离线构建多分辨率 Cluster/Hierarchy/Page，运行时做实例与层级选择、可见性剔除、软/硬件光栅、Visibility Buffer 和材质解析。</p></div></header>
@@ -55,8 +55,8 @@
           <li><a href="https://dev.epicgames.com/documentation/unreal-engine/nanite-in-unreal-engine?lang=en-US" target="_blank" rel="noopener noreferrer">Epic: Nanite Virtualized Geometry</a> — 支持范围、工作流与可视化；阅读时核对页面版本选择器。</li>
           <li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-technical-details" target="_blank" rel="noopener noreferrer">Epic: Nanite Technical Details</a> — 技术边界和平台说明；与 UE 5.5.4 源码交叉验证。</li>
           <li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-insights-in-unreal-engine" target="_blank" rel="noopener noreferrer">Epic: Unreal Insights</a> — 工具入口（具体命令按 5.5.4 帮助核验）。</li>
-          <li><a href="../learning_notes/stage_00_gpu_driven_nanite_map.md">本仓库：阶段 0 GPU-driven Nanite 地图</a> — 完整概念与教学项目子集的边界。</li>
-          <li><a href="../learning_notes/stage_10_clustercull_hwraster_auto_lod.md">本仓库：阶段 10 ClusterCull/HWRaster/LOD</a> — 038 原型已验证链路与待修正确性问题。</li>
+          <li><a href="../../learning_notes/stage_00_gpu_driven_nanite_map.md">本仓库：阶段 0 GPU-driven Nanite 地图</a> — 完整概念与教学项目子集的边界。</li>
+          <li><a href="../../learning_notes/stage_10_clustercull_hwraster_auto_lod.md">本仓库：阶段 10 ClusterCull/HWRaster/LOD</a> — 038 原型已验证链路与待修正确性问题。</li>
         </ul>
       </section>
     </article>

@@ -1,11 +1,11 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="从 HLSL/CUDA/GLSL 源码到中间表示和厂商 ISA，建立可复现 GPU 性能实验、Profiler 指标治理与回归检查方法。">
   <meta name="content-status" content="reviewed"><meta name="last-reviewed" content="2026-08-13"><meta name="content-scope" content="D3D12、CUDA 与 Vulkan 编译/分析方法；工具指标必须绑定版本和目标芯片">
   <title>GPU 编译栈与性能实验</title>
-  <link rel="stylesheet" href="./styles.css"><script src="./site-data.js" defer></script><script src="./site.js" defer></script>
+  <link rel="stylesheet" href="../styles.css"><script src="../site-data.js" defer></script><script src="../site.js" defer></script>
 </head>
 <body class="knowledge-page">
   <header class="article-header"><div class="article-shell"><p class="kicker">METHOD · COMPILERS · PROFILERS</p><h1>编译栈与性能实验</h1><p class="article-lede">源码里的变量、分支和类型只是起点。真正运行的是驱动针对具体 GPU 生成的机器代码；真正可信的优化结论来自可复现的 A/B 实验，而不是单个静态数字。</p></div></header>

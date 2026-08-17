@@ -18,27 +18,87 @@
     details.appendChild(summary);
     const nav = document.createElement("nav");
     nav.setAttribute("aria-label", "全站移动导航");
-    let group = "";
-    let list;
-    data.pages.forEach((page) => {
-      if (page.group !== group) {
-        group = page.group;
-        const heading = document.createElement("strong");
-        heading.textContent = group;
-        nav.appendChild(heading);
-        list = document.createElement("ul");
-        nav.appendChild(list);
-      }
-      const item = document.createElement("li");
-      const link = document.createElement("a");
-      link.href = "./" + page.file;
-      link.textContent = page.title;
-      if (page.file === currentFile()) link.setAttribute("aria-current", "page");
-      item.appendChild(link);
-      list.appendChild(item);
+    const byLayer = groupPagesByLayer();
+    (data.layers || []).forEach((layer) => {
+      const pages = byLayer.get(layer.id) || [];
+      if (!pages.length) return;
+      const heading = document.createElement("strong");
+      heading.textContent = `${layer.id} · ${layer.title}`;
+      nav.appendChild(heading);
+      const list = document.createElement("ul");
+      pages.forEach((page) => {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = "./" + page.file;
+        link.textContent = page.title;
+        if (page.file === currentFile()) link.setAttribute("aria-current", "page");
+        item.appendChild(link);
+        list.appendChild(item);
+      });
+      nav.appendChild(list);
     });
     details.appendChild(nav);
     document.body.insertBefore(details, document.body.firstChild);
+  }
+
+  function groupPagesByLayer() {
+    const byLayer = new Map();
+    (data.pages || []).forEach((page) => {
+      const id = page.layer || "L0";
+      if (!byLayer.has(id)) byLayer.set(id, []);
+      byLayer.get(id).push(page);
+    });
+    return byLayer;
+  }
+
+  function buildLayerSidebar() {
+    if (document.querySelector(".site-layer-nav")) return;
+    // 两种页面外壳：旧专题页 .sidebar，knowledge-page 用 .article-toc
+    const sidebar = document.querySelector(".sidebar");
+    const toc = document.querySelector(".article-toc");
+    const host = sidebar || toc;
+    if (!host) return;
+    const layers = data.layers || [];
+    if (!layers.length) return;
+    const byLayer = groupPagesByLayer();
+    const block = document.createElement("div");
+    block.className = "site-layer-nav";
+    block.setAttribute("aria-label", "全站知识体系分层");
+    const file = currentFile();
+    layers.forEach((layer) => {
+      const pages = byLayer.get(layer.id) || [];
+      const row = document.createElement("div");
+      row.className = "layer-group";
+      const head = document.createElement("div");
+      head.className = "layer-head";
+      head.innerHTML = `<span class="layer-badge">${layer.id}</span><span class="layer-name">${layer.title}</span>`;
+      row.appendChild(head);
+      if (pages.length) {
+        const list = document.createElement("div");
+        list.className = "layer-links";
+        pages.forEach((page) => {
+          const link = document.createElement("a");
+          link.href = "./" + page.file;
+          link.textContent = page.title;
+          if (page.file === file) {
+            link.classList.add("active");
+            link.setAttribute("aria-current", "page");
+          }
+          list.appendChild(link);
+        });
+        row.appendChild(list);
+      }
+      block.appendChild(row);
+    });
+    if (sidebar) {
+      const header = sidebar.querySelector(".sidebar-header");
+      if (header) header.after(block);
+      else sidebar.prepend(block);
+    } else if (toc) {
+      const heading = toc.querySelector("strong");
+      if (heading) heading.after(block);
+      else toc.prepend(block);
+    }
   }
 
   function addSkipLinkAndMainTarget() {
@@ -143,6 +203,7 @@
 
   function init() {
     addSkipLinkAndMainTarget();
+    buildLayerSidebar();
     buildMobileNav();
     addReviewBanner();
     improveExternalLinks();

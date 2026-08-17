@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- 后续技术复核、事实修正和新增页面在此记录。
+- 新增「数值格式与精度」专题（`precision-formats.html`），覆盖 FP32/FP16/BF16/FP8 E4M3/E5M2、INT8/INT4、NF4、FP4 E2M1 的位分布、偏置值、数值范围、相对精度与 GPU 架构代际。
+- 明确三处易错边界：INT4 自 Turing（SM7.5）起即有 Tensor Core 硬件单元（区别于 LLM 权重的软件反量化）；NF4 是分位数量化而非严格“对数间隔”；FP4 E2M1 最大幅值为 ±6 而非 ±3。
+- 首页专题入口、README 页面表与 `ai-kernels.html` 深入阅读链接同步更新。
 
 ## 2.0.0 — 2026-08-13
 

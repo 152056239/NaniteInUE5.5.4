@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -171,9 +171,9 @@ tr:hover{background:rgba(8,127,123,.04)}
   .two-col-demo{grid-template-columns:1fr}
 }
 </style>
-<link rel="stylesheet" href="./styles.css">
-<script src="./site-data.js" defer></script>
-<script src="./site.js" defer></script>
+<link rel="stylesheet" href="../styles.css">
+<script src="../site-data.js" defer></script>
+<script src="../site.js" defer></script>
 </head>
 <body>
 
@@ -213,27 +213,26 @@ tr:hover{background:rgba(8,127,123,.04)}
 <!-- ═══════════ MAIN CONTENT ═══════════ -->
 <main class="main">
 
-<!-- HERO -->
+<!-- 正文源：本文件是 register.html 的 <main> 正文唯一真源，由 sync_md_to_html.py 渲染后注入页面外壳。
+     标题用 Markdown（带 {#id} 锚点与侧边栏一致），正文段落/列表/代码用 Markdown，
+     图表/卡片/表格/引用块等依赖 CSS 结构的组件用原始 HTML 原样保留。 -->
+
 <section class="hero" id="top">
-  <h1>GPU Register 寄存器详解</h1>
-  <div class="meta">
-    <span class="badge badge-blue">HLSL/CUDA</span>
-    <span class="badge badge-green">NVIDIA 全代</span>
-    <span class="badge badge-purple">渲染 + AI</span>
-    <span class="badge badge-yellow">Kepler→Blackwell</span>
-  </div>
-  <blockquote class="note">
-    <strong>定位：</strong>从硬件寄存器单元的物理本质出发，串联编译器分配规则、渲染管线压力分析与 AI 训练优化两条实战路线。寄存器是 GPU 最稀缺的资源——理解它，才能真正理解 Occupancy 和 Spill。<br>
-    <strong>核订范围：</strong>资源上限依据 NVIDIA Compute Capability 表；CUDA 物理寄存器与 spill 依据 ptxas/目标 ISA；HLSL 的 DXIL 与最终厂商物理分配明确分层。所有性能判断要求目标 GPU 实测。
-  </blockquote>
+<h1>GPU Register 寄存器详解</h1>
+<div class="meta">
+  <span class="badge badge-blue">HLSL/CUDA</span>
+  <span class="badge badge-green">NVIDIA 全代</span>
+  <span class="badge badge-purple">渲染 + AI</span>
+  <span class="badge badge-yellow">Kepler→Blackwell</span>
+</div>
+<blockquote class="note">
+  <strong>定位：</strong>从硬件寄存器单元的物理本质出发，串联编译器分配规则、渲染管线压力分析与 AI 训练优化两条实战路线。寄存器是 GPU 最稀缺的资源——理解它，才能真正理解 Occupancy 和 Spill。<br>
+  <strong>核订范围：</strong>资源上限依据 NVIDIA Compute Capability 表；CUDA 物理寄存器与 spill 依据 ptxas/目标 ISA；HLSL 的 DXIL 与最终厂商物理分配明确分层。所有性能判断要求目标 GPU 实测。
+</blockquote>
 </section>
 
-<!-- ═══════════ SECTION 1: 硬件基础 ═══════════ -->
-<section id="s1">
-<h2>1. 硬件基础</h2>
-
+<h2 id="s1">1. 硬件基础</h2>
 <h3 id="s1-1">1.1 物理规格 — 寄存器到底是什么</h3>
-
 <blockquote class="important">
 <strong>核心定义：</strong>寄存器（GPR）是执行管线直接使用的线程状态与操作数存储。它通常是最低开销的数据位置，但 latency、端口/银行冲突、依赖和吞吐随 ISA 与架构变化；不能把“1 cycle”当作跨架构保证。目标代码的每线程资源用量在 kernel/shader 编译后确定，并参与驻留核算。
 </blockquote>
@@ -252,7 +251,7 @@ tr:hover{background:rgba(8,127,123,.04)}
     <div class="ds-row">
       <div class="ds-block ds-block-accent" style="text-align:center;flex:1">
         <span class="ds-block-title">Warp 分配的寄存器</span>
-        <span class="ds-block-detail">每线程最大: 255 registers<br>每 Warp 最大 = 255 × 32 = 8160 registers<br>实际由 Occupancy 和 RF 容量共同决定</span>
+        <span class="ds-block-detail">每线程最大: 255 registers<br>每 Warp 最大 = 255 × 32 lane = 8160 registers/Warp<br>实际由 Occupancy 和 RF 容量共同决定</span>
       </div>
     </div>
     <div class="ds-row">
@@ -276,7 +275,6 @@ tr:hover{background:rgba(8,127,123,.04)}
 </tbody></table></div>
 
 <h3 id="s1-2">1.2 跨代架构寄存器表 — Kepler 到 Blackwell</h3>
-
 <blockquote class="note">表列出了各 Compute Capability 公布的资源上限。Kepler 到当前所列 NVIDIA 架构常见 <strong>65536 个 32 位寄存器 / SM</strong>，但这是一项架构规格，不能由“指令中单个寄存器操作数的位宽”反推出整个 SM 寄存器文件容量。每线程最大可分配寄存器数也不等于源码变量数量。</blockquote>
 
 <div class="table-wrap"><table>
@@ -304,9 +302,7 @@ tr:hover{background:rgba(8,127,123,.04)}
 </blockquote>
 
 <h3 id="s1-3">1.3 数据类型 → 寄存器占用映射</h3>
-
 <p>NVIDIA 文档以 <strong>32-bit registers</strong> 为资源计数单位，但不能从 HLSL/CUDA 源类型机械推导最终物理 GPR 数。编译器可能执行常量折叠、标量化、值合并、重算、打包或把对象放入 local memory；下表只说明常见的值宽度需求，不是分配承诺。</p>
-
 <div class="table-wrap"><table>
 <thead><tr><th>HLSL / GLSL 类型</th><th>CUDA 类型</th><th>位宽</th><th>占用 GPR 数</th><th>说明</th></tr></thead>
 <tbody>
@@ -346,14 +342,8 @@ half   r1 = a1 * b1 + c1;  // 不能仅凭源码断言物理寄存器减半</cod
 <tr><td>float4 → 标量化</td><td>不设固定百分比</td><td>只使用部分分量或分量 live range 可分离</td><td>编译器常会自动拆分/消除；用目标 ISA、GPR 数和总耗时判断手动改写</td></tr>
 </tbody></table></div>
 
-</section>
-
-<!-- ═══════════ SECTION 2: 分配与生命周期 ═══════════ -->
-<section id="s2">
-<h2>2. 分配与生命周期</h2>
-
+<h2 id="s2">2. 分配与生命周期</h2>
 <h3 id="s2-1">2.1 编译期定用量 — 寄存器从哪来、怎么定</h3>
-
 <blockquote class="important">
 <strong>核心原则：</strong>每个已生成的目标 kernel/shader 变体具有确定的寄存器资源需求，驱动据此核算驻留；执行中不会像堆内存那样按需扩容 GPR。CUDA 可能经历 PTX JIT，D3D12 驱动也会把 DXIL 编译成目标 ISA，因此“DXC 输出 DXIL”时还不能断言最终物理 GPR 数；应查看目标驱动产物/Profiler。
 </blockquote>
@@ -393,18 +383,17 @@ half   r1 = a1 * b1 + c1;  // 不能仅凭源码断言物理寄存器减半</cod
 <tr><td><strong>循环展开 (Unroll)</strong></td><td>展开后每次迭代变量独立→寄存器爆炸</td><td>8 次循环展开 = 临时变量 × 8</td></tr>
 </tbody></table></div>
 
-<h4>CUDA 中通过 __launch_bounds__ 引导编译器</h4>
-<pre><code>// 告诉编译器：期望每个 SM 至少放 8 个 Block
+<h4>CUDA 中通过 <strong>launch_bounds</strong> 引导编译器</h4>
+<pre><code class="language-cuda">// 告诉编译器：期望每个 SM 至少放 8 个 Block
 // 编译器会据此约束寄存器分配策略
 __global__ void __launch_bounds__(256, 8)
 MyKernel(float* data, int N)
 {
     // 编译器会在寄存器数超标时主动 spill
     // 以换取更高的常驻 Block 数
-}</code></pre>
-
+}
+</code></pre>
 <h3 id="s2-2">2.2 5 阶段完整生命周期</h3>
-
 <blockquote class="note">寄存器从"编译器决定"到"硬件释放"的全链路——理解这五个阶段，才知道什么时候该操心寄存器压力、什么时候该看 Occupancy。</blockquote>
 
 <ol class="step-flow">
@@ -423,7 +412,7 @@ MyKernel(float* data, int N)
     <strong>启动期 — 驱动核算 Warp/Block 级寄存器需求</strong>
     <p style="margin:2px 0;font-size:.92em;color:var(--text-muted)">驱动/运行时计算：
     <code>单 Warp 寄存器 = N × 32</code>；
-    <code>单 Block 寄存器 = ceil(ThreadsPerBlock / 32) × N × 32</code>（有硬件分配粒度，手算为近似值）。</p>
+    <code>单 Block 寄存器 = ceil(ThreadsPerBlock / 32) × N × 32</code>（有硬件分配粒度，手算为近似值）。 <code>// N = 每线程寄存器数，32 = 每 Warp 的 lane 数</code></p>
   </div>
 </li>
 <li>
@@ -452,20 +441,19 @@ MyKernel(float* data, int N)
 </ol>
 
 <h3 id="s2-3">2.3 寄存器对 Occupancy 的影响 — 核心公式与对照表</h3>
-
 <h4>公式链</h4>
 <div class="card">
 <div class="card-title"><span class="badge badge-green">核心公式</span> 手算 Occupancy 的寄存器约束</div>
-<pre><code>SingleWarpRegisters = RegsPerThread × 32
+<pre><code>SingleWarpRegisters = RegsPerThread × 32 lane/Warp
 
-MaxWarpsByRegisters  = floor( 65536 / SingleWarpRegisters )
+MaxWarpsByRegisters  = floor( 65536 个 32-bit GPR/SM / SingleWarpRegisters )
 
 Occupancy (寄存器约束) = MaxWarpsByRegisters / MaxWarpsPerSM
 
 // 这只是上界。实际分配以 block/warp allocation granularity 向上取整，
 // 再取以下约束的最小值:
-//   Block 槽 (16) · Thread 槽 (1024) · Warp 槽 (32)
-//   · 寄存器 (65536) · Shared Memory (65536 Bytes)</code></pre>
+//   Block 槽 (16) · Thread/Warp 槽 (1024 线程/SM = 32 Warp/SM，同一 lane 槽的两种单位)
+//   · 寄存器 (65536 个 32-bit GPR/SM) · Shared Memory (64 KB/SM)</code></pre>
 </div>
 
 <blockquote class="important">
@@ -474,15 +462,15 @@ Occupancy (寄存器约束) = MaxWarpsByRegisters / MaxWarpsPerSM
 
 <h4>寄存器用量 vs Occupancy 全表</h4>
 <div class="table-wrap"><table>
-<thead><tr><th>Regs/Thread</th><th>1 Warp (×32)</th><th>寄存器约束 Warp 上界</th><th>Turing 理论上界</th><th>解释</th></tr></thead>
+<thead><tr><th>Regs/Thread</th><th>1 Warp (×32 lane)</th><th>寄存器约束 Warp 上界</th><th>Turing 理论上界</th><th>解释</th></tr></thead>
 <tbody>
-<tr><td>4</td><td>128</td><td>512 → 截断为 32</td><td><span class="badge badge-green">100%</span></td><td>无瓶颈</td></tr>
-<tr><td>8</td><td>256</td><td>256 → 截断为 32</td><td><span class="badge badge-green">100%</span></td><td>无瓶颈</td></tr>
-<tr><td>16</td><td>512</td><td>128 → 截断为 32</td><td><span class="badge badge-green">100%</span></td><td>无瓶颈</td></tr>
-<tr><td>24</td><td>768</td><td>85 → 截断为 32</td><td><span class="badge badge-green">100%</span></td><td>无瓶颈</td></tr>
-<tr><td>32</td><td>1,024</td><td>64 → 截断为 32</td><td><span class="badge badge-green">100%</span></td><td>寄存器不是限制项</td></tr>
-<tr><td>40</td><td>1,280</td><td>51 → 截断为 32</td><td><span class="badge badge-green">100%</span></td><td>寄存器不是限制项</td></tr>
-<tr><td>48</td><td>1,536</td><td>42 → 截断为 32</td><td><span class="badge badge-green">100%</span></td><td>寄存器不是限制项</td></tr>
+<tr><td>4</td><td>128</td><td>512 → 截断为 Turing 最大 32 warps/SM</td><td><span class="badge badge-green">100%</span></td><td>无瓶颈</td></tr>
+<tr><td>8</td><td>256</td><td>256 → 截断为 Turing 最大 32 warps/SM</td><td><span class="badge badge-green">100%</span></td><td>无瓶颈</td></tr>
+<tr><td>16</td><td>512</td><td>128 → 截断为 Turing 最大 32 warps/SM</td><td><span class="badge badge-green">100%</span></td><td>无瓶颈</td></tr>
+<tr><td>24</td><td>768</td><td>85 → 截断为 Turing 最大 32 warps/SM</td><td><span class="badge badge-green">100%</span></td><td>无瓶颈</td></tr>
+<tr><td>32</td><td>1,024</td><td>64 → 截断为 Turing 最大 32 warps/SM</td><td><span class="badge badge-green">100%</span></td><td>寄存器不是限制项</td></tr>
+<tr><td>40</td><td>1,280</td><td>51 → 截断为 Turing 最大 32 warps/SM</td><td><span class="badge badge-green">100%</span></td><td>寄存器不是限制项</td></tr>
+<tr><td>48</td><td>1,536</td><td>42 → 截断为 Turing 最大 32 warps/SM</td><td><span class="badge badge-green">100%</span></td><td>寄存器不是限制项</td></tr>
 <tr><td>64</td><td>2,048</td><td>32</td><td><span class="badge badge-green">100%</span></td><td>恰好达到 Turing 32 Warp 上限</td></tr>
 <tr><td>80</td><td>2,560</td><td>25</td><td><span class="badge badge-yellow">≤78.1%</span></td><td>实际值受 block 与分配粒度影响</td></tr>
 <tr><td>96</td><td>3,072</td><td>21</td><td><span class="badge badge-yellow">≤65.6%</span></td><td>仍不能仅由 occupancy 推断性能</td></tr>
@@ -497,18 +485,11 @@ Occupancy (寄存器约束) = MaxWarpsByRegisters / MaxWarpsPerSM
 <strong>解读：</strong>在最大 32 resident warps 的 Turing 上，32→64 regs/thread 的寄存器理论上界仍是 100%；过去把它写成 50% 是把 64-Warp 架构的分母套到了 Turing。即使 occupancy 下降，也不能直接换算成性能损失：寄存器增加有时换来更少访存或更高 ILP，必须比较实际 kernel/pass 时间。
 </blockquote>
 
-</section>
-
-<!-- ═══════════ SECTION 3: 渲染视角 ═══════════ -->
-<section id="s3">
-<h2>3. 渲染视角 — 寄存器在实时渲染管线中的压力</h2>
-
+<h2 id="s3">3. 渲染视角 — 寄存器在实时渲染管线中的压力</h2>
 <blockquote class="note">Pixel Shader 与 Compute Shader 都受寄存器、执行宽度和缓存影响，但工作生成方式不同：PS 还受覆盖率、Quad/helper lane、Early/Late tests 影响；CS 由应用选择 ThreadGroup 和 Dispatch。应按各自管线 Counter 分析。</blockquote>
 
 <h3 id="s3-1">3.1 Pixel Shader 寄存器压力 — 从简单屏效到复杂光照</h3>
-
 <p>Pixel Shader 的寄存器压力与活跃临时值、控制流、采样/导数、编译优化和目标 ISA 相关；节点数量或“视觉效果复杂”只能作为排查线索，不能直接决定 GPR 数：</p>
-
 <div class="table-wrap"><table>
 <thead><tr><th>PS 类型</th><th>常见压力来源</th><th>不能预设</th><th>应测量</th></tr></thead>
 <tbody>
@@ -520,7 +501,6 @@ Occupancy (寄存器约束) = MaxWarpsByRegisters / MaxWarpsPerSM
 </tbody></table></div>
 
 <h4>典型案例：Pixel Shader 中的大数组导致 Spill</h4>
-
 <div class="card">
 <div class="card-title"><span class="badge badge-red">风险案例</span> PS 中使用动态索引的大局部数组</div>
 <pre><code>// ❌ 危险 — 跨越数百像素的局部数组
@@ -569,9 +549,7 @@ float4 PSMain_Good(PSInput input) : SV_TARGET
 </div>
 
 <h3 id="s3-2">3.2 Compute Shader 寄存器优化策略</h3>
-
 <h4>策略对比：大局部数组的三种替代方案</h4>
-
 <div class="table-wrap"><table>
 <thead><tr><th>方案</th><th>存储位置</th><th>主要代价</th><th>寄存器影响</th><th>适用场景</th></tr></thead>
 <tbody>
@@ -580,7 +558,7 @@ float4 PSMain_Good(PSInput input) : SV_TARGET
 <tr><td><strong>C. StructuredBuffer</strong></td><td>设备内存并经缓存</td><td>全局流量和额外 pass/资源管理</td><td>通常减少大对象的线程私有存储</td><td>只读公共数据或跨 pass 共享</td></tr>
 </tbody></table></div>
 
-<pre><code>// 风险写法 — 每个线程声明动态索引的大数组
+<pre><code class="language-hlsl">// 风险写法 — 每个线程声明动态索引的大数组
 [numthreads(128, 1, 1)]
 void CSBad(uint3 tid : SV_DispatchThreadID)
 {
@@ -610,8 +588,8 @@ void CSGood_C(uint3 tid : SV_DispatchThreadID)
     uint idx = tid.x * 256 + ...;
     float val = Buffer[idx];             // 1 个 GPR
     Buffer[idx] = val * 2.0 + 0.5;       // 复用同一 GPR
-}</code></pre>
-
+}
+</code></pre>
 <h4>是否拆分 Compute Shader：先算中间结果流量</h4>
 <div class="card">
 <div class="card-title"><span class="badge badge-purple">权衡</span> Kernel/Pass Fission</div>
@@ -625,7 +603,6 @@ void CSGood_C(uint3 tid : SV_DispatchThreadID)
 </div>
 
 <h3 id="s3-3">3.3 Spill 对帧率的影响 — 可复现实测</h3>
-
 <blockquote class="warning">
 <strong>Spill 可能很贵，但不能按 spill bytes 套固定百分比。</strong>local-memory 访问可能命中 L1/L2，也可能到达 VRAM；访问频率、合并方式、依赖链和可隐藏延迟共同决定结果。
 </blockquote>
@@ -641,25 +618,18 @@ void CSGood_C(uint3 tid : SV_DispatchThreadID)
 
 <h4>使用 Nsight Graphics 检测 Spill</h4>
 <pre><code>// Nsight Graphics → Range Profiler → 选择 DrawCall/Dispatch
-// 查看列: "Local Memory Bytes / Thread" 或 "l1tex__lsuin_requests"
+// 查看列: &quot;Local Memory Bytes / Thread&quot; 或 &quot;l1tex__lsuin_requests&quot;
 //
 // 诊断原则:
 //   静态 local/stack 大小用于发现候选问题，不能直接换算性能。
 //   同时检查 local load/store 的动态次数、缓存/DRAM 流量与 GPU 时间。
-//   如果减少 spill 却因 occupancy、重算或额外 pass 让耗时上升，应保留更快版本。</code></pre>
-
-</section>
-
-<!-- ═══════════ SECTION 4: AI视角 ═══════════ -->
-<section id="s4">
-<h2>4. AI 视角 — 寄存器在深度学习计算中的角色</h2>
-
+//   如果减少 spill 却因 occupancy、重算或额外 pass 让耗时上升，应保留更快版本。
+</code></pre>
+<h2 id="s4">4. AI 视角 — 寄存器在深度学习计算中的角色</h2>
 <blockquote class="note">AI 训练和推理对寄存器资源的使用模式与实时渲染截然不同。GPU 的寄存器池对 GEMM tile 大小、训练过程的中间值存储、梯度累加都构成根本性约束。</blockquote>
 
 <h3 id="s4-1">4.1 GEMM Tile 寄存器复用 — 矩阵乘的内核</h3>
-
 <p><strong>GEMM（通用矩阵乘法）</strong> 是 AI 计算的绝对核心。寄存器阻塞（Register Blocking）决定了单个线程计算的 tile 大小，而 tile 大小直接受寄存器预算约束：</p>
-
 <div class="gpu-diagram">
   <div class="gpu-diagram-title">GEMM Tile 寄存器阻塞 — C[m][n] += A[m][k] × B[k][n]</div>
   <div class="gemm-grid">
@@ -719,7 +689,7 @@ void CSGood_C(uint3 tid : SV_DispatchThreadID)
 </blockquote>
 
 <h4>GEMM 寄存器阻塞概念伪代码</h4>
-<pre><code>// TM/TN 是每线程逻辑输出片段；实际高性能 kernel 还会把工作映射到整个 Warp/Wave。
+<pre><code class="language-cuda">// TM/TN 是每线程逻辑输出片段；实际高性能 kernel 还会把工作映射到整个 Warp/Wave。
 float accum[TM][TN] = {};
 
 for (int kBlock = 0; kBlock &lt; K; kBlock += TK) {
@@ -736,12 +706,10 @@ for (int kBlock = 0; kBlock &lt; K; kBlock += TK) {
 }
 store_epilogue(accum);
 
-// 必须检查目标 ISA：固定索引数组可能标量化为 GPR；动态索引或过大数组可能进入 local memory。</code></pre>
-
+// 必须检查目标 ISA：固定索引数组可能标量化为 GPR；动态索引或过大数组可能进入 local memory。
+</code></pre>
 <h3 id="s4-2">4.2 训练中的寄存器分配 — 从 Forward 到 Optimizer Step</h3>
-
 <p>训练框架通常把 forward、backward、归约和 optimizer 拆成许多独立 kernel。一个线程的寄存器压力只来自<strong>当前 kernel 内同时活跃的值</strong>，不会把整次训练流程或不同 kernel 的寄存器相加：</p>
-
 <div class="table-wrap"><table>
 <thead><tr><th>阶段</th><th>当前 kernel 的潜在压力</th><th>不能据此推断</th><th>正确观察方式</th></tr></thead>
 <tbody>
@@ -791,7 +759,6 @@ Backward:
 </div>
 
 <h3 id="s4-3">4.3 Spill 对训练吞吐的影响 — 因果分析</h3>
-
 <blockquote class="warning">
 <strong>训练或推理都不能只凭模型规模推断 spill。</strong>Spill 是具体编译后 kernel 的属性。模型参数量、batch、FSDP/TP/PP 会改变调用的 kernel、形状、融合和通信，但不会按固定公式转化为每线程寄存器数。
 </blockquote>
@@ -817,16 +784,10 @@ nvcc -Xptxas -v,--maxrregcount=64 my_kernel.cu
 
 # 运行时用 Nsight Compute:
 ncu --set full --section SpeedOfLight ./my_app
-# 查看 "Memory Workload Analysis" → "Local Memory" 节</code></pre>
-
-</section>
-
-<!-- ═══════════ SECTION 5: 优化与调试 ═══════════ -->
-<section id="s5">
-<h2>5. 优化与调试 — 实战工具箱</h2>
-
+# 查看 &quot;Memory Workload Analysis&quot; → &quot;Local Memory&quot; 节
+</code></pre>
+<h2 id="s5">5. 优化与调试 — 实战工具箱</h2>
 <h3>5.1 降低寄存器压力的六大策略</h3>
-
 <div class="table-wrap"><table>
 <thead><tr><th>#</th><th>策略</th><th>原理</th><th>必须验证的副作用</th><th>适用场景</th></tr></thead>
 <tbody>
@@ -839,7 +800,6 @@ ncu --set full --section SpeedOfLight ./my_app
 </tbody></table></div>
 
 <h3>5.2 调试工具速查</h3>
-
 <div class="table-wrap"><table>
 <thead><tr><th>工具</th><th>平台</th><th>关键指标</th><th>用法</th></tr></thead>
 <tbody>
@@ -864,8 +824,8 @@ ncu --set full --section SpeedOfLight ./my_app
         ├── 测试 block shape 与编译器寄存器约束
         ├── 仅在总成本更低时拆分 pass
         └── 比较 GPU 时间、local 流量、occupancy 和输出正确性
-            → 保留实际更快且数值正确的版本</code></pre>
-
+            → 保留实际更快且数值正确的版本
+</code></pre>
 <h3>5.4 渲染侧速查表</h3>
 <div class="table-wrap"><table>
 <thead><tr><th>症状</th><th>根因</th><th>修复</th></tr></thead>
@@ -876,12 +836,7 @@ ncu --set full --section SpeedOfLight ./my_app
 <tr><td>增加 <code>[numthreads]</code> 反而变慢</td><td>可能改变 occupancy、边界浪费、缓存/shared 复用或负载均衡</td><td>在目标 GPU 上测试多个合法组形状，不固定推荐 64/128</td></tr>
 </tbody></table></div>
 
-</section>
-
-<!-- ═══════════ SECTION 6: 延伸阅读 ═══════════ -->
-<section id="s6">
-<h2>6. 延伸阅读</h2>
-
+<h2 id="s6">6. 延伸阅读</h2>
 <div class="card">
 <div class="card-title"><span class="badge badge-blue">知识图谱</span> 回到总览页面</div>
 <p>本文档是 GPU 知识体系的一部分。推荐阅读顺序：</p>
@@ -920,8 +875,6 @@ ncu --set full --section SpeedOfLight ./my_app
 <tr><td><strong>Turing 32 warps</strong></td><td>32→64 regs/thread 的寄存器理论上界仍为 100%；实际值还受 block 与分配粒度影响</td></tr>
 </tbody></table></div>
 </div>
-
-</section>
 
 </main>
 </body>

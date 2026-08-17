@@ -375,6 +375,53 @@ body:not(.knowledge-page) .two-col-demo > .col,
 
 .site-mobile-nav { display: none; }
 
+/* ── 全站分层导航（桌面 sidebar 内注入） ── */
+.site-layer-nav {
+  padding: 10px 0;
+  border-bottom: 1px solid #d8e0e3;
+  margin-bottom: 8px;
+}
+.site-layer-nav .layer-group { margin-bottom: 4px; }
+.site-layer-nav .layer-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 20px;
+  font-size: .7rem;
+  font-weight: 800;
+  color: #5c6b73;
+  letter-spacing: .03em;
+}
+.site-layer-nav .layer-badge {
+  flex: 0 0 auto;
+  min-width: 26px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  text-align: center;
+  font-size: .66rem;
+  color: #fff;
+  background: #087f7b;
+}
+.site-layer-nav .layer-links { display: flex; flex-direction: column; }
+.site-layer-nav .layer-links a {
+  display: block;
+  padding: 3px 20px 3px 53px;
+  border-left: 2px solid transparent;
+  color: #5c6b73;
+  font-size: .78rem;
+  text-decoration: none;
+}
+.site-layer-nav .layer-links a:hover {
+  color: #17242b;
+  background: rgba(0,0,0,.03);
+}
+.site-layer-nav .layer-links a.active {
+  color: #087f7b;
+  border-left-color: #087f7b;
+  background: rgba(8,127,123,.06);
+  font-weight: 750;
+}
+
 .review-banner {
   display: flex;
   flex-wrap: wrap;
@@ -486,6 +533,44 @@ body.knowledge-page {
 .knowledge-page .article-toc strong { display: block; margin-bottom: 8px; font-size: .78rem; color: var(--text-muted); }
 .knowledge-page .article-toc a { display: block; padding: 5px 0; font-size: .82rem; text-decoration: none; }
 .knowledge-page .article-toc a.sub { padding-left: 14px; font-size: .78rem; color: var(--text-muted); }
+
+/* article-toc 内的全站分层导航 */
+.knowledge-page .article-toc .site-layer-nav {
+  margin: 0 0 12px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--border);
+  border-top: 0;
+}
+.knowledge-page .article-toc .layer-head {
+  padding: 5px 2px;
+  font-size: .7rem;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+.knowledge-page .article-toc .layer-badge {
+  min-width: 26px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  text-align: center;
+  font-size: .66rem;
+  color: #fff;
+  background: var(--accent);
+}
+.knowledge-page .article-toc .layer-links a {
+  display: block;
+  padding: 3px 0 3px 33px;
+  border-left: 2px solid transparent;
+  color: var(--text-muted);
+  font-size: .78rem;
+  text-decoration: none;
+}
+.knowledge-page .article-toc .layer-links a:hover { color: var(--text); background: rgba(0,0,0,.03); }
+.knowledge-page .article-toc .layer-links a.active {
+  color: var(--accent);
+  border-left-color: var(--accent);
+  background: rgba(8,127,123,.06);
+  font-weight: 750;
+}
 .knowledge-page article { min-width: 0; }
 .knowledge-page article section { scroll-margin-top: 24px; margin-bottom: 52px; }
 .knowledge-page h2 { margin: 0 0 16px; padding-bottom: 10px; border-bottom: 2px solid var(--accent); font-size: 1.55rem; line-height: 1.25; }
@@ -518,6 +603,13 @@ body.knowledge-page {
 .knowledge-page .pipeline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 18px 0; }
 .knowledge-page .pipeline span { padding: 8px 11px; border: 1px solid #9cc5c0; border-radius: 5px; background: #eff8f6; font-size: .8rem; font-weight: 750; }
 .knowledge-page .pipeline i { color: #8ca0a6; font-style: normal; }
+/* ── 数值格式图示：figure + 内联 SVG ── */
+.knowledge-page .figure { margin: 26px 0; }
+.knowledge-page .figure > svg { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; }
+.knowledge-page .figure figcaption { margin-top: 9px; font-size: .82rem; line-height: 1.7; color: var(--text-muted); }
+.knowledge-page .figure figcaption b { color: var(--text); }
+.knowledge-page .fig-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 3px 0 10px; }
+.knowledge-page .fig-swatch:first-child { margin-left: 0; }
 .knowledge-page .source-list li { overflow-wrap: anywhere; }
 .knowledge-page .badge { display: inline-block; padding: 1px 9px; border-radius: 10px; font-size: .76rem; font-weight: 650; }
 .knowledge-page .badge-green { background: rgba(71,123,59,.12); color: var(--green); }

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -180,9 +180,9 @@ tr:hover{background:rgba(8,127,123,.04)}
   .main{margin-left:0;width:100%;max-width:100%;min-width:0;padding:24px 20px 60px}
 }
 </style>
-<link rel="stylesheet" href="./styles.css">
-<script src="./site-data.js" defer></script>
-<script src="./site.js" defer></script>
+<link rel="stylesheet" href="../styles.css">
+<script src="../site-data.js" defer></script>
+<script src="../site.js" defer></script>
 </head>
 <body>
 
@@ -285,10 +285,10 @@ tr:hover{background:rgba(8,127,123,.04)}
   </table>
 </div>
 
-<h3>1.3 SM 三大约束关联</h3>
+<h3>1.3 SM 四大独立硬约束关联</h3>
 
 <blockquote class="important">
-  <strong>SM 调度 Block 时受三大约束限制：</strong> 一个 SM 能同时驻留多少个 Block，取决于 <strong class="hl-purple">寄存器数量</strong>、<strong class="hl-yellow">Shared Memory 用量</strong>、<strong class="hl-blue">最大线程数</strong> 三者中最紧的那个瓶颈。
+  <strong>SM 调度 Block 时受四大独立硬约束限制：</strong> 一个 SM 能同时驻留多少个 Block，取决于 <strong class="hl-purple">寄存器数量</strong>、<strong class="hl-yellow">Shared Memory 用量</strong>、<strong class="hl-blue">线程/Warp 槽</strong>、<strong class="hl-green">Block 管理槽</strong> 四者中最紧的那个瓶颈。
 </blockquote>
 
 <div class="card">
@@ -296,12 +296,13 @@ tr:hover{background:rgba(8,127,123,.04)}
   <table>
     <thead><tr><th>约束项</th><th>SM 总量</th><th>单 Block 消耗</th><th>Block 上限</th></tr></thead>
     <tbody>
-      <tr><td style="color:var(--purple)">寄存器</td><td>65536</td><td>40 registers/thread × 256 threads = 10240</td><td>min(65536/10240) = <strong>6</strong></td></tr>
+      <tr><td style="color:var(--green)">Block 管理槽</td><td>16 个（硬件槽位）</td><td>1 个/Block</td><td>min(16/1) = <strong>16</strong></td></tr>
+      <tr><td style="color:var(--purple)">寄存器</td><td>65536 个 32-bit GPR</td><td>40 registers/thread × 256 threads = 10240</td><td>min(65536/10240) = <strong>6</strong></td></tr>
       <tr><td style="color:var(--yellow)">Shared Memory</td><td>64 KB</td><td>16 KB</td><td>min(64/16) = <strong>4</strong> ← <span class="hl-red">瓶颈!</span></td></tr>
-      <tr><td style="color:var(--accent)">最大线程数</td><td>1024</td><td>256</td><td>min(1024/256) = <strong>4</strong></td></tr>
+      <tr><td style="color:var(--accent)">线程/Warp 槽</td><td>1024 threads（= 32 warps）</td><td>256</td><td>min(1024/256) = <strong>4</strong></td></tr>
     </tbody>
   </table>
-  <p style="margin-top:8px;font-size:.9em"><span class="hl-yellow">结论：</span>寄存器上界为 6 blocks，但 Shared Memory 和线程上限都只允许 <strong>4 blocks</strong>。每 block 256 threads = 8 warps，4 blocks = 32 active warps；Turing 上限为 32 warps，因此本例 occupancy 是 <strong>32/32 = 100%</strong>。把 Shared Memory 降到 10 KB/block 仍受 1024 threads/SM 限制，还是最多 4 blocks；只减少 Shared Memory 并不会继续提高 occupancy。</p>
+  <p style="margin-top:8px;font-size:.9em"><span class="hl-yellow">结论：</span>四大独立硬约束各自的上界为：Block 管理槽 <strong>16</strong>、寄存器 <strong>6</strong>、Shared Memory <strong>4</strong>、线程/Warp 槽 <strong>4</strong>——取最小值为 <strong>4 blocks</strong>。每 block 256 threads = 8 warps，4 blocks = 32 active warps；Turing 上限为 32 warps，因此本例 occupancy 是 <strong>32/32 = 100%</strong>。把 Shared Memory 降到 10 KB/block 仍受 1024 threads/SM 限制，还是最多 4 blocks；只减少 Shared Memory 并不会继续提高 occupancy。</p>
 </div>
 
 </section>
@@ -385,7 +386,8 @@ uint v = buf[<span class="hl-green">SV_GroupIndex</span>];  // Thread 0→Bank0,
   <h4>冲突公式</h4>
   <pre><code>// 仅适用于：32-lane warp、每 lane 一个 32-bit word、
 // address[lane] = base + lane * stride、且不存在 broadcast 的简单模式
-conflict_ways = gcd(stride, 32)</code></pre>
+conflict_ways = gcd(stride, 32)
+// 此处的 32 = Shared Memory Bank 数（与 lane 数同为 32 但含义不同）</code></pre>
 
   <h4>Stride 与性能退化对照表</h4>
   <div class="table-wrap">
@@ -513,7 +515,7 @@ uint col = mat_bad[SV_GroupIndex][col_idx];
 uint col = mat_good[SV_GroupIndex][col_idx];
 // mat[0][0]→Bank0
 // mat[1][0]→Bank1 (offset=33 words → Banks错开)
-// 仅仅浪费 32 字节!</code></pre>
+// 仅仅浪费 32 word = 128 字节!</code></pre>
   </div>
 </div>
 
@@ -677,10 +679,10 @@ float val = tile[processRow][processCol];</code></pre>
   <table>
     <thead><tr><th>每 Block SMEM</th><th>每 SM 最大 Block 数</th><th>Occupancy 影响</th><th>适用场景</th></tr></thead>
     <tbody>
-      <tr><td>8 KB</td><td>共享内存上界 8；256-thread block 时线程上界为 4</td><td>最多 4 blocks / 32 warps = 100%</td><td>仍需结合寄存器与 block 槽</td></tr>
-      <tr><td>16 KB</td><td>共享内存上界 4；线程上界也为 4</td><td>4 blocks / 32 warps = 100%</td><td>就是 §1.3 的例子</td></tr>
-      <tr><td>32 KB</td><td>共享内存上界 2</td><td>2 blocks / 16 warps = 50%</td><td>较大 tile，比较复用收益</td></tr>
-      <tr><td>48 KB</td><td>共享内存上界 1</td><td>1 block / 8 warps = 25%</td><td>只有总耗时更优时才采用</td></tr>
+      <tr><td>8 KB</td><td>共享内存上界 8；256-thread block 时线程上界为 4</td><td>4 blocks × 8 warps = 32/32 warps = 100%</td><td>仍需结合寄存器与 block 槽</td></tr>
+      <tr><td>16 KB</td><td>共享内存上界 4；线程上界也为 4</td><td>4 blocks × 8 warps = 32/32 warps = 100%</td><td>就是 §1.3 的例子</td></tr>
+      <tr><td>32 KB</td><td>共享内存上界 2</td><td>2 blocks × 8 warps = 16/32 warps = 50%</td><td>较大 tile，比较复用收益</td></tr>
+      <tr><td>48 KB</td><td>共享内存上界 1</td><td>1 block × 8 warps = 8/32 warps = 25%</td><td>只有总耗时更优时才采用</td></tr>
     </tbody>
   </table>
   <p style="margin-top:10px;font-size:.9em">

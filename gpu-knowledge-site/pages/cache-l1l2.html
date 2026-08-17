@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -175,9 +175,9 @@ tr:hover{background:rgba(8,127,123,.04)}
   .cache-flow-arrow{transform:rotate(90deg)}
 }
 </style>
-<link rel="stylesheet" href="./styles.css">
-<script src="./site-data.js" defer></script>
-<script src="./site.js" defer></script>
+<link rel="stylesheet" href="../styles.css">
+<script src="../site-data.js" defer></script>
+<script src="../site.js" defer></script>
 </head>
 <body>
 
@@ -423,7 +423,7 @@ tr:hover{background:rgba(8,127,123,.04)}
 <h4>跨代 L1 / L2 / Shared 容量演进 (Turing → Blackwell)</h4>
 <div class="table-wrap">
 <table>
-<thead><tr><th>架构</th><th>代表 GPU</th><th>SM 数据存储</th><th>最大 Shared/SM</th><th>最大 L1/SM</th><th>L2 总量</th><th>CC 6.0+ 合并单位</th></tr></thead>
+<thead><tr><th>架构</th><th>代表 GPU</th><th>SM 数据存储</th><th>最大 Shared/SM (KB)</th><th>最大 L1/SM (KB)</th><th>L2 总量</th><th>CC 6.0+ 合并单位</th></tr></thead>
 <tbody>
 <tr><td><strong>Turing</strong></td><td>RTX 2080 Ti (TU102)</td><td>96 KB</td><td>64 KB</td><td>64 KB</td><td>5.5 MB</td><td data-fact="nvidia.cc6plus.coalescing_unit">32 B</td></tr>
 <tr><td><strong>Ampere GA10x</strong></td><td>RTX 3090 (GA102)</td><td>128 KB</td><td>100 KB / 可选</td><td>—</td><td>6 MB</td><td>32 B</td></tr>
@@ -433,6 +433,7 @@ tr:hover{background:rgba(8,127,123,.04)}
 <tr><td><strong>Blackwell B200</strong></td><td>B200</td><td>以对应 CC 调优指南为准</td><td>以对应 CC 为准</td><td>—</td><td>产品规格依 SKU</td><td>32 B</td></tr>
 </tbody></table></div>
 <blockquote class="note">表中的 32B 指全局内存合并事务口径，不宣称所有缓存内部都只有 32B line。产品 L2 容量与 SKU、启用配置相关，不再用单一营销产品代表整个架构。</blockquote>
+<blockquote class="note">Turing 的 Shared 与 L1 共享 96 KB 物理池，表中 64 KB 是各自的最大配置（carveout），二者不能同时达到 64 + 64。</blockquote>
 </section>
 
 <!-- ═══════════ SEC 2 ═══════════ -->
@@ -506,7 +507,7 @@ float  ao        = AOMap       .Sample(Sampler, uv); // 2D 局部性
 
 <div class="card">
 <div class="card-title"><span class="badge badge-green">带宽节省示意</span> 一帧后处理链路</div>
-<pre><code>// 典型后处理链（4K ≈ 33 MB per RT，RGBA8）：
+<pre><code>// 典型后处理链（4K = 3840×2160，≈ 33 MB per RT，RGBA8；此处 MB 为十进制 10^6，非 MiB）：
 MainRT   (33MB) → BloomDown  (8MB) → BlurH (8MB) → BlurV (8MB) → Composite (33MB)
                     ↑                    ↑            ↑
 // 逻辑大小不是实际 DRAM bytes；无损颜色压缩、cache reuse、blend/read-modify-write 会改变流量。

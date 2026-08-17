@@ -7,7 +7,7 @@
 
 ## 当前范围
 
-- 14 个 HTML 页面：1 个总地图 + 13 个专题。
+- 15 个 HTML 页面：1 个总地图 + 14 个专题。
 - 以 D3D12/HLSL、CUDA、PC/数据中心 GPU 为主，AMD、Intel、Apple 的差异显式标注。
 - 产品数字绑定完整 SKU、方向/聚合口径、官方来源和复核日期；不把营销倍数当通用结论。
 - 纯静态站点，无第三方运行时依赖；共享 `styles.css`、`site-data.js` 和 `site.js`。
@@ -27,6 +27,7 @@
 | `memory-model.html` | Barrier、可见性、作用域、虚拟内存、驻留与迁移 |
 | `graphics-raytracing.html` | 光栅、Quad、Early-Z、BLAS/TLAS 与 DXR |
 | `ai-kernels.html` | GEMM、Attention、KV Cache、低精度与量化 |
+| `precision-formats.html` | FP32/FP16/BF16/FP8/INT8/INT4/NF4/FP4 的位分布、范围、精度与架构支持 |
 | `compiler-profiling.html` | DXIL/PTX/SPIR-V、目标 ISA、Profiler 和性能实验 |
 | `gcn-rdna.html` | AMD GCN / RDNA 2 的执行与内存组织 |
 | `modern-architectures.html` | NVIDIA / AMD / Intel / Apple 的现代能力映射 |

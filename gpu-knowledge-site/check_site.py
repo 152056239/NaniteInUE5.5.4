@@ -24,6 +24,7 @@ from urllib.request import Request, urlopen
 
 
 ROOT = Path(__file__).resolve().parent
+PAGES_DIR = ROOT / "pages"                           # HTML 页面所在子目录
 DATA_FILE = ROOT / "site-data.js"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 INLINE_WIDTH_RE = re.compile(
@@ -206,7 +207,7 @@ def check_site(external: bool) -> int:
     facts = data.get("facts", {})
     site = data.get("site", {})
     registered_files = [item.get("file", "") for item in registered]
-    actual_files = sorted(path.name for path in ROOT.glob("*.html"))
+    actual_files = sorted(path.name for path in PAGES_DIR.glob("*.html"))
 
     for duplicate, count in Counter(registered_files).items():
         if duplicate and count > 1:
@@ -236,7 +237,7 @@ def check_site(external: bool) -> int:
         if not str(fact["scope"]).strip() or not str(fact["unit"]).strip():
             add_error(errors, DATA_FILE, f"fact {fact_id} needs non-empty scope and unit")
 
-    pages = {name: parse_page(ROOT / name) for name in actual_files}
+    pages = {name: parse_page(PAGES_DIR / name) for name in actual_files}
     ids_by_path = {page.path.resolve(): set(page.ids) for page in pages.values()}
     used_facts: defaultdict[str, list[str]] = defaultdict(list)
     required_meta = ("description", "content-status", "last-reviewed", "content-scope")
@@ -327,10 +328,10 @@ def check_site(external: bool) -> int:
         ],
     }
     for filename, patterns in regression_patterns.items():
-        source = (ROOT / filename).read_text(encoding="utf-8")
+        source = (PAGES_DIR / filename).read_text(encoding="utf-8")
         for pattern, message in patterns:
             if re.search(pattern, source, flags=re.IGNORECASE | re.DOTALL):
-                add_error(errors, ROOT / filename, message)
+                add_error(errors, PAGES_DIR / filename, message)
 
     if external:
         urls = sorted({url for page in pages.values() for url in page.external_urls})

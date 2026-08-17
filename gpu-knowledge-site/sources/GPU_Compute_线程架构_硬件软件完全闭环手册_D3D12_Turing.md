@@ -1,370 +1,28 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="D3D12/HLSL 与 NVIDIA Turing 基准下的 ThreadGroup、Warp/Wave、SM 驻留、occupancy 和同步边界。">
-<meta name="content-status" content="reviewed">
-<meta name="last-reviewed" content="2026-08-13">
-<meta name="content-scope" content="D3D12/HLSL 通用语义与 NVIDIA Turing 实现分开说明；其他架构需重新查询限制">
-<title>GPU Compute 线程架构手册（完整版）— D3D12/HLSL · NVIDIA Turing基准 · 多代对比</title>
-<style>
-:root {
-  --bg: #f7f9f8;
-  --bg-alt: #edf2f2;
-  --bg-card: #ffffff;
-  --border: #d8e0e3;
-  --text: #17242b;
-  --text-muted: #5c6b73;
-  --accent: #087f7b;
-  --accent2: #b96f00;
-  --green: #477b3b;
-  --red: #b7433d;
-  --yellow: #b96f00;
-  --purple: #71558f;
-  --code-bg: #f0f4f4;
-  --sidebar-w: 280px;
-  --header-h: 56px;
-  --radius: 6px;
-  font-size: 15px;
-}
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth;scroll-padding-top:80px}
-body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans SC',sans-serif;background:var(--bg);color:var(--text);line-height:1.75;display:flex;min-height:100vh}
-a{color:var(--accent);text-decoration:none}
-a:hover{text-decoration:underline}
+<!-- 正文源：本文件是 thread-architecture.html 的 <main> 正文唯一真源，由 sync_md_to_html.py 渲染后注入页面外壳。
+     标题用 Markdown（带 {#id} 锚点与侧边栏一致），正文段落/列表/代码用 Markdown，
+     图表/卡片/表格/引用块等依赖 CSS 结构的组件用原始 HTML 原样保留。 -->
 
-/* ── Sidebar ── */
-.sidebar{
-  position:fixed;top:0;left:0;bottom:0;width:var(--sidebar-w);
-  background:var(--bg-alt);border-right:1px solid var(--border);
-  overflow-y:auto;z-index:100;padding:16px 0;
-}
-.sidebar-header{
-  padding:8px 20px 16px;border-bottom:1px solid var(--border);margin-bottom:8px;
-}
-.sidebar-header .title{font-size:14px;font-weight:700;color:var(--text);line-height:1.4}
-.sidebar-header .subtitle{font-size:11px;color:var(--text-muted);margin-top:2px}
-.sidebar nav{display:flex;flex-direction:column}
-.sidebar nav a{
-  display:block;padding:5px 20px;font-size:13px;color:var(--text-muted);
-  border-left:2px solid transparent;transition:all .15s;
-}
-.sidebar nav a:hover{color:var(--text);background:rgba(0,0,0,.03);text-decoration:none}
-.sidebar nav a.active{color:var(--accent);border-left-color:var(--accent);background:rgba(8,127,123,.06)}
-.sidebar nav a.l2{padding-left:34px;font-size:12px}
-.sidebar nav a.l3{padding-left:48px;font-size:12px}
-.sidebar nav .divider{height:1px;background:var(--border);margin:8px 16px}
-
-/* ── Main ── */
-.main{margin-left:var(--sidebar-w);flex:1;max-width:960px;min-width:0;padding:40px 48px 80px}
-
-/* ── Typography ── */
-h1{font-size:1.8em;font-weight:800;margin:0 0 8px;color:#17242b;border-bottom:2px solid var(--border);padding-bottom:12px}
-h2{font-size:1.35em;font-weight:700;margin:40px 0 12px;color:#1a2c35;border-bottom:1px solid var(--border);padding-bottom:8px}
-h3{font-size:1.1em;font-weight:600;margin:28px 0 8px;color:#1a2c35}
-h4{font-size:1em;font-weight:600;margin:20px 0 6px;color:var(--text)}
-
-p{margin:8px 0}
-ul,ol{padding-left:22px;margin:6px 0}
-li{margin:3px 0}
-strong{color:#17242b}
-code{font-family:'Cascadia Code','Fira Code','JetBrains Mono','Consolas',monospace;font-size:.88em;background:var(--code-bg);border:1px solid var(--border);color:var(--accent2);border-radius:4px;padding:2px 6px}
-pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:16px 20px;overflow-x:auto;margin:12px 0;line-height:1.55}
-pre code{background:none;border:none;padding:0;color:var(--text);font-size:.85em}
-blockquote{border-left:3px solid var(--accent);padding:8px 16px;margin:12px 0;background:rgba(8,127,123,.03);border-radius:0 var(--radius) var(--radius) 0;color:var(--text-muted)}
-blockquote.warning{border-left-color:var(--red);background:rgba(183,67,61,.03)}
-blockquote.important{border-left-color:var(--purple);background:rgba(113,85,143,.03)}
-blockquote.note{border-left-color:var(--green);background:rgba(71,123,59,.03)}
-
-/* ── Tables ── */
-.table-wrap{overflow-x:auto;margin:12px 0}
-table{width:100%;border-collapse:collapse;font-size:.92em}
-thead{background:var(--bg-alt)}
-th{text-align:left;padding:10px 14px;border:1px solid var(--border);font-weight:600;color:#3b4c54;white-space:nowrap}
-td{padding:8px 14px;border:1px solid var(--border)}
-tr:nth-child(even){background:rgba(0,0,0,0)}
-tr:hover{background:rgba(8,127,123,.04)}
-
-/* ── Badges ── */
-.badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:.78em;font-weight:600}
-.badge-green{background:rgba(71,123,59,.1);color:var(--green)}
-.badge-red{background:rgba(183,67,61,.1);color:var(--red)}
-.badge-yellow{background:rgba(185,111,0,.1);color:var(--yellow)}
-.badge-blue{background:rgba(49,95,168,.1);color:var(--accent)}
-
-/* ── Hero ── */
-.hero{padding:16px 0 8px}
-.hero .meta{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
-
-/* ── Card ── */
-.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:18px 22px;margin:14px 0}
-.card-title{font-weight:700;color:#17242b;margin-bottom:8px;display:flex;align-items:center;gap:8px}
-
-/* ── Step Flow ── */
-.step-flow{padding-left:0;list-style:none}
-.step-flow li{display:flex;align-items:flex-start;gap:12px;padding:6px 0}
-.step-flow .step-num{background:var(--accent);color:#fff;width:24px;height:24px;border-radius:50%;text-align:center;line-height:24px;font-size:.78em;font-weight:700;flex-shrink:0}
-.step-flow .step-num.sm{background:var(--purple);font-size:.7em}
-
-/* ── GPU Diagrams ── */
-.gpu-diagram{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:28px 24px 24px;margin-bottom:28px;overflow-x:auto;font-size:13px;line-height:1.5;color:var(--text)}
-.gpu-diagram-title{text-align:center;color:var(--text);font-size:15px;font-weight:700;margin:0 0 18px;letter-spacing:.4px}
-.gpu-diagram-note{text-align:center;color:var(--text-muted);font-size:13px;margin-top:14px;padding:9px 14px;background:rgba(8,127,123,.04);border-radius:var(--radius);border:1px dashed var(--border)}
-.gpu-diagram-note-accent{border-color:rgba(8,127,123,.25);background:rgba(8,127,123,.06);color:var(--accent)}
-
-/* D1: GPU-CPU Hetero */
-.gpu-arch-hetero{display:flex;align-items:stretch;justify-content:center;gap:0;min-height:420px}
-.gpu-arch-cpu,.gpu-arch-gpu{flex:0 1 320px;padding:16px;border-radius:var(--radius);display:flex;flex-direction:column;gap:10px}
-.gpu-arch-cpu{background:rgba(8,127,123,.04);border:1px solid rgba(8,127,123,.2)}
-.gpu-arch-gpu{background:rgba(71,123,59,.04);border:1px solid rgba(71,123,59,.2)}
-.gpu-arch-label{text-align:center;font-weight:700;font-size:14px;margin-bottom:2px}
-.gpu-arch-cpu .gpu-arch-label{color:var(--accent)}
-.gpu-arch-gpu .gpu-arch-label{color:var(--green)}
-.cpu-cores{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:8px;background:rgba(8,127,123,.03);border-radius:var(--radius);border:1px dashed rgba(8,127,123,.15)}
-.cpu-core{width:56px;height:28px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:var(--accent);background:rgba(8,127,123,.08);border:1px solid rgba(8,127,123,.3);border-radius:4px}
-.cpu-memctrl{text-align:center;padding:10px;font-size:12px;font-weight:600;color:var(--accent);background:rgba(8,127,123,.06);border:1px solid rgba(8,127,123,.25);border-radius:var(--radius)}
-.cpu-dram,.gpu-vram{text-align:center;padding:14px 10px;font-size:13px;font-weight:700;border-radius:var(--radius);border:1px solid;margin-top:auto}
-.cpu-dram{color:var(--accent);background:rgba(8,127,123,.06);border-color:rgba(8,127,123,.25)}
-.gpu-vram{color:var(--green);background:rgba(71,123,59,.06);border-color:rgba(71,123,59,.25)}
-.gpu-arch-pcie{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:50px;padding:0 8px;color:var(--accent);font-size:11px;font-weight:600}
-.pcie-line{width:2px;height:40px;background:linear-gradient(to bottom,rgba(8,127,123,.2),var(--accent),rgba(8,127,123,.2));border-radius:1px}
-.pcie-arrow-up,.pcie-arrow-down{font-size:14px;line-height:1;color:var(--accent);opacity:.8}
-.pcie-label{writing-mode:vertical-lr;text-orientation:mixed;font-size:11px;font-weight:700;color:var(--accent);padding:4px 0;white-space:nowrap}
-.gpu-gpc-row{display:flex;gap:10px;justify-content:center;flex:1}
-.gpu-gpc{flex:1;padding:10px;background:rgba(71,123,59,.03);border:1px solid rgba(71,123,59,.2);border-radius:var(--radius);display:flex;flex-direction:column;gap:8px}
-.gpu-gpc-label{text-align:center;font-size:11px;font-weight:700;color:var(--green)}
-.gpu-sm-box{padding:8px;background:rgba(71,123,59,.05);border:1px dashed rgba(71,123,59,.3);border-radius:4px;text-align:center;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
-.gpu-sm-name{font-size:11px;font-weight:700;color:var(--green)}
-.gpu-sm-details{font-size:9.5px;color:var(--text-muted);line-height:1.4}
-.gpu-l2{text-align:center;padding:10px;font-size:12px;font-weight:700;color:var(--green);background:rgba(71,123,59,.05);border:1px solid rgba(71,123,59,.25);border-radius:var(--radius)}
-
-/* D2: Thread Block Grid */
-.threadgrid-container{display:flex;flex-direction:column;align-items:center}
-.threadgrid-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:460px;width:100%}
-.threadgrid-tb{aspect-ratio:1.3/1;min-height:70px;background:rgba(8,127,123,.04);border:2px solid rgba(8,127,123,.3);border-radius:var(--radius);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:border-color .2s}
-.threadgrid-tb:hover{border-color:var(--accent);background:rgba(8,127,123,.08)}
-.threadgrid-tb-label{font-size:11px;font-weight:700;color:var(--accent);font-family:"SF Mono","Cascadia Code","Consolas",monospace}
-.threadgrid-arrows{display:flex;flex-wrap:wrap;justify-content:center;gap:1px;max-width:60px;line-height:1;font-size:9px;color:var(--text-muted)}
-
-/* D3: SM Scheduling */
-.sched-container{display:flex;flex-direction:column;align-items:center;gap:0}
-.sched-sm-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
-.sched-sm{width:150px;padding:10px;background:rgba(8,127,123,.03);border:2px dashed rgba(8,127,123,.3);border-radius:var(--radius);text-align:center;display:flex;flex-direction:column;gap:6px}
-.sched-sm-title{font-size:12px;font-weight:700;color:var(--accent);margin-bottom:2px}
-.sched-sm-tb{height:22px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:600}
-.sched-sm-tb-a{background:rgba(71,123,59,.18);border:1px solid rgba(71,123,59,.4);color:var(--green)}
-.sched-sm-tb-b{background:rgba(185,111,0,.18);border:1px solid rgba(185,111,0,.4);color:var(--yellow)}
-.sched-sm-tb-c{background:rgba(8,127,123,.15);border:1px solid rgba(8,127,123,.35);color:var(--accent)}
-.sched-desc{display:flex;flex-direction:column;align-items:center;padding:16px 0;gap:4px}
-.sched-desc-arrow{font-size:20px;color:var(--accent);line-height:1}
-.sched-desc-text{font-size:12px;font-weight:600;color:var(--text);text-align:center;max-width:500px}
-.sched-queue{display:flex;align-items:center;gap:10px;padding:12px 16px;background:rgba(183,67,61,.04);border:1px dashed rgba(183,67,61,.2);border-radius:var(--radius);flex-wrap:wrap;justify-content:center}
-.sched-queue-label{font-size:11px;font-weight:600;color:var(--red);white-space:nowrap}
-.sched-queue-symbol{font-size:16px;color:var(--text-muted)}
-.sched-queue-tb{width:36px;height:24px;background:rgba(92,107,115,.1);border:1px solid rgba(92,107,115,.3);border-radius:3px;opacity:.55}
-
-/* D4: Warp Divergence */
-.warp-container{display:flex;flex-direction:column;align-items:center;gap:20px}
-.warp-label{font-size:14px;font-weight:700;color:var(--text);text-align:center}
-.warp-bars-row{display:flex;gap:2px;align-items:flex-end}
-.warp-bar{width:6px;height:44px;border-radius:3px 3px 1px 1px}
-.warp-bar-active{background:linear-gradient(to top,rgba(71,123,59,.5),var(--green));box-shadow:0 0 4px rgba(71,123,59,.25)}
-.warp-bar-masked{background:linear-gradient(to top,rgba(183,67,61,.3),rgba(183,67,61,.6))}
-.warp-bars-labels{display:flex;gap:2px;width:254px;margin-bottom:4px}
-.warp-bars-group-label{flex:1;text-align:center;font-size:10px;font-weight:600}
-.warp-group-active{color:var(--green)}.warp-group-masked{color:var(--red)}
-.warp-thread-indices{display:flex;gap:2px;justify-content:center;margin-top:4px}
-.warp-tidx{width:6px;font-size:7px;color:var(--text-muted);text-align:center;font-family:"SF Mono","Cascadia Code","Consolas",monospace}
-.warp-flow{display:flex;align-items:flex-start;justify-content:center;gap:8px;flex-wrap:wrap;width:100%}
-.warp-step{flex:1 1 180px;max-width:240px;padding:12px;border-radius:var(--radius);display:flex;flex-direction:column;gap:4px}
-.warp-step-if{background:rgba(71,123,59,.06);border:1px solid rgba(71,123,59,.25)}
-.warp-step-else{background:rgba(183,67,61,.06);border:1px solid rgba(183,67,61,.25)}
-.warp-step-total{background:rgba(185,111,0,.06);border:1px solid rgba(185,111,0,.3)}
-.warp-step-num{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff;margin-bottom:2px}
-.warp-step-if .warp-step-num{background:var(--green)}
-.warp-step-else .warp-step-num{background:var(--red)}
-.warp-step-total .warp-step-num{background:var(--accent2)}
-.warp-step-title{font-size:12px;font-weight:700;color:var(--text)}
-.warp-step-desc{font-size:11px;color:var(--text-muted);line-height:1.5}
-.warp-step-warn{font-size:11px;font-weight:700;color:var(--accent2);background:rgba(185,111,0,.12);padding:4px 8px;border-radius:3px;margin-top:4px}
-.warp-flow-arrows{display:flex;align-items:center;justify-content:center;gap:6px;padding:4px 0;color:var(--text-muted);font-size:18px}
-
-/* D5: Clusters */
-.cluster-container{display:flex;flex-direction:column;align-items:center;gap:16px}
-.cluster-grid2col{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;max-width:700px;width:100%}
-.cluster-group{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;padding:14px;border:2px solid var(--purple);border-radius:var(--radius);background:rgba(113,85,143,.04);position:relative}
-.cluster-group-label{position:absolute;top:-10px;left:12px;background:var(--bg-card);padding:1px 8px;font-size:10px;font-weight:700;color:var(--purple);border-radius:3px;border:1px solid rgba(113,85,143,.4)}
-.cluster-tb{aspect-ratio:1.3/1;min-height:58px;background:rgba(113,85,143,.05);border:1px solid rgba(113,85,143,.25);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:var(--purple);font-family:"SF Mono","Cascadia Code","Consolas",monospace;transition:background .15s}
-.cluster-tb:hover{background:rgba(113,85,143,.1)}
-.cluster-info{display:flex;align-items:center;justify-content:center;gap:8px;font-size:12px;color:var(--text-muted);flex-wrap:wrap;text-align:center}
-.cluster-badge{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;background:rgba(113,85,143,.08);border-radius:12px;color:var(--purple);font-weight:600;font-size:11px}
-
-/* D6: Memory Pyramid */
-.mempyr-container{display:flex;flex-direction:column;align-items:center;gap:0;padding:10px 0}
-.mempyr-layer{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border:1px solid;margin-bottom:-1px;position:relative;z-index:1;transition:filter .15s}
-.mempyr-layer:hover{filter:brightness(1.2);z-index:10}
-.mempyr-l5{width:100%;border-radius:var(--radius)}.mempyr-l4{width:88%;border-radius:var(--radius) var(--radius) 0 0}
-.mempyr-l3{width:72%;border-radius:var(--radius) var(--radius) 0 0}.mempyr-l2{width:56%;border-radius:var(--radius) var(--radius) 0 0}
-.mempyr-l1{width:40%;border-radius:var(--radius) var(--radius) 0 0}
-.mempyr-vram{background:rgba(183,67,61,.08);border-color:rgba(183,67,61,.35)}
-.mempyr-l2cache{background:rgba(185,111,0,.08);border-color:rgba(185,111,0,.35)}
-.mempyr-l1cache{background:rgba(185,111,0,.08);border-color:rgba(185,111,0,.35)}
-.mempyr-shared{background:rgba(8,127,123,.08);border-color:rgba(8,127,123,.35)}
-.mempyr-reg{background:rgba(71,123,59,.1);border-color:rgba(71,123,59,.4)}
-.mempyr-info{display:flex;flex-direction:column;gap:2px;min-width:0}
-.mempyr-name{font-size:13px;font-weight:700}
-.mempyr-desc{font-size:10.5px;color:var(--text-muted);line-height:1.4}
-.mempyr-size{font-size:12px;font-weight:700;text-align:right;white-space:nowrap;flex-shrink:0;margin-left:12px;opacity:.85}
-.mempyr-vram .mempyr-name,.mempyr-vram .mempyr-size{color:var(--red)}
-.mempyr-l2cache .mempyr-name,.mempyr-l2cache .mempyr-size{color:var(--accent2)}
-.mempyr-l1cache .mempyr-name,.mempyr-l1cache .mempyr-size{color:var(--yellow)}
-.mempyr-shared .mempyr-name,.mempyr-shared .mempyr-size{color:var(--accent)}
-.mempyr-reg .mempyr-name,.mempyr-reg .mempyr-size{color:var(--green)}
-.mempyr-latency{font-size:10px;font-weight:600;padding:2px 6px;border-radius:3px;display:inline-block;margin-top:2px;align-self:flex-start}
-.mempyr-reg .mempyr-latency{background:rgba(71,123,59,.15);color:var(--green)}
-.mempyr-shared .mempyr-latency{background:rgba(8,127,123,.12);color:var(--accent)}
-.mempyr-l1cache .mempyr-latency{background:rgba(185,111,0,.12);color:var(--yellow)}
-.mempyr-l2cache .mempyr-latency{background:rgba(185,111,0,.12);color:var(--accent2)}
-.mempyr-vram .mempyr-latency{background:rgba(183,67,61,.12);color:var(--red)}
-
-/* D7: Tile Grid Visualization */
-.tile-demo{display:flex;flex-direction:column;align-items:center;gap:16px;margin:20px 0}
-.tile-outer{display:flex;flex-direction:column;align-items:center;gap:4px;padding:20px;border:2px solid var(--border);border-radius:var(--radius);background:var(--bg-card)}
-.tile-outer-label{font-size:12px;font-weight:700;color:var(--accent);margin-bottom:8px;text-align:center}
-.tile-row{display:flex;gap:3px}
-.tile-cell{width:42px;height:34px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;border:1px solid rgba(0,0,0,.08);border-radius:3px;background:rgba(0,0,0,.03);color:var(--text-muted);font-family:"SF Mono","Cascadia Code","Consolas",monospace;transition:all .2s}
-.tile-cell.highlight{background:rgba(8,127,123,.15);border-color:rgba(8,127,123,.4);color:var(--accent);font-size:11px;font-weight:700;box-shadow:0 0 12px rgba(8,127,123,.2)}
-.tile-cell.col-dim{background:rgba(0,0,0,.02);border-color:rgba(0,0,0,.04);color:rgba(92,107,115,.3)}
-.tile-interior-wrap{display:flex;align-items:center;gap:20px;margin-top:8px}
-.tile-arrow{color:var(--accent);font-size:28px;font-weight:900}
-.tile-interior{display:flex;flex-direction:column;align-items:center;gap:2px;padding:16px;border:2px solid rgba(8,127,123,.4);border-radius:var(--radius);background:rgba(8,127,123,.04)}
-.tile-interior-label{font-size:12px;font-weight:700;color:var(--accent);margin-bottom:8px}
-.pixel-row{display:flex;gap:2px}
-.pixel-cell{width:36px;height:28px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;border:1px solid rgba(0,0,0,.06);border-radius:2px;background:rgba(0,0,0,.03);color:var(--text-muted);font-family:"SF Mono","Cascadia Code","Consolas",monospace}
-.pixel-cell.you{background:rgba(71,123,59,.2);border-color:rgba(71,123,59,.5);color:var(--green);font-weight:800;font-size:11px;box-shadow:0 0 8px rgba(71,123,59,.25)}
-.pixel-cell.row-head, .pixel-cell.col-head{background:transparent;border:none;color:var(--text-muted);font-size:9px;font-weight:400}
-.pixel-cell.ghost{opacity:0}
-
-.coord-legend{display:flex;justify-content:center;gap:24px;flex-wrap:wrap;margin-top:14px;padding:14px 20px;border:1px solid var(--border);border-radius:var(--radius);background:rgba(8,127,123,.03)}
-.coord-item{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:90px}
-.coord-item .val{font-family:"SF Mono","Cascadia Code","Consolas",monospace;font-size:14px;font-weight:700}
-.coord-item .val.c1{color:var(--accent)}
-.coord-item .val.c2{color:var(--green)}
-.coord-item .val.c3{color:var(--yellow)}
-.coord-item .val.c4{color:var(--accent2)}
-.coord-item .lbl{font-size:10px;color:var(--text-muted);text-align:center}
-
-.flow-explain{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:16px 20px;border:1px solid var(--border);border-radius:var(--radius);background:rgba(8,127,123,.03);margin:16px 0;font-size:13px}
-.flow-explain .step{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg-card)}
-.flow-explain .step .num{font-size:12px;font-weight:700;color:var(--accent)}
-.flow-explain .step .desc{font-size:10px;color:var(--text-muted);text-align:center}
-.flow-explain .arrow{color:var(--accent);font-size:20px;font-weight:900}
-
-.two-col-demo{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
-.two-col-demo .col{display:flex;flex-direction:column;gap:8px}
-@media(max-width:900px){.two-col-demo{grid-template-columns:1fr}.tile-interior-wrap{flex-direction:column}.tile-arrow{transform:rotate(90deg)}}
-
-/* ── Exec Flow ── */
-.exec-flow{display:flex;flex-direction:column;align-items:center;gap:0}
-.exec-phase{width:100%;border:1px solid var(--border);border-left:4px solid var(--phase-color,var(--accent));border-radius:var(--radius);background:var(--bg-card);overflow:hidden;margin:6px 0}
-.exec-phase-head{padding:10px 16px;font-weight:700;font-size:14px;border-bottom:1px solid var(--border);background:rgba(0,0,0,.02);display:flex;align-items:center;gap:8px}
-.exec-phase-body{padding:12px 16px}
-.exec-arrow{color:var(--accent);font-size:16px;font-weight:900;padding:4px 0;text-align:center}
-
-/* ── Responsive ── */
-@media(max-width:900px){
-  .sidebar{display:none}
-  .main{margin-left:0;width:100%;max-width:100%;min-width:0;padding:24px 20px 60px}
-  .gpu-arch-hetero{flex-direction:column;align-items:center;gap:12px}
-  .gpu-arch-pcie{flex-direction:row;min-width:auto;min-height:auto;gap:6px;padding:4px 0}
-  .pcie-line{width:40px;height:2px}.pcie-label{writing-mode:horizontal-tb}
-  .threadgrid-grid{grid-template-columns:repeat(3,1fr)}
-  .cluster-grid2col{grid-template-columns:1fr}
-  .mempyr-l1{width:55%}.mempyr-l2{width:65%}.mempyr-l3{width:75%}.mempyr-l4{width:85%}.mempyr-l5{width:100%}
-  .warp-flow{flex-direction:column;align-items:center}
-  .warp-step{max-width:100%}
-}
-@media(max-width:480px){
-  .threadgrid-grid{grid-template-columns:repeat(2,1fr)}
-  .sched-sm-row{gap:6px}.sched-sm{width:120px;padding:8px}
-  .warp-bar{width:4px;height:32px}.warp-tidx{width:4px;font-size:5.5px}
-}
-</style>
-<link rel="stylesheet" href="./styles.css">
-<script src="./site-data.js" defer></script>
-<script src="./site.js" defer></script>
-</head>
-<body>
-
-<!-- ═══════════ SIDEBAR ═══════════ -->
-<aside class="sidebar" id="sidebar">
-  <div class="sidebar-header">
-    <div class="title">GPU Compute<br>线程架构手册</div>
-    <div class="subtitle">D3D12/HLSL · NVIDIA Turing · 多代对比 · 已核订</div>
-  </div>
-  <nav>
-    <a href="#sec-start" class="l1">先读：四个系统值</a>
-    <a href="#sec0" class="l1">0. 整体总览架构链</a>
-    <a href="#sec0-1" class="l2">硬件层级</a>
-    <a href="#sec0-2" class="l2">软件层级</a>
-    <a href="#sec0-3" class="l2">可以依赖什么</a>
-    <a href="#sec1" class="l1">1. Turing 硬件常量</a>
-    <a href="#sec1b" class="l2">多代寄存器规格对比</a>
-    <a href="#sec1c" class="l2">数据类型与寄存器映射</a>
-    <a href="#sec2" class="l1">2. 软件四层线程模型</a>
-    <a href="#sec2-1" class="l2">Grid（线程网格）</a>
-    <a href="#sec2-2" class="l2">ThreadGroup（线程块）</a>
-    <a href="#sec2-3" class="l2">Warp（线程束）</a>
-    <a href="#sec2-4" class="l2">Thread（逻辑线程）</a>
-    <a href="#sec3" class="l1">3. SM 资源约束 &amp; Occupancy</a>
-    <a href="#sec3-1" class="l2">变量速查表</a>
-    <a href="#sec3-2" class="l2">五大约束框架</a>
-    <a href="#sec3-4" class="l2">案例对比 (8KB vs 16KB)</a>
-    <a href="#sec3-5" class="l2">通用公式（直接套用）</a>
-    <a href="#sec3-x" class="l2">Warp寄存器分配生命周期</a>
-    <a href="#sec3-y" class="l2">不同寄存器Occupancy影响</a>
-    <a href="#sec4" class="l1">4. 内存层级</a>
-    <a href="#sec4-4" class="l2">groupshared 决策指南</a>
-    <a href="#sec4-5" class="l2">寄存器溢出与编译限制</a>
-    <a href="#sec5" class="l1">5. Warp 发散</a>
-    <a href="#sec6" class="l1">6. Wave Intrinsics</a>
-    <a href="#sec7" class="l1">7. D3D12 API 映射</a>
-    <a href="#sec8" class="l1">8. Compute Pass 执行流程</a>
-    <a href="#sec9" class="l1">9. 工程规范与调优</a>
-    <a href="#sec10" class="l1">10. 可依赖结论</a>
-    <a href="#sec11" class="l1">11. Shader 限制速查</a>
-    <a href="#sec12" class="l1">12. 常见错误对照表</a>
-    <a href="#sec13" class="l1">13. 快速参考卡</a>
-    <a href="#sec14" class="l1">14. 官方依据</a>
-  </nav>
-</aside>
-
-<!-- ═══════════ MAIN CONTENT ═══════════ -->
-<main class="main">
-
-<!-- HERO -->
 <section class="hero" id="top">
-  <h1>GPU Compute 线程架构手册</h1>
-  <div class="meta">
-    <span class="badge badge-blue">D3D12</span>
-    <span class="badge badge-green">NVIDIA Turing</span>
-    <span class="badge badge-blue">SM 6.0+</span>
-    <span class="badge badge-green">多代架构寄存器对比</span>
-  </div>
-  <blockquote class="note">
-    <strong>定位：</strong>先讲 HLSL 能依赖的程序语义，再讲 NVIDIA Turing 的实际执行方式。这样写 Shader 时不会把“正确性规则”和“性能实现细节”混在一起。<br>
-    <strong>核订范围：</strong>系统值与 API 限制依据 Microsoft 文档；Turing 常量与调度依据 NVIDIA 官方指南。文末列出逐项来源。不同 GPU、驱动和 Shader Model 可能采用不同 Wave 大小与资源限制，不能把 Turing 常量当成 D3D12 通用保证。
-  </blockquote>
+<h1>GPU Compute 线程架构手册</h1>
+<div class="meta">
+  <span class="badge badge-blue">D3D12</span>
+  <span class="badge badge-green">NVIDIA Turing</span>
+  <span class="badge badge-blue">SM 6.0+</span>
+  <span class="badge badge-green">多代架构寄存器对比</span>
+</div>
+<blockquote class="note">
+  <strong>定位：</strong>先讲 HLSL 能依赖的程序语义，再讲 NVIDIA Turing 的实际执行方式。这样写 Shader 时不会把“正确性规则”和“性能实现细节”混在一起。<br>
+  <strong>核订范围：</strong>系统值与 API 限制依据 Microsoft 文档；Turing 常量与调度依据 NVIDIA 官方指南。文末列出逐项来源。不同 GPU、驱动和 Shader Model 可能采用不同 Wave 大小与资源限制，不能把 Turing 常量当成 D3D12 通用保证。
+</blockquote>
 </section>
 
-<!-- ═══════════ START HERE ═══════════ -->
-<section id="sec-start">
-<h2>先读：一张图讲清四个系统值</h2>
+## 先读：一张图讲清四个系统值 {#sec-start}
+
 <blockquote class="important"><strong>先不要想 SM、Warp、Lane。</strong>把这四个名字背下来就够了——它们就是你作为"一条线程"的四种身份。写 Shader 时先算对坐标，后面再学怎么跑得快。</blockquote>
 
-<h3>一、建直觉：图像分块处理</h3>
-<p>最自然的场景：你要对一张 1024×768 的图像做处理。每次 16×16 像素编成一个"工作组"，组内每个线程处理一个像素：</p>
+### 一、建直觉：图像分块处理
+
+最自然的场景：你要对一张 1024×768 的图像做处理。每次 16×16 像素编成一个"工作组"，组内每个线程处理一个像素：
 
 <div class="gpu-diagram">
   <div class="gpu-diagram-title">整张图 = 64×48 个 Tile（每组 16×16 线程）</div>
@@ -414,7 +72,8 @@ tr:hover{background:rgba(8,127,123,.04)}
 </tbody>
 </table></div>
 
-<h3>二、四种身份各管什么</h3>
+### 二、四种身份各管什么
+
 <blockquote class="note">这四个值没有一个是多余的——不同的任务用不同的身份，不需要用到某个值时不声明它。</blockquote>
 
 <div class="two-col-demo">
@@ -503,7 +162,8 @@ void CSDownsample(
 <tr><td><code>GroupID</code></td><td>输出到 Tile 对应的位置：gid*16+ltid 等</td><td>每个 Tile 写入输出图的不同区域，GroupID 就是区域的起点编号</td></tr>
 </tbody></table></div>
 
-<h3>三、GLSL 等价写法</h3>
+### 三、GLSL 等价写法
+
 <pre><code>// HLSL                    →  GLSL
 SV_DispatchThreadID.xyz    →  gl_GlobalInvocationID.xyz
 SV_GroupID.xyz             →  gl_WorkGroupID.xyz
@@ -511,13 +171,10 @@ SV_GroupThreadID.xyz       →  gl_LocalInvocationID.xyz
 SV_GroupIndex              →  gl_LocalInvocationIndex
                              (同样 x 最快：y * Nx * Nz + z * Nx + x)</code></pre>
 
-</section>
+## 0. 整体总览架构链 {#sec0}
 
-<!-- ═══════════ SEC 0 ═══════════ -->
-<section id="sec0">
-<h2>0. 整体总览架构链</h2>
+### 0.1 硬件层级（从上至下） {#sec0-1}
 
-<h3 id="sec0-1">0.1 硬件层级（从上至下）</h3>
 <div class="diagram-struct">
   <div class="ds-outer" style="border-color:var(--accent)">
     <span class="ds-outer-title">GPU 芯片硬件层级</span>
@@ -599,7 +256,8 @@ SV_GroupIndex              →  gl_LocalInvocationIndex
   </div>
 </div>
 
-<h3 id="sec0-2">0.2 两套层级不要混用</h3>
+### 0.2 两套层级不要混用 {#sec0-2}
+
 <div class="diagram-flow">
   <div class="df-col df-col-right">
     <span class="df-col-title">HLSL 程序语义（决定正确性）</span>
@@ -618,9 +276,11 @@ SV_GroupIndex              →  gl_LocalInvocationIndex
     </div>
   </div>
 </div>
-<p>ThreadGroup 是共享内存和组内同步的程序作用域；Wave/Warp 是硬件协同执行一批 Lane 的作用域。它们有关联，但不是同一概念。</p>
 
-<h3 id="sec0-3">0.3 可以依赖什么</h3>
+ThreadGroup 是共享内存和组内同步的程序作用域；Wave/Warp 是硬件协同执行一批 Lane 的作用域。它们有关联，但不是同一概念。
+
+### 0.3 可以依赖什么 {#sec0-3}
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>层级</th><th>可以依赖的结论</th><th>不可假设</th></tr></thead>
@@ -628,16 +288,15 @@ SV_GroupIndex              →  gl_LocalInvocationIndex
 <tr><td>HLSL/D3D12</td><td>组内可用 <code>groupshared</code> 和组屏障；不同组没有执行顺序保证</td><td>不同组会同时执行，或按 GroupID 顺序执行</td></tr>
 <tr><td>HLSL Wave</td><td>独立 Compute Shader 中，对 Wave Intrinsics 可见的 Lane 来自同一 ThreadGroup</td><td>Wave 大小恒为 32；Lane ID 等于 <code>SV_GroupIndex % 32</code></td></tr>
 <tr><td>NVIDIA Turing</td><td>一个 Thread Block 的线程驻留在同一个 SM；SM 把连续展平线程划入 32 线程 Warp</td><td>这套映射是所有 D3D12 GPU 的统一硬件结构</td></tr>
-<tr><td>性能</td><td>寄存器、共享内存、常驻组/线程/Warp 上限共同约束 Occupancy</td><td>所有瓶颈都来自 SM；带宽、缓存、原子竞争、负载不均等同样可能主导性能</td></tr>
+<tr><td>性能</td><td>寄存器、共享内存、Block管理槽、线程/Warp槽四大独立硬约束共同决定 Occupancy；Warp是调度执行单元，Occupancy用Warp利用率衡量</td><td>所有瓶颈最终都表现为"能入场的Warp少了"；带宽、缓存、原子竞争、负载不均等同样可能主导性能</td></tr>
 </tbody>
 </table>
 </div>
-</section>
 
-<!-- ═══════════ SEC 1 ═══════════ -->
-<section id="sec1">
-<h2>1. NVIDIA Turing 硬件常量</h2>
+## 1. NVIDIA Turing 硬件常量 {#sec1}
+
 <blockquote class="note">本节仅适用于 Compute Capability 7.5（Turing）。D3D12/HLSL 本身不保证这些数值。</blockquote>
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>参数</th><th>Turing 数值</th><th>备注</th></tr></thead>
@@ -653,8 +312,10 @@ SV_GroupIndex              →  gl_LocalInvocationIndex
 </table>
 </div>
 
-<h3 id="sec1b">1.x 多代架构寄存器规格对比</h3>
+### 1.x 多代架构寄存器规格对比 {#sec1b}
+
 <blockquote class="note">从 Kepler 到 Hopper，所有 SM 统一配备 <strong>65536 个 32 位寄存器 (256KB)</strong>。这是所有占用率计算的基础常量。</blockquote>
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>架构</th><th>CC</th><th>32位寄存器数</th><th>总容量</th><th>SM 最大 Warp</th><th>最大寄存器 / 线程</th></tr></thead>
@@ -669,9 +330,11 @@ SV_GroupIndex              →  gl_LocalInvocationIndex
 <tr><td>Ampere GA10x (RTX 30)</td><td>8.6</td><td>65,536</td><td>256 KB</td><td>48</td><td>255</td></tr>
 <tr><td>Hopper H100</td><td>9.0</td><td>65,536</td><td>256 KB</td><td>64</td><td>255</td></tr>
 </tbody></table></div>
+
 <blockquote class="note"><strong>关键发现：</strong>表中这些代际从 Kepler 起每 SM 均列出 65536 个 32 位寄存器，但最大常驻 Warp 数并不相同；Turing 的上限是 32 而非 64。单线程 255 个寄存器是这些 Compute Capability 表中的架构上限，实际可用量还受编译器分配粒度、ABI、launch bounds 与其他资源共同约束；不从某条机器指令的字段宽度反推全部原因。</blockquote>
 
-<h3 id="sec1c">1.y 数据类型与寄存器占用映射</h3>
+### 1.y 数据类型与寄存器占用映射 {#sec1c}
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>数据类型</th><th>位宽</th><th>占用 GPR 数</th><th>说明</th></tr></thead>
@@ -685,9 +348,11 @@ SV_GroupIndex              →  gl_LocalInvocationIndex
 <tr><td><code>float4 / int4</code></td><td>128-bit</td><td>4</td><td>分量拆到四个独立寄存器</td></tr>
 <tr><td><code>int8 / byte</code></td><td>8-bit</td><td>实现相关</td><td>向量化/打包、解包与累加方式共同决定 GPR</td></tr>
 </tbody></table></div>
+
 <blockquote class="note"><strong>工程启示：</strong>源类型只能用于初步估算。优先选择满足数值要求的数据类型，再用目标驱动生成的 ISA 与 profiler 确认是否真的减少 GPR；不要为了某个静态寄存器数字无条件把向量拆成标量或降低精度。</blockquote>
 
-<h4>谓词寄存器（Predicate Register）</h4>
+#### 谓词寄存器（Predicate Register）
+
 <blockquote class="important">目标 ISA 可能提供独立 predicate/condition 状态，但源语言布尔值并不保证都不占 GPR。条件跨较长 live range、参与算术或写入内存时可能物化为通用寄存器；以最终 ISA 为准。</blockquote>
 
 <blockquote class="important">
@@ -702,11 +367,8 @@ SV_GroupIndex              →  gl_LocalInvocationIndex
 &bull; NVIDIA 文档和性能工具中的 <strong>active/resident warp</strong> 通常指已经驻留在 SM、具备执行上下文的 Warp。<br>
 &bull; <strong>eligible warp</strong> 是当前具备发射条件的 Warp；<strong>issued warp</strong> 是本周期实际被调度器选中的 Warp。不要把 active 简化成“正在 ALU 上执行且最多 4 个”。
 </blockquote>
-</section>
 
-<!-- ═══════════ SEC 2 ═══════════ -->
-<section id="sec2">
-<h2>2. HLSL 线程模型与 Turing 执行模型</h2>
+## 2. HLSL 线程模型与 Turing 执行模型 {#sec2}
 
 <div class="card">
 <div class="card-title"><span class="badge badge-blue">架构关系图</span></div>
@@ -754,15 +416,16 @@ SV_GroupIndex              →  gl_LocalInvocationIndex
 </div>
 </div>
 
-<h3 id="sec2-1">2.1 Grid（线程网格）</h3>
-<p><strong>所属层</strong>：CPU API 层（D3D12 Command List）</p>
-<ul>
-<li><strong>定义</strong>：一次 <code>ID3D12GraphicsCommandList::Dispatch(X, Y, Z)</code> 提交的<strong>整批计算任务</strong></li>
-<li><strong>单位</strong>：<strong>ThreadGroup 数量</strong>（不是线程数量！）</li>
-<li><strong>计算公式</strong>：<code>Grid线程块总数 = DispatchX &times; DispatchY &times; DispatchZ</code></li>
-<li><strong>系统值</strong>：Grid 无直接系统值；通过 <code>SV_GroupID</code> 反推线程块在 Grid 中的位置</li>
-<li><strong>硬件映射</strong>：Grid 无对应单一硬件；全部 ThreadGroup 被 GPU 全局调度器分发到整张 GPU 各空闲 SM</li>
-</ul>
+### 2.1 Grid（线程网格） {#sec2-1}
+
+**所属层**：CPU API 层（D3D12 Command List）
+
+- **定义**：一次 `ID3D12GraphicsCommandList::Dispatch(X, Y, Z)` 提交的**整批计算任务**
+- **单位**：**ThreadGroup 数量**（不是线程数量！）
+- **计算公式**：<code>Grid线程块总数 = DispatchX &times; DispatchY &times; DispatchZ</code>
+- **系统值**：Grid 无直接系统值；通过 `SV_GroupID` 反推线程块在 Grid 中的位置
+- **硬件映射**：Grid 无对应单一硬件；全部 ThreadGroup 被 GPU 全局调度器分发到整张 GPU 各空闲 SM
+
 <blockquote class="warning"><strong>最重大误区：</strong><code>Dispatch(X, Y, Z)</code> 的参数是<strong>线程块（ThreadGroup）的数量</strong>，<strong>不是逻辑线程数量</strong>。<br><br>
 正确公式：<code>总逻辑线程数 = DispatchX &times; DispatchY &times; DispatchZ &times; numthreads.x &times; numthreads.y &times; numthreads.z</code></blockquote>
 
@@ -791,13 +454,23 @@ SV_GroupIndex              →  gl_LocalInvocationIndex
   </div>
 </div>
 
-<h3 id="sec2-2">2.2 ThreadGroup（线程块 / 线程组）</h3>
-<p><strong>所属层</strong>：Shader 逻辑层（HLSL Compute Shader）</p>
-<ul>
-<li><strong>定义</strong>：GPU 调度的<strong>最小分配单位</strong>，是 GPU 调度器分发的原子单元</li>
-<li><strong>Shader 声明</strong>：<code>[numthreads(Nx, Ny, Nz)]</code> —— 声明单个线程块内部有多少逻辑线程</li>
+### 2.2 ThreadGroup（线程块 / 线程组） {#sec2-2}
+
+**所属层**：Shader 逻辑层（HLSL Compute Shader）
+
+- **定义**：软件层面的**资源分配单位**，是 Work Distributor 向 SM 分发的原子单元。**Block 不是硬件执行实体**——SM 调度器只调度 Warp，不调度 Block。
+- **Shader 声明**：`[numthreads(Nx, Ny, Nz)]` —— 声明单个线程块内部有多少逻辑线程
+
+<blockquote class="warning"><strong>Block ≠ Warp，两者是不同层级的概念：</strong>
+<ul style="margin:6px 0 0 0">
+<li><strong>Block（线程块）</strong>：软件层面的<strong>资源分配单位</strong>，是「一捆线程 + 配套共享内存 + 同步屏障」的打包单元，必须整个放进一个 SM，不能拆分。</li>
+<li><strong>Warp（线程束）</strong>：SM 硬件层面的<strong>最小执行调度单位</strong>，是 SM 调度器直接派发指令的对象，固定 32 线程一组同步执行。</li>
+<li>Block 没有「硬件运算部件」，它只是 SM 里的一个登记租户；真正干活的是 Block 入场后被硬件拆出来的 Warp。</li>
 </ul>
-<h4>系统值</h4>
+</blockquote>
+
+#### 系统值
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>系统值</th><th>含义</th><th>维度</th></tr></thead>
@@ -809,7 +482,9 @@ SV_GroupIndex              →  gl_LocalInvocationIndex
 </tbody>
 </table>
 </div>
-<h4>全局ID 映射公式</h4>
+
+#### 全局ID 映射公式
+
 <pre><code>// 三维坐标关系：总是成立
 uint3 GlobalThreadID = SV_GroupID * uint3(Nx, Ny, Nz) + SV_GroupThreadID;
 
@@ -822,12 +497,13 @@ uint flatGroup = SV_GroupID.x
                + SV_GroupID.z * GroupCountX * GroupCountY;
 uint FlatGlobalID3D = flatGroup * (Nx * Ny * Nz) + SV_GroupIndex;</code></pre>
 
-<h4>ThreadGroup 作用域与 Turing 实现</h4>
+#### ThreadGroup 作用域与 Turing 实现
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>规则</th><th>说明</th></tr></thead>
 <tbody>
-<tr><td>单 SM 驻留（NVIDIA）</td><td>在 NVIDIA 编程模型中，一个线程块的线程驻留在同一个 SM</td></tr>
+<tr><td>单 SM 驻留（NVIDIA）</td><td>一个 Block 必须<strong>整个分配到同一个 SM</strong>，绝对不能拆分到多个 SM；SM 上可同时驻留多个 Block（Turing 上限 16）</td></tr>
 <tr><td>组间隔离</td><td>不同线程块的 groupshared <strong>完全隔离</strong>，不可互相访问</td></tr>
 <tr><td>组间关系</td><td>同一次普通 Dispatch 的不同组没有执行顺序和普通组屏障；跨组数据交换需要设备可见资源、原子操作及正确的 pass/API 同步设计</td></tr>
 <tr><td>groupshared 作用域</td><td>每个 ThreadGroup 有独立实例，生命周期限于该组</td></tr>
@@ -879,25 +555,59 @@ uint FlatGlobalID3D = flatGroup * (Nx * Ny * Nz) + SV_GroupIndex;</code></pre>
 
 <blockquote class="warning"><strong>范围说明：</strong>CUDA Thread Block Cluster 是 Hopper（Compute Capability 9.0+）的 CUDA 特性，不属于 Turing，也不是普通 D3D12 Compute Shader 的 ThreadGroup 模型，因此从主链路移除。</blockquote>
 
-<h3 id="sec2-3">2.3 Warp（NVIDIA）与 Wave（HLSL）</h3>
-<p><strong>所属层</strong>：协同执行与 Wave Intrinsics 层。NVIDIA Turing 的 Warp 固定为 32 Lane；HLSL 的 Wave 大小是设备/驱动属性，Shader Model 6.6 还允许 Compute Shader 用 <code>[WaveSize(N)]</code> 请求受支持的大小。</p>
-<ul>
-<li><strong>Turing 划分</strong>：SM 将线程块按展平线程 ID 连续递增地划入 Warp，第一个 Warp 包含线程 0..31。</li>
-<li><strong>Turing 公式</strong>：<code>WarpPerGroup = ceil(GroupThreadCount / 32)</code>。</li>
-<li><strong>可移植 HLSL</strong>：用 <code>WaveGetLaneCount()</code> 和 <code>WaveGetLaneIndex()</code>，不要硬编码 32。</li>
-</ul>
+#### Block 大小与 16 Block/SM 上限的关系
+
+`[numthreads(Nx, Ny, Nz)]` 是开发者自定义的，只要满足 <code>Nx&times;Ny&times;Nz &le; 1024</code>（且各维 &le; 1024），可以是 32、64、128、256、512、1024 等任意值。**16 Block/SM 是固定的硬件上限**（同步屏障单元 + 块状态表条目各 16 个），与 Block 大小无关——无论 Block 是 32 线程还是 256 线程，SM 最多都只能同时登记 16 个 Block。Block 大小只改变它在另外三个约束（线程/Warp 槽、寄存器、Shared Memory）下的消耗量。
+
+#### 工程上为什么几乎不用 32 线程的小 Block
+
+虽然 32 线程的 Block 能凑够 16 个、看似把 Block 槽位用满了，但实际性能很差，原因有三个：
+
+1. **Occupancy 反而更低**：16 个 32 线程 Block 只有 16 个 Warp，占用率 50%；而 8 个 128 线程 Block 有 32 个 Warp，占用率 100%。隐藏显存延迟的能力差很多。
+2. **调度与同步开销高**：每个 Block 都有独立的同步屏障、状态管理开销，16 个小 Block 的管理成本远高于 8 个中等 Block。
+3. **共享内存利用率低**：如果用共享内存，每个 Block 都要分配独立的空间，小 Block 会产生更多内存碎片和边界浪费。
+
+<blockquote class="note">工程界通用的最优区间是 <strong>64 / 128 / 256 线程 / Block</strong>，兼顾占用率、调度效率和共享内存利用率。</blockquote>
+
+#### 线程数与驻留上限对照表
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>单 Block 总线程数</th><th>线程/Warp 槽算出的最大 Block 数</th><th>Block 硬上限</th><th>最终最大 Block 数</th><th>对应总 Warp 数</th><th>Occupancy（Warp 维度）</th><th>真实瓶颈项</th></tr></thead>
+<tbody>
+<tr><td>32</td><td>1024 &divide; 32 = 32</td><td>16</td><td>16</td><td>16</td><td>50%</td><td>Block 数量硬上限</td></tr>
+<tr><td>64</td><td>1024 &divide; 64 = 16</td><td>16</td><td>16</td><td>32</td><td>100%</td><td>两者刚好持平</td></tr>
+<tr><td>128</td><td>1024 &divide; 128 = 8</td><td>16</td><td>8</td><td>32</td><td>100%</td><td>线程/Warp 槽约束</td></tr>
+<tr><td>256</td><td>1024 &divide; 256 = 4</td><td>16</td><td>4</td><td>32</td><td>100%</td><td>线程/Warp 槽约束</td></tr>
+<tr><td>512</td><td>1024 &divide; 512 = 2</td><td>16</td><td>2</td><td>32</td><td>100%</td><td>线程/Warp 槽约束</td></tr>
+<tr><td>1024</td><td>1024 &divide; 1024 = 1</td><td>16</td><td>1</td><td>32</td><td>100%</td><td>线程/Warp 槽约束</td></tr>
+</tbody>
+</table>
+</div>
+
+<blockquote class="note"><strong>单位与口径说明：</strong>表中「线程/Warp 槽算出的最大 Block 数」写的是 <code>1024 &divide; 线程数</code>，它的本质就是「线程/Warp 槽」约束——1024 线程/SM 与 32 Warp/SM 是<strong>同一 lane 槽容量的两种单位</strong>。因为表里的线程数都是 32 的整数倍，所以 <code>1024 &divide; 线程数</code> 恰好等于 <code>32 &divide; Warp数</code>，结果一致。若线程数不是 32 的整数倍（如 100），必须先用 <code>ceil(线程数/32)</code> 得到 Warp 数再算，直接用 1024 除以线程数会得到错误的乐观值。</blockquote>
+
+### 2.3 Warp（NVIDIA）与 Wave（HLSL） {#sec2-3}
+
+**所属层**：协同执行与 Wave Intrinsics 层。NVIDIA Turing 的 Warp 固定为 32 Lane；HLSL 的 Wave 大小是设备/驱动属性，Shader Model 6.6 还允许 Compute Shader 用 `[WaveSize(N)]` 请求受支持的大小。
+
+- **Turing 划分**：SM 将线程块按展平线程 ID 连续递增地划入 Warp，第一个 Warp 包含线程 0..31。
+- **Turing 公式**：`WarpPerGroup = ceil(GroupThreadCount / 32)`。
+- **可移植 HLSL**：用 `WaveGetLaneCount()` 和 `WaveGetLaneIndex()`，不要硬编码 32。
+
 <blockquote class="note">例：<code>[numthreads(64, 1, 1)]</code> &rarr; 2 个 Warp（Thread 0-31, Thread 32-63）<br>
 例：<code>[numthreads(100, 1, 1)]</code> &rarr; 4 个 Warp（0-31, 32-63, 64-95, 96-99 + 28 masked lanes）</blockquote>
 
-<h4>SIMT 与 Independent Thread Scheduling</h4>
-<ul>
-<li>Warp 调度器向当前执行同一路径的活跃 Lane 发射共同指令，各 Lane 在自己的寄存器数据上运算。</li>
-<li>Turing 继承 Volta 的 Independent Thread Scheduling，不能再用“32 条 Lane 永远共享一个程序计数器”解释同步正确性。</li>
-<li>即便如此，同一 Warp 内走不同分支仍会降低某些指令期间的活跃 Lane 比例，形成发散成本。</li>
-</ul>
+#### SIMT 与 Independent Thread Scheduling
 
-<h4>Masked Lane（屏蔽通道）</h4>
-<p>当以下情况发生时，Warp 内部分 Lane 被硬件 Mask（屏蔽），<strong>占用硬件资源但不产出有效工作</strong>：</p>
+- Warp 调度器向当前执行同一路径的活跃 Lane 发射共同指令，各 Lane 在自己的寄存器数据上运算。
+- Turing 继承 Volta 的 Independent Thread Scheduling，不能再用“32 条 Lane 永远共享一个程序计数器”解释同步正确性。
+- 即便如此，同一 Warp 内走不同分支仍会降低某些指令期间的活跃 Lane 比例，形成发散成本。
+
+#### Masked Lane（屏蔽通道）
+
+当以下情况发生时，Warp 内部分 Lane 被硬件 Mask（屏蔽），**占用硬件资源但不产出有效工作**：
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>触发条件</th><th>示例</th></tr></thead>
@@ -908,10 +618,13 @@ uint FlatGlobalID3D = flatGroup * (Nx * Ny * Nz) + SV_GroupIndex;</code></pre>
 </tbody>
 </table>
 </div>
+
 <blockquote class="warning"><strong>低利用率示例：</strong>在 Turing 上，<code>[numthreads(1,1,1)]</code> 的每组只有 1 个有效 Lane，单个 Warp 的 Lane 利用率仅 1/32。它通常低效，但不是语义错误；极少量工作、调试或特殊算法中不能写成“绝对禁止”。</blockquote>
 
-<h3 id="sec2-4">2.4 Thread（逻辑线程）</h3>
-<p><strong>所属层</strong>：最小工作单元</p>
+### 2.4 Thread（逻辑线程） {#sec2-4}
+
+**所属层**：最小工作单元
+
 <ul>
 <li><strong>定义</strong>：一次独立工作项的软件抽象（1 个 Nanite Cluster / 1 个像素 / 1 个粒子）</li>
 <li><strong>硬件关联</strong>：
@@ -923,15 +636,15 @@ uint FlatGlobalID3D = flatGroup * (Nx * Ny * Nz) + SV_GroupIndex;</code></pre>
 </li>
 <li><strong>系统值</strong>：<code>SV_DispatchThreadID</code> 是 Dispatch 内唯一的三维坐标，<code>SV_GroupThreadID</code> 是组内唯一的三维坐标</li>
 </ul>
-</section>
 
-<!-- ═══════════ SEC 3 ═══════════ -->
-<section id="sec3">
-<h2>3. Turing 资源约束与 Occupancy</h2>
+## 3. Turing 资源约束与 Occupancy {#sec3}
+
 <blockquote class="important"><strong>Occupancy</strong> 是“实际可常驻 Warp 数 / 架构最大常驻 Warp 数”。对 Turing，分母是 <strong>32</strong>，不是 64。</blockquote>
 
-<h3 id="sec3-1">3.1 变量速查表（中文含义）</h3>
-<p>以下变量在后续所有公式和案例中统一使用，先过一遍再往下看。</p>
+### 3.1 变量速查表（中文含义） {#sec3-1}
+
+以下变量在后续所有公式和案例中统一使用，先过一遍再往下看。
+
 <div class="table-wrap"><table>
 <thead><tr><th>变量名</th><th>中文含义</th><th>来源 / 谁决定</th><th>示例值</th></tr></thead>
 <tbody>
@@ -940,59 +653,152 @@ uint FlatGlobalID3D = flatGroup * (Nx * Ny * Nz) + SV_GroupIndex;</code></pre>
 <tr><td><strong>RegPerThread</strong></td><td>单线程占用几个物理寄存器</td><td>由厂商目标后端最终代码/分析器或 profiler 报告；DXIL 本身不足以给出该值</td><td>32（示例）</td></tr>
 <tr><td><strong>RegistersAllocatedPerGroup</strong></td><td>一整组实际分配的寄存器总数</td><td>由 RegPerThread 和 ThreadsPerGroup 推导，加上硬件分配粒度的影响</td><td>4096</td></tr>
 <tr><td><strong>SharedPerGroup</strong></td><td>每组手动声明的 groupshared 字节数</td><td>Shader 中 <code>groupshared</code> 数组大小决定；D3D12 上限 32768</td><td>16384 (16KB)</td></tr>
-<tr><td><strong>GroupsByBlockLimit</strong></td><td>受 Block 数约束：SM 最多能放几个组</td><td>Turing 硬件上限：16 个 Block/SM</td><td>16</td></tr>
-<tr><td><strong>GroupsByThreads</strong></td><td>受线程数约束：SM 最多能放几个组</td><td>Turing 硬件上限 1024 线程 ÷ 每组线程数</td><td>8</td></tr>
-<tr><td><strong>GroupsByWarps</strong></td><td>受 Warp 数约束：SM 最多能放几个组</td><td>Turing 硬件上限 32 Warp ÷ 每组 Warp 数</td><td>8</td></tr>
-<tr><td><strong>GroupsByRegisters</strong></td><td>受寄存器约束：SM 最多能放几个组</td><td>SM 寄存器池 65536 ÷ 每组分配的寄存器数</td><td>16</td></tr>
-<tr><td><strong>GroupsByShared</strong></td><td>受共享内存约束：SM 最多能放几个组</td><td>SM Shared 池 65536 Byte ÷ 每组 Shared 字节数</td><td>4</td></tr>
-<tr><td><strong>ResidentGroups</strong></td><td>真正能同时驻留 SM 的组数</td><td>取以上五个约束的最小值 → 这就是瓶颈所在</td><td>4</td></tr>
-<tr><td><strong>ResidentWarps</strong></td><td>真正能同时驻留 SM 的 Warp 数</td><td>ResidentGroups × WarpsPerGroup，再跟硬件上限 32 取 min</td><td>16</td></tr>
-<tr><td><strong>Occupancy</strong></td><td>SM 占用率</td><td>ResidentWarps ÷ 32（Turing 最大常驻 Warp 数）</td><td>50%</td></tr>
+<tr><td><strong>GroupsByBlockLimit</strong></td><td>受 Block 管理槽约束：SM 最多能放几个组</td><td>Turing 硬件上限：16 个 Block/SM（同步屏障单元 + 块状态表条目各 16 个）</td><td>16</td></tr>
+<tr><td><strong>GroupsByWarps</strong></td><td>受线程/Warp 槽约束：SM 最多能放几个组</td><td>Turing 硬件上限 32 Warp/SM，即 SM 最大线程数 1024（32&times;32）。两者是同一 lane 槽的两种单位，不是两个独立约束；计算必须用 Warp 粒度——残量 Warp 也占满一个 32-lane 槽</td><td>8</td></tr>
+<tr><td><strong>GroupsByRegisters</strong></td><td>受寄存器约束：SM 最多能放几个组</td><td>SM 寄存器池 65536 &divide; 每组分配的寄存器数</td><td>16</td></tr>
+<tr><td><strong>GroupsByShared</strong></td><td>受共享内存约束：SM 最多能放几个组</td><td>SM Shared 池 64KB &divide; 每组 Shared 字节数；未使用 groupshared 时此项不约束</td><td>4</td></tr>
+<tr><td><strong>ResidentGroups</strong></td><td>真正能同时驻留 SM 的组数</td><td>取以上四个约束的最小值 &rarr; 这就是瓶颈所在</td><td>4</td></tr>
+<tr><td><strong>ResidentWarps</strong></td><td>真正能同时驻留 SM 的 Warp 数</td><td>ResidentGroups &times; WarpsPerGroup（不会超过 32，因为 GroupsByWarps 已约束）</td><td>16</td></tr>
+<tr><td><strong>Occupancy</strong></td><td>SM 占用率</td><td>ResidentWarps &divide; 32（Turing 最大常驻 Warp 数 = 32）。Occupancy 衡量的是 Warp 调度槽的利用率——Warp 是 SM 调度器直接派发指令的对象，Warp 越多隐藏延迟能力越强</td><td>50%</td></tr>
 </tbody>
 </table></div>
 
-<h3 id="sec3-2">3.2 五大约束统一框架</h3>
-<p>一个 ThreadGroup 会同时消耗多类 SM 资源：Block 槽、线程槽、Warp 槽、寄存器、Shared Memory。任一资源不够就卡住。计算流程分两步：先算各组理论上限，再取最小值。</p>
+### 3.2 四大独立硬约束统一框架 {#sec3-2}
+
+Block 入场 SM 时会同时消耗多类**完全独立**的 SM 硬件资源。任一资源不够，新 Block 就无法入场。独立约束共 4 类：**Block 管理槽（16 个）、线程/Warp 槽（1024 线程 = 32 Warp）、寄存器（65536 GPR）、Shared Memory（64KB）**。注意：Block 和 Warp 是不同层级的概念——Block 是资源分配/入场单位，Warp 是执行调度单位。SM 调度器**只调度 Warp，不调度 Block**；但 Block 是 Warp 的"容器"，没有空 Block 槽新 Warp 就进不来。
+
+**澄清一个易混点：**这里的 16 Block/SM 是**单个 SM 上同时驻留（resident）的 Block 数上限**，不是整个 Grid 的 Block 总数。Grid 的 Block 总数由 `Dispatch(X,Y,Z)` 决定（可能几十万甚至几百万个），超过 SM 驻留上限的部分在 Work Distributor 的队列里排队等待。**Block 大小由 `[numthreads]` 决定，Block 总数由 Grid 决定**，两者不要混淆。
+
+<blockquote class="warning"><strong>关于「1024 线程/SM」与「32 Warp/SM」的关系：</strong>SM 最大线程数确为 1024，SM 最大 Warp 数确为 32，且 32 Warp &times; 32 Lane = 1024 线程——两者是<strong>同一个 lane 槽容量的两种计数单位，不是两个独立约束</strong>。所以计算时二选一即可，且<strong>必须用 Warp 粒度</strong>：残量 Warp（线程数非 32 倍数）也占满一个 32-lane 槽，直接用线程数除法（<code>floor(1024/ThreadsPerGroup)</code>）在非 32 倍数时会算出错误的乐观值。</blockquote>
 
 <pre><code>第0步：从 Shader 声明推导基础量
-  ThreadsPerGroup = Nx × Ny × Nz               ← [numthreads] 声明
-  WarpsPerGroup   = ceil(ThreadsPerGroup / 32)  ← Turing 32线程/Warp
+  ThreadsPerGroup = Nx × Ny × Nz               ← [numthreads] 声明   单位：线程/组
+  WarpsPerGroup   = ceil(ThreadsPerGroup / 32)  ← Turing 32线程/Warp  单位：Warp/组
 
-第1步：分别计算五大约束下各自能容纳多少组
-  GroupsByBlockLimit  = 16                              ← Turing 硬件：最多16个Block/SM
-  GroupsByThreads     = floor( 1024 / ThreadsPerGroup ) ← 线程槽上限 1024/SM
-  GroupsByWarps       = floor( 32   / WarpsPerGroup  ) ← Warp槽上限 32/SM
-  GroupsByRegisters   = floor( 65536 / RegistersAllocatedPerGroup ) ← 寄存器池 64K/SM
-  GroupsByShared      = SharedPerGroup == 0
-                      ? 16
-                      : floor( 65536 / SharedPerGroup ) ← Shared池 64KB/SM
+第1步：四大独立硬约束，各自能塞「多少组」——四个商的单位统一是「组/SM」
+  分子 = SM 该类资源总量，分母 = 每组消耗量
+  GroupsByBlockLimit  = 16                                 ← 16 块/SM     ÷ 1 组      = 组/SM
+  GroupsByWarps       = floor( 32 / WarpsPerGroup )       ← 32 Warp/SM   ÷ Warp/组   = 组/SM
+  GroupsByRegisters   = floor( 65536 / RegistersPerGroup ) ← 65536 GPR/SM ÷ GPR/组    = 组/SM
+  GroupsByShared      = (SharedPerGroup == 0)
+                      ? INF                                ← 未用 groupshared 则不约束
+                      : floor( 65536 / SharedPerGroup )    ← 64KB/SM      ÷ B/组      = 组/SM
 
-第2步：取最小值，得到真正能驻留的组数
+第2步：取最小值 → 真正能同时驻留的组数（单位：组/SM）
   ResidentGroups = min( GroupsByBlockLimit,
-                        GroupsByThreads,
                         GroupsByWarps,
                         GroupsByRegisters,
-                        GroupsByShared )
+                        GroupsByShared )        ← 四个「组/SM」取 min，仍是「组/SM」
 
-第3步：换算为 Warp 数和 Occupancy
-  ResidentWarps = min( 32, ResidentGroups × WarpsPerGroup )
-  Occupancy     = ResidentWarps / 32           ← Turing 最大常驻 Warp = 32</code></pre>
+第3步：换算 Warp 数与 Occupancy（单位逐级转换）
+  ResidentWarps = ResidentGroups × WarpsPerGroup
+                = (组/SM) × (Warp/组) = Warp/SM
+  Occupancy     = ResidentWarps / 32
+                = (Warp/SM) ÷ (32 Warp/SM) = 无单位比率（即百分比）</code></pre>
+
+<!-- 单位换算流程图 -->
+<div class="gpu-diagram">
+  <div class="gpu-diagram-title">Occupancy 单位换算流程图 — 单位如何逐级转换</div>
+  <div class="diagram-struct">
+
+    <div class="ds-outer" style="border-color:var(--accent)">
+      <span class="ds-outer-title">第 0 步 · 基础量（换算起点）</span>
+      <div class="ds-row">
+        <div class="ds-block">
+          <span class="ds-block-title">ThreadsPerGroup</span>
+          <span class="ds-block-detail">= Nx × Ny × Nz<br><span class="ds-badge accent">线程/组</span></span>
+        </div>
+        <div class="ds-block" style="background:#f0f7f6">
+          <span class="ds-block-title">ceil( ÷ 32 )</span>
+          <span class="ds-block-detail">每 Warp 固定 32 线程<br>残量也算一个 Warp</span>
+        </div>
+        <div class="ds-block ds-block-func">
+          <span class="ds-block-title">WarpsPerGroup</span>
+          <span class="ds-block-detail"><span class="ds-badge purple">Warp/组</span></span>
+        </div>
+      </div>
+    </div>
+
+    <div style="text-align:center;color:var(--accent);font-weight:900;padding:6px 0">▼ 第 1 步</div>
+
+    <div class="ds-outer" style="border-color:var(--green)">
+      <span class="ds-outer-title">第 1 步 · 四大独立硬约束 → 各自算出「组/SM」</span>
+      <div class="ds-row">
+        <div class="ds-block">
+          <span class="ds-block-title">GroupsByBlockLimit</span>
+          <span class="ds-block-detail">16 块/SM ÷ 1 组<br><span class="ds-badge accent">= 组/SM</span></span>
+        </div>
+        <div class="ds-block">
+          <span class="ds-block-title">GroupsByWarps</span>
+          <span class="ds-block-detail">32 Warp/SM ÷ Warp/组<br><span class="ds-badge accent">= 组/SM</span></span>
+        </div>
+        <div class="ds-block">
+          <span class="ds-block-title">GroupsByRegisters</span>
+          <span class="ds-block-detail">65536 GPR/SM ÷ GPR/组<br><span class="ds-badge accent">= 组/SM</span></span>
+        </div>
+        <div class="ds-block">
+          <span class="ds-block-title">GroupsByShared</span>
+          <span class="ds-block-detail">64KB/SM ÷ B/组<br><span class="ds-badge accent">= 组/SM</span></span>
+        </div>
+      </div>
+    </div>
+
+    <div style="text-align:center;color:var(--accent);font-weight:900;padding:6px 0">▼ 第 2 步</div>
+
+    <div class="ds-outer" style="border-color:var(--yellow)">
+      <span class="ds-outer-title">第 2 步 · 取最紧约束 → 真正能同时驻留的组数</span>
+      <div class="ds-row">
+        <div class="ds-block ds-block-highlight">
+          <span class="ds-block-title">ResidentGroups = min( 四个「组/SM」 )</span>
+          <span class="ds-block-detail"><span class="ds-badge yellow">组/SM</span><br>单位没变——四个同单位取最小值</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="text-align:center;color:var(--accent);font-weight:900;padding:6px 0">▼ 第 3 步</div>
+
+    <div class="ds-outer" style="border-color:var(--green)">
+      <span class="ds-outer-title">第 3 步 · 换算为 Warp 数，再算 Occupancy</span>
+      <div class="ds-row">
+        <div class="ds-block">
+          <span class="ds-block-title">ResidentWarps</span>
+          <span class="ds-block-detail">= ResidentGroups × WarpsPerGroup<br>= 组/SM × Warp/组<br><span class="ds-badge accent">= Warp/SM</span></span>
+        </div>
+        <div class="ds-block" style="background:#f0f7f6">
+          <span class="ds-block-title">÷ 32（SM 最大 Warp 数）</span>
+          <span class="ds-block-detail">即 32 Warp/SM</span>
+        </div>
+        <div class="ds-block ds-block-func">
+          <span class="ds-block-title">Occupancy</span>
+          <span class="ds-block-detail">= Warp/SM ÷ Warp/SM<br><span class="ds-badge purple">无单位（百分比）</span></span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <div class="gpu-diagram-note gpu-diagram-note-accent">
+    核心：第 1 步四个商的单位全是「组/SM」，所以第 2 步才能直接 min 比较大小；第 3 步乘「Warp/组」把单位约成「Warp/SM」，最后除以 32 Warp/SM，单位相消得到纯比率。
+  </div>
+</div>
+
+**为什么 Occupancy 用 Warp 来衡量？**因为 Occupancy 的物理意义是"Warp 调度槽的利用率"——Warp 才是 SM 调度器直接派发指令的硬件单元。SM 有 4 个 Warp 调度器，每个周期从就绪 Warp 中挑选派发指令。驻留的 Warp 越多，调度器越容易找到就绪的 Warp 来隐藏访存延迟，计算单元越不容易空转。Block 槽、寄存器、Shared Memory 都是"入场门票"——它们不足的最终后果都是"能入场的 Block 少了 → 能拆出的 Warp 少了 → 调度器手里的 Warp 不够 → 延迟隐藏能力下降"。所以最终统一折算成 Warp 利用率（Occupancy）来衡量。
 
 <div class="table-wrap"><table>
-<thead><tr><th>约束维度</th><th>Turing 单 SM 上限</th><th>为什么卡住</th><th>优化方向</th></tr></thead>
+<thead><tr><th>约束维度</th><th>硬件本质</th><th>Turing 单 SM 上限</th><th>为什么卡住</th><th>优化方向</th></tr></thead>
 <tbody>
-<tr><td>Block 槽</td><td><strong data-fact="nvidia.cc75.max_blocks_sm">16 个 Block/SM</strong></td><td>即使每组极小，SM 也不能堆超过 16 个</td><td>增大每组线程数以合并 Block</td></tr>
-<tr><td>线程槽</td><td>1024 线程/SM</td><td>例如每组 256 线程，最多驻留 4 组</td><td>减小每组线程数以放进更多组</td></tr>
-<tr><td>Warp 槽</td><td>32 Warp/SM</td><td>不满 32 线程的残量 Warp 也占一个槽</td><td>组大小为 32 整数倍以消除残量 Warp</td></tr>
-<tr><td>寄存器</td><td>65536 个 GPR/SM</td><td>最常遇到：变量太多把寄存器撑满。硬件分配有粒度，手算只能近似</td><td>减少局部变量、拆分结构体、缩短活跃区间</td></tr>
-<tr><td>Shared Memory</td><td>64 KB/SM</td><td>多组共用；CUDA 单 block 默认上限 48KB，超过需 dynamic shared + opt-in；D3D12 单组固定 32KB</td><td>减小 groupshared 数组，或拆分成 Tile 分批处理</td></tr>
+<tr><td>Block 管理槽</td><td>同步屏障单元 + 块状态表条目</td><td>16 个 Block/SM</td><td>即使每组极小（1 Warp、零 shared），SM 也不能登记超过 16 个 Block</td><td>增大每组线程数，把多个小 Block 合并成大 Block，摊薄 Block 槽开销</td></tr>
+<tr><td>线程/Warp 槽</td><td>lane 执行槽（每 Warp 固定 32 lane）</td><td>1024 线程/SM = 32 Warp/SM</td><td>SM 最大线程数 1024 与最大 Warp 数 32 是同一 lane 槽的两种单位；残量 Warp（线程数非32倍数）也占满一个完整 32-lane 槽</td><td>组大小设为 32 的整数倍以消除残量 Warp；调整组大小平衡 Warp 数和 Block 槽</td></tr>
+<tr><td>寄存器</td><td>物理寄存器文件</td><td>65536 个 GPR/SM（256KB）</td><td>最常遇到的瓶颈：变量太多把寄存器撑满。硬件按 Warp 粒度分配，有分配粒度，手算只能近似</td><td>减少活跃局部变量、拆分大结构体、缩短变量生命周期、用 <code>reduce</code> 寄存器压力</td></tr>
+<tr><td>Shared Memory</td><td>片上共享存储（与 L1 统一）</td><td>64 KB/SM</td><td>多组共用同一块片上 SRAM；D3D12 单组还有 32KB 额外上限</td><td>减小 groupshared 数组、用 L1 cacheable 读取替代、或拆分 Tile 分批处理</td></tr>
 </tbody>
 </table></div>
+
 <blockquote class="note">精确值以目标 GPU 上编译后的 Shader 和 PIX/Nsight 实测为准。手算用于建立上限直觉和快速定位瓶颈。</blockquote>
 
-<h3 id="sec3-x">3.x Warp 寄存器分配完整生命周期</h3>
+### 3.x Warp 寄存器分配完整生命周期 {#sec3-x}
 
-<h4>核心原则</h4>
+#### 核心原则
+
 <div class="table-wrap"><table>
 <thead><tr><th>#</th><th>原则</th><th>说明</th></tr></thead>
 <tbody>
@@ -1002,15 +808,17 @@ uint FlatGlobalID3D = flatGroup * (Nx * Ny * Nz) + SV_GroupIndex;</code></pre>
 <tr><td>4</td><td><strong>Block 级批量调度</strong></td><td>实际调度中，按整个 Block 一次性预留所有 Warp 的寄存器</td></tr>
 </tbody></table></div>
 
-<h4>分配公式</h4>
+#### 分配公式
+
 <div class="card">
 <div class="card-title"><span class="badge badge-green">Warp 寄存器计算公式</span></div>
-<pre><code>单 Warp 寄存器占用  = 单线程寄存器数 × 32
-单 Block 寄存器占用 = Warp/Block × 单 Warp 占用
-最大驻留 Warp (寄存器约束) = floor(65536 / 单 Warp 占用)</code></pre>
+<pre><code>单 Warp 寄存器占用  = 单线程寄存器数 × 32 lane        // 单位：GPR/Warp
+单 Block 寄存器占用 = Warp/Block × 单 Warp 占用      // 单位：GPR/Block
+最大驻留 Warp (寄存器约束) = floor(65536 GPR/SM ÷ 单 Warp 占用)   // 单位：Warp/SM</code></pre>
 </div>
 
-<h4>完整生命周期（5 阶段）</h4>
+#### 完整生命周期（5 阶段）
+
 <ol class="step-flow">
 <li><span class="step-num sm">1</span><strong>编译期</strong> — 编译器分析变量生命周期，复用寄存器。输出：单线程 N 个 GPR。</li>
 <li><span class="step-num sm">2</span><strong>启动期</strong> — 驱动核算：单 Warp = 32×N；单 Block = Block内Warp数 × 单Warp。</li>
@@ -1019,7 +827,8 @@ uint FlatGlobalID3D = flatGroup * (Nx * Ny * Nz) + SV_GroupIndex;</code></pre>
 <li><span class="step-num sm">5</span><strong>退役期</strong> — Block 内全部 Warp 完成 → SM 一次性释放该 Block 的所有寄存器 + SMEM。</li>
 </ol>
 
-<h3 id="sec3-y">3.y 不同寄存器用量的 Occupancy 影响</h3>
+### 3.y 不同寄存器用量的 Occupancy 影响 {#sec3-y}
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>单线程寄存器</th><th>单 Warp (×32)</th><th>寄存器约束 Warp</th><th>Occupancy (Turing)</th></tr></thead>
@@ -1033,80 +842,82 @@ uint FlatGlobalID3D = flatGroup * (Nx * Ny * Nz) + SV_GroupIndex;</code></pre>
 <tr><td>128</td><td>4,096</td><td>16</td><td><span class="badge badge-red">≤50%</span></td></tr>
 <tr><td>200</td><td>6,400</td><td>10</td><td><span class="badge badge-red">≤31.3%</span></td></tr>
 </tbody></table></div>
-<blockquote class="note"><strong>解读：</strong>上述只是寄存器总量除法给出的上界；实际还要按 block/warp 的寄存器分配粒度向上取整，并与线程、warp、block 和 shared-memory 限制取最小值。Turing 最大 32 warps，因此 64 regs/thread 的寄存器理论上界仍是 100%，旧版 50% 已修正。</blockquote>
 
-<h3 id="sec3-4">3.3 两个完整案例对比</h3>
+<blockquote class="note"><strong>解读：</strong>上述只是寄存器总量除法给出的上界；实际还要按 block/warp 的寄存器分配粒度向上取整，并与 Block管理槽、线程/Warp槽、寄存器、shared-memory 四大独立硬约束取最小值。注意「1024 线程/SM」与「32 Warp/SM」是同一 lane 槽的两种单位——32 Warp &times; 32 Lane = 1024 线程，不是两个独立约束。Turing 最大 32 warps，因此 64 regs/thread 的寄存器理论上界仍是 100%，旧版 50% 已修正。</blockquote>
+
+### 3.3 两个完整案例对比 {#sec3-4}
 
 <div class="card"><div class="card-title"><span class="badge badge-green">案例 A</span> groupshared = 8KB，无瓶颈 → Occupancy 100%</div>
 <pre><code>// [numthreads(128, 1, 1)]  ·  RegPerThread = 32  ·  SharedPerGroup = 8KB
 
 ThreadsPerGroup = 128
-WarpsPerGroup   = 4
+WarpsPerGroup   = 4           (128÷32=4，无残量Warp)
 
-GroupsByBlockLimit  = 16
-GroupsByThreads     = floor(1024 / 128)        = 8
-GroupsByWarps       = floor(32 / 4)            = 8
-GroupsByRegisters   = floor(65536 / (128×32))  = 16  (忽略分配粒度)
-GroupsByShared      = floor(65536 / 8192)      = 8
+第1步——四大独立硬约束各自算：
+GroupsByBlockLimit  = 16                                     ← Block管理槽
+GroupsByWarps       = floor(32 / 4)                         = 8  ← 线程/Warp槽
+GroupsByRegisters   = floor(65536 / (128×32))                = 16 ← 寄存器池（忽略分配粒度）
+GroupsByShared      = floor(65536 / 8192)                   = 8  ← Shared池
 
-ResidentGroups = min(16, 8, 8, 16, 8) = 8
-ResidentWarps  = 8 × 4 = 32
+第2步——取最小值：
+ResidentGroups = min(16, 8, 16, 8) = 8
+
+第3步——换算：
+ResidentWarps  = 8 × 4 = 32 Warp
 Occupancy      = 32 / 32 = 100%
 
-→ 五大约束全部充足，SM 达到此模型的资源驻留上限。</code></pre></div>
+→ 四大约束全部充足，线程/Warp槽打满，SM达到此配置的资源驻留上限。</code></pre></div>
 
 <div class="card"><div class="card-title"><span class="badge badge-red">案例 B</span> groupshared = 16KB，Shared 成为瓶颈 → Occupancy 仅 50%</div>
 <pre><code>// [numthreads(128, 1, 1)]  ·  RegPerThread = 32  ·  SharedPerGroup = 16KB
 
 ThreadsPerGroup = 128          ← 来源：[numthreads(128,1,1)]，开发者自定义
-WarpsPerGroup   = 4            ← 128÷32=4，后续所有×4 均源于此
-RegPerThread    = 32           ← 来源：DXC 编译产物，取决于局部变量数量
-SharedPerGroup  = 16384 Byte   ← 来源：Shader 手写 groupshared 数组，16×1024
+WarpsPerGroup   = 4            ← 128÷32=4，后续所有×4均源于此
+RegPerThread    = 32           ← 来源：DXC编译产物，取决于局部变量数量
+SharedPerGroup  = 16384 Byte   ← 来源：Shader手写groupshared数组，16×1024
 
-第1步——五大约束各自算：
-GroupsByBlockLimit  = floor( 16 块/SM                         ) = 16
-GroupsByThreads     = floor( 1024 线程/SM ÷ 128 线程/组       ) = 8
-GroupsByWarps       = floor( 32 Warp/SM   ÷ 4 Warp/组        ) = 8
-GroupsByRegisters   = floor( 65536 GPR/SM ÷ (128 × 32) GPR/组) = 16
-GroupsByShared      = floor( 65536 B/SM   ÷ 16384 B/组       ) = 4  ← 最紧！
+第1步——四大独立硬约束各自算：
+GroupsByBlockLimit  = 16                                          ← Block管理槽
+GroupsByWarps       = floor(32 / 4)                             = 8  ← 线程/Warp槽
+GroupsByRegisters   = floor(65536 / (128×32))                   = 16 ← 寄存器池
+GroupsByShared      = floor(65536 / 16384)                      = 4  ← Shared池，最紧！
 
 第2步——取最小值：
-ResidentGroups = min(16, 8, 8, 16, 4) = 4   ← 卡在 Shared Memory
+ResidentGroups = min(16, 8, 16, 4) = 4   ← 卡在Shared Memory
 
 第3步——换算：
-ResidentWarps  = 4 组 × 4 Warp/组 = 16 Warp
+ResidentWarps  = 4组 × 4 Warp/组 = 16 Warp
 Occupancy      = 16 ÷ 32 = 50%
 
-→ GPR 和线程槽都充足，但 16KB groupshared 限制了此例的驻留数。</code></pre></div>
+→ 寄存器和Warp槽都有余量，但16KB groupshared限制了驻留数，线程/Warp槽只用了一半。</code></pre></div>
 
-<blockquote class="warning"><strong>瓶颈定位结论：</strong>案例 B 的 GPR（16组）和线程上限（8组）均有余量，但 Shared Memory 只允许 4 组同时驻留。如果 Shader 已经计算密集、设备内存访问很少，应优先砍掉或缩小 groupshared 来释放并行度。</blockquote>
+<blockquote class="warning"><strong>瓶颈定位结论：</strong>案例 B 的寄存器（16组余量）和 Warp 调度槽（8组余量）均有余量，但 Shared Memory 只允许 4 组同时驻留。如果 Shader 已经计算密集、设备内存访问很少，应优先砍掉或缩小 groupshared 来释放并行度。</blockquote>
 
-<h3 id="sec3-5">3.4 直接套用的通用公式</h3>
+### 3.4 直接套用的通用公式（四大独立硬约束） {#sec3-5}
+
 <pre><code>// ═══ 输入：你的 Shader 参数 ═══
 ThreadsPerGroup = Nx × Ny × Nz           // [numthreads] 声明的每组线程总数
 RegPerThread    = ?                       // 从最终目标 ISA/厂商分析器或 profiler 取得
 SharedPerGroup  = ?                       // Shader 中 groupshared 数组的字节数，0 表示未使用
 
 // ═══ 输出：Occupancy ═══
-WarpsPerGroup   = ceil(ThreadsPerGroup / 32)
+WarpsPerGroup    = ceil(ThreadsPerGroup / 32)     // 残量Warp也算一个
 
-GroupsByBlockLimit  = 16
-GroupsByThreads     = floor(1024 / ThreadsPerGroup)
-GroupsByWarps       = floor(32   / WarpsPerGroup)
-GroupsByRegisters   = floor(65536 / (ThreadsPerGroup × RegPerThread))   // 手算近似
-GroupsByShared      = SharedPerGroup == 0
-                    ? 16
-                    : floor(65536 / SharedPerGroup)
+// 四大独立硬约束，分别算能放几组
+GroupsByBlockLimit = 16                           // Block管理槽：同步屏障+状态表
+GroupsByWarps      = floor(32 / WarpsPerGroup)    // 线程/Warp槽：1024线程/SM = 32 Warp/SM（同一约束）
+GroupsByRegisters  = floor(65536 / (ThreadsPerGroup × RegPerThread))  // 寄存器池（手算近似）
+GroupsByShared     = (SharedPerGroup == 0)
+                   ? 9999                         // 未使用则不约束（返回大数，min会自动忽略）
+                   : floor(65536 / SharedPerGroup) // Shared池：64KB/SM
 
-ResidentGroups = min(GroupsByBlockLimit, GroupsByThreads, GroupsByWarps,
+// 取最紧的约束
+ResidentGroups = min(GroupsByBlockLimit, GroupsByWarps,
                      GroupsByRegisters, GroupsByShared)
-ResidentWarps  = min(32, ResidentGroups &amp;times; WarpsPerGroup)
-Occupancy      = ResidentWarps / 32</code></pre>
-</section>
+ResidentWarps  = ResidentGroups × WarpsPerGroup   // GroupsByWarps已保证 ≤32，无需再min
+Occupancy      = ResidentWarps / 32               // Turing最大常驻Warp = 32</code></pre>
 
-<!-- ═══════════ SEC 4 ═══════════ -->
-<section id="sec4">
-<h2>4. 内存与资源层级</h2>
+## 4. 内存与资源层级 {#sec4}
 
 <!-- DIAGRAM 6: 内存层级金字塔 -->
 <div class="gpu-diagram">
@@ -1136,7 +947,8 @@ Occupancy      = ResidentWarps / 32</code></pre>
   <div class="gpu-diagram-note">图中只表达相对层级；精确 cycle 数受指令、访问模式、缓存命中、竞争和具体 GPU 影响，D3D12 规范不承诺固定延迟。</div>
 </div>
 
-<h3>4.1 层级表</h3>
+### 4.1 层级表
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>层级</th><th>类型</th><th>可见范围</th><th>管理者</th><th>关键约束</th></tr></thead>
@@ -1150,7 +962,8 @@ Occupancy      = ResidentWarps / 32</code></pre>
 </table>
 </div>
 
-<h3>4.2 内存访问链路</h3>
+### 4.2 内存访问链路
+
 <div class="diagram-struct">
   <div class="ds-outer" style="border-color:var(--accent)">
     <span class="ds-outer-title">HLSL 可见对象</span>
@@ -1175,7 +988,8 @@ Occupancy      = ResidentWarps / 32</code></pre>
   </div>
 </div>
 
-<h3>4.3 各内存的 D3D12/HLSL 对应</h3>
+### 4.3 各内存的 D3D12/HLSL 对应
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>硬件内存</th><th>HLSL 声明 / 语义</th><th>D3D12 资源</th></tr></thead>
@@ -1190,9 +1004,10 @@ Occupancy      = ResidentWarps / 32</code></pre>
 </table>
 </div>
 
-<h3 id="sec4-4">4.4 groupshared 使用场景与决策指南</h3>
+### 4.4 groupshared 使用场景与决策指南 {#sec4-4}
 
-<h4>前置核心特性</h4>
+#### 前置核心特性
+
 <div class="table-wrap"><table><thead><tr><th>特性</th><th>含义</th></tr></thead><tbody>
 <tr><td><strong>位置</strong></td><td>SM 片上、程序显式管理的存储；访问代价通常低于片外内存，但受 Bank Conflict、同步、占用率和架构影响</td></tr>
 <tr><td><strong>作用域</strong></td><td>仅同一个 ThreadGroup 内所有线程可读可写，跨 Block 完全隔离</td></tr>
@@ -1201,7 +1016,7 @@ Occupancy      = ResidentWarps / 32</code></pre>
 <tr><td><strong>D3D12 硬上限</strong></td><td>单组 groupshared ≤ 32768 Byte (32 KB)；SM 物理池更大（Turing 64 KB），允许同时驻留多组</td></tr>
 </tbody></table></div>
 
-<h4>一、推荐使用 groupshared 的五类场景</h4>
+#### 一、推荐使用 groupshared 的五类场景
 
 <div class="card"><div class="card-title"><span class="badge badge-green">场景 1</span> 组内多线程重复读取同一块设备内存数据</div>
 <p><strong>问题：</strong>Block 内上百条线程反复访问 SRV/UAV 同一数组区域，每条线程都走设备内存链路，带宽和延迟高。</p>
@@ -1223,7 +1038,8 @@ Occupancy      = ResidentWarps / 32</code></pre>
 <div class="card"><div class="card-title"><span class="badge badge-green">场景 5</span> 统一缓存分支判定条件，减少全局重复读取</div>
 <p>同一 Block 内大量线程依赖同一个全局判定值做分支：把判定载入 groupshared，全组共用一份值，减少设备内存反复读取。</p></div>
 
-<h4>二、不推荐 / 禁用 groupshared 的场景</h4>
+#### 二、不推荐 / 禁用 groupshared 的场景
+
 <div class="table-wrap"><table><thead><tr><th>场景</th><th>原因</th><th>后果</th></tr></thead><tbody>
 <tr><td><strong>单线程独立运算，组内无数据共享</strong></td><td>线程全程独立计算，不和本组其他线程交互</td><td>白白占用 SM Shared 配额，减少常驻 Block/Warp，降低 Occupancy</td></tr>
 <tr><td><strong>单组 shared 过大，成为 SM 瓶颈</strong></td><td>例如本页 Occupancy 案例中进一步增大每组用量时</td><td>寄存器有余，但 shared 限制并行驻留</td></tr>
@@ -1231,34 +1047,41 @@ Occupancy      = ResidentWarps / 32</code></pre>
 <tr><td><strong>需要长久保存数据</strong></td><td>Block 执行结束 shared 直接清空，不保留任何内容</td><td>持久数据必须从 shared 拷贝到 UAV 资源</td></tr>
 </tbody></table></div>
 
-<h4>三、工程决策口诀</h4>
-<ol><li>同 Block 多线程<strong>重复读同一份设备数据</strong> → 开 shared</li>
-<li>同 Block 线程需要<strong>互相传值、合并统计</strong> → 开 shared</li>
-<li>线程各算各的，互不通信、不重复读资源 → 不用 shared</li>
-<li>开 shared 后 Occupancy 暴跌，且 Shader 计算密集、设备访问很少 → 删掉 shared</li></ol>
+#### 三、工程决策口诀
 
-<h4>四、代价权衡框架</h4>
+1. 同 Block 多线程**重复读同一份设备数据** → 开 shared
+2. 同 Block 线程需要**互相传值、合并统计** → 开 shared
+3. 线程各算各的，互不通信、不重复读资源 → 不用 shared
+4. 开 shared 后 Occupancy 暴跌，且 Shader 计算密集、设备访问很少 → 删掉 shared
+
+#### 四、代价权衡框架
+
 <div class="table-wrap"><table><thead><tr><th>用 shared 的收益</th><th>用 shared 的代价</th></tr></thead><tbody>
 <tr><td>大幅降低设备内存读写次数</td><td>占用 SM Shared 配额，减少可驻留 Block 数</td></tr>
 <tr><td>减少内存延迟</td><td>降低 Occupancy，减少可供调度器切换的备选 Warp</td></tr>
 <tr><td>替代昂贵的原子操作</td><td>如果组太大或 shared 太大，可能反而成为瓶颈</td></tr>
 </tbody></table></div>
-<p><strong>取舍原则：</strong></p>
-<ul><li>设备 IO 繁重 → 牺牲 Occupancy 开 shared，收益通常更高</li>
-<li>算术计算繁重、几乎无设备读写 → 优先舍弃 shared，拉高常驻 Warp 打满算力</li>
-<li>无法判断时：用 PIX / Nsight 对比两种版本的 GPU 耗时、吞吐和 Occupancy</li></ul>
 
-<h4>五、D3D12 硬性红线</h4>
+**取舍原则：**
+
+- 设备 IO 繁重 → 牺牲 Occupancy 开 shared，收益通常更高
+- 算术计算繁重、几乎无设备读写 → 优先舍弃 shared，拉高常驻 Warp 打满算力
+- 无法判断时：用 PIX / Nsight 对比两种版本的 GPU 耗时、吞吐和 Occupancy
+
+#### 五、D3D12 硬性红线
+
 <blockquote class="important">单个 ThreadGroup 的 groupshared 总大小 ≤ <strong>32768 字节 (32 KB)</strong>，超过直接编译报错。<br>硬件 SM 虽然整体拥有 64 KB 共享内存池，D3D12 对单组做了限制；多组可以共同占满 SM 物理池（Turing 上 2×32 KB = 满分）。</blockquote>
 
 <blockquote class="note" style="border-left-color:var(--accent);background:rgba(8,127,123,.05);margin-top:16px;">
 <strong>深入阅读：</strong><a href="./shared-memory.html" target="_blank" rel="noopener">GPU Shared Memory 详解 →</a>—— Bank 架构（32 Banks × 32bit）、冲突公式 gcd(S,32)、广播机制、AoS→SoA、二维数组 Padding 等工程优化方案。
 </blockquote>
 
-<h3 id="sec4-5">4.5 寄存器溢出（Register Spill）与编译限制</h3>
+### 4.5 寄存器溢出（Register Spill）与编译限制 {#sec4-5}
+
 <blockquote class="warning"><strong>Spill 是需要测量的候选瓶颈，不是唯一优先级。</strong>local-memory 访问可能命中缓存，也可能增加 DRAM 流量；降低 spill 还可能牺牲 occupancy、增加重算或拆分 pass。以目标 GPU 的实际耗时和动态内存流量判断。</blockquote>
 
-<h4>编译与运行边界</h4>
+#### 编译与运行边界
+
 <div class="table-wrap"><table>
 <thead><tr><th>场景</th><th>说明</th></tr></thead>
 <tbody>
@@ -1266,7 +1089,8 @@ Occupancy      = ResidentWarps / 32</code></pre>
 <tr><td><strong>运行时驻留</strong></td><td>运行时依据编译后的每 block 寄存器、shared memory、thread/warp 与 block 槽决定驻留数；不会为了达到某个计划 Warp 数动态 spill。若一个 block 的编译后资源需求无法在 SM 上容纳，启动才会资源失败。</td></tr>
 </tbody></table></div>
 
-<h4>Local Memory 的本质</h4>
+#### Local Memory 的本质
+
 <div class="table-wrap"><table>
 <thead><tr><th>属性</th><th>说明</th></tr></thead>
 <tbody>
@@ -1275,7 +1099,8 @@ Occupancy      = ResidentWarps / 32</code></pre>
 <tr><td><strong>缓存路径</strong></td><td>可经 L1 / L2；必须用动态 local load/store 和 DRAM bytes 判断实际代价</td></tr>
 </tbody></table></div>
 
-<h4>触发溢出的典型代码</h4>
+#### 触发溢出的典型代码
+
 <pre><code>// 危险：局部大数组
 float4 PSMain(PSInput input) : SV_TARGET
 {
@@ -1287,21 +1112,16 @@ float4 PSMain(PSInput input) : SV_TARGET
     return float4(sum, sum, sum, 1);
 }</code></pre>
 
-<h4>避免溢出的手段</h4>
-<ul>
-<li><strong>重写局部大数组</strong> — 常量索引的小对象更易标量化；若数据本来是全局输入，再考虑 <code>StructuredBuffer</code> / <code>ByteAddressBuffer</code>，不要为了“避免 spill”盲目增加设备内存访问</li>
-<li><strong>Compute Shader 中评估 groupshared</strong> — 适合组内复用，但占用 Shared 配额、需要显式同步，且不是寄存器的通用替代品</li>
-<li><strong>评估拆分复杂 Shader</strong> — Kernel/Pass fission 可缩短 live range，也会增加中间资源、调度和带宽成本</li>
-<li><strong>控制循环展开</strong> — 过度展开会增加临时变量，推高寄存器压力</li>
-</ul>
+#### 避免溢出的手段
+
+- **重写局部大数组** — 常量索引的小对象更易标量化；若数据本来是全局输入，再考虑 `StructuredBuffer` / `ByteAddressBuffer`，不要为了“避免 spill”盲目增加设备内存访问
+- **Compute Shader 中评估 groupshared** — 适合组内复用，但占用 Shared 配额、需要显式同步，且不是寄存器的通用替代品
+- **评估拆分复杂 Shader** — Kernel/Pass fission 可缩短 live range，也会增加中间资源、调度和带宽成本
+- **控制循环展开** — 过度展开会增加临时变量，推高寄存器压力
 
 <blockquote class="important"><strong>常见误区纠正：</strong>寄存器不够 <em>不会</em> 自动用 Shared Memory。Shared Memory 是独立的片上 SRAM，必须手动用 <code>groupshared</code> 声明，不会自动充当寄存器溢出的目标。溢出降级的目标是 <strong>Local Memory (显存)</strong>。</blockquote>
 
-</section>
-
-<!-- ═══════════ SEC 5 ═══════════ -->
-<section id="sec5">
-<h2>5. Warp 发散（Divergence）完整机制</h2>
+## 5. Warp 发散（Divergence）完整机制 {#sec5}
 
 <!-- DIAGRAM 4: Warp 发散示意图 -->
 <div class="gpu-diagram">
@@ -1353,8 +1173,10 @@ float4 PSMain(PSInput input) : SV_TARGET
   </div>
 </div>
 
-<h3>5.1 产生条件</h3>
+### 5.1 产生条件
+
 <blockquote class="important"><strong>同一个 Wave/Warp 内的活跃 Lane 采用不同控制流路径。</strong>分支可能被编译为跳转、谓词化或其他指令序列，所以最终成本要看编译结果与目标 GPU。</blockquote>
+
 <pre><code>// 发散示例
 if (WaveGetLaneIndex() < WaveGetLaneCount() / 2) {
     result = heavy_computation_A();
@@ -1362,14 +1184,14 @@ if (WaveGetLaneIndex() < WaveGetLaneCount() / 2) {
     result = heavy_computation_B();
 }</code></pre>
 
-<h3>5.2 性能上发生了什么</h3>
-<ol>
-<li>对某条路径发射指令时，只有采用该路径的 Lane 参与并产生有效结果。</li>
-<li>如果另一组 Lane 采用另一条路径，Warp 还需要执行那条被采用的路径。</li>
-<li>路径越长、活跃 Lane 比例越低，浪费通常越明显；短分支可能被谓词化，不能仅凭源码中的 <code>if</code> 判断代价。</li>
-</ol>
+### 5.2 性能上发生了什么
 
-<h3>5.3 不会产生发散的情况</h3>
+1. 对某条路径发射指令时，只有采用该路径的 Lane 参与并产生有效结果。
+2. 如果另一组 Lane 采用另一条路径，Warp 还需要执行那条被采用的路径。
+3. 路径越长、活跃 Lane 比例越低，浪费通常越明显；短分支可能被谓词化，不能仅凭源码中的 `if` 判断代价。
+
+### 5.3 不会产生发散的情况
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>情况</th><th>结论</th><th>原因</th></tr></thead>
@@ -1381,7 +1203,8 @@ if (WaveGetLaneIndex() < WaveGetLaneCount() / 2) {
 </table>
 </div>
 
-<h3>5.4 常见优化方向</h3>
+### 5.4 常见优化方向
+
 <div class="card">
 <div class="card-title"><span class="badge badge-green">方向一</span> 提高相邻工作的相似性</div>
 <p>在明确知道目标平台线程到 Warp 的映射时，可把走同一路径的数据尽量集中。要同时评估排序成本与内存访问局部性，不能一概称为“最优解”。</p>
@@ -1400,23 +1223,22 @@ float result = lerp(valueB, valueA, float(condition));</code></pre>
 <p>编译器可能已经把短分支谓词化。用算术替代后还要注意 NaN、异常值以及两侧表达式是否都会被求值，必须以反汇编和测量为准。</p>
 </div>
 
-<h3>5.5 Pixel Shader 中的 Warp Divergence</h3>
-<p>Pixel Shader 同样按 Wave 执行，但它没有 Compute Shader 的显式 ThreadGroup：</p>
-<ul>
-<li>在 NVIDIA Turing 上一个 Warp 有 32 Lane，但 Lane 可能对应像素调用、2x2 Quad 的 helper lane 等，不能简单写成“32 个可见像素”。</li>
-<li>光栅化 tile 不是隐式 ThreadGroup；Pixel Shader 没有 <code>groupshared</code> 和组屏障。</li>
-<li><code>discard</code>/<code>clip()</code>、覆盖率、三角形边缘及材质分支都可能降低活跃 Lane 比例。</li>
-</ul>
+### 5.5 Pixel Shader 中的 Warp Divergence
+
+Pixel Shader 同样按 Wave 执行，但它没有 Compute Shader 的显式 ThreadGroup：
+
+- 在 NVIDIA Turing 上一个 Warp 有 32 Lane，但 Lane 可能对应像素调用、2x2 Quad 的 helper lane 等，不能简单写成“32 个可见像素”。
+- 光栅化 tile 不是隐式 ThreadGroup；Pixel Shader 没有 `groupshared` 和组屏障。
+- `discard`/`clip()`、覆盖率、三角形边缘及材质分支都可能降低活跃 Lane 比例。
 
 <blockquote class="note" style="margin-top:20px;"><strong>GroupIndex 不是 Lane ID：</strong><code>SV_GroupIndex</code> 描述 ThreadGroup 内的位置；<code>WaveGetLaneIndex()</code> 描述当前 Wave 内的位置。两者属于不同层级，HLSL 可移植代码不能拿 <code>GroupIndex % 32</code> 冒充 Lane ID。针对 NVIDIA Turing 做性能分析时，官方 CUDA 模型确实把连续展平线程放进 32 线程 Warp，但正确性代码仍应使用 Wave Intrinsics 查询 Lane。</blockquote>
-</section>
 
-<!-- ═══════════ SEC 6 ═══════════ -->
-<section id="sec6">
-<h2>6. Wave Intrinsics（Shader Model 6.0+）</h2>
+## 6. Wave Intrinsics（Shader Model 6.0+） {#sec6}
+
 <blockquote class="note">Wave Intrinsics 是 HLSL 对“协同执行的一组 Lane”提供的可移植接口。NVIDIA 把本机执行组称为 Warp，但不要把 HLSL Wave 在所有设备上都写死为 32 Lane。</blockquote>
 
-<h3>6.1 基础查询</h3>
+### 6.1 基础查询
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>内置函数</th><th>返回值</th><th>说明</th></tr></thead>
@@ -1428,7 +1250,8 @@ float result = lerp(valueB, valueA, float(condition));</code></pre>
 </table>
 </div>
 
-<h3>6.2 数据共享</h3>
+### 6.2 数据共享
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>内置函数</th><th>说明</th></tr></thead>
@@ -1438,11 +1261,14 @@ float result = lerp(valueB, valueA, float(condition));</code></pre>
 </tbody>
 </table>
 </div>
+
 <pre><code>// 活跃 Lane 读取“索引最小的活跃 Lane”的 localValue
 uint baseValue = WaveReadLaneFirst(localValue);</code></pre>
 
-<h3>6.3 跨 Lane 归约（Reduction）</h3>
+### 6.3 跨 Lane 归约（Reduction）
+
 <blockquote class="note">Wave 归约通常能省去显式 <code>groupshared</code> 和组屏障，但 HLSL 不保证它一定编译成“单条机器指令”或固定延迟。收益应在目标 GPU 上测量。</blockquote>
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>内置函数</th><th>操作</th></tr></thead>
@@ -1459,7 +1285,8 @@ uint baseValue = WaveReadLaneFirst(localValue);</code></pre>
 </table>
 </div>
 
-<h3>6.4 前缀和（Prefix Sum）</h3>
+### 6.4 前缀和（Prefix Sum）
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>内置函数</th><th>说明</th></tr></thead>
@@ -1470,6 +1297,7 @@ uint baseValue = WaveReadLaneFirst(localValue);</code></pre>
 </tbody>
 </table>
 </div>
+
 <pre><code>// 示例：每个 Wave 只做一次全局原子加，然后紧凑写出 emit=true 的元素
 bool emit = ShouldEmit(value);
 uint emitCount = WaveActiveCountBits(emit);
@@ -1488,7 +1316,8 @@ if (emit)
     Output[waveBase + localOffset] = value;
 }</code></pre>
 
-<h3>6.5 投票（Ballot / Vote）</h3>
+### 6.5 投票（Ballot / Vote）
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>内置函数</th><th>说明</th></tr></thead>
@@ -1501,7 +1330,8 @@ if (emit)
 </table>
 </div>
 
-<h3>6.6 Wave 大小与可移植性</h3>
+### 6.6 Wave 大小与可移植性
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>场景</th><th>正确做法</th></tr></thead>
@@ -1512,6 +1342,7 @@ if (emit)
 </tbody>
 </table>
 </div>
+
 <pre><code>// 跨厂商安全写法：使用 WaveGetLaneCount() 动态适配
 uint laneCount = WaveGetLaneCount();
 
@@ -1519,14 +1350,13 @@ uint laneCount = WaveGetLaneCount();
 [WaveSize(32)]
 [numthreads(128, 1, 1)]
 void CSMain(...) { /* ... */ }</code></pre>
+
 <blockquote class="important">多数 Wave 操作针对当前活跃 Lane。提前 <code>return</code>、控制流发散、helper lane 和不完整 Wave 都会影响参与集合；不要默认 Lane 0 一定活跃，也不要默认整个 ThreadGroup 在同一个 Wave 中。</blockquote>
-</section>
 
-<!-- ═══════════ SEC 7 ═══════════ -->
-<section id="sec7">
-<h2>7. D3D12 API 完整映射</h2>
+## 7. D3D12 API 完整映射 {#sec7}
 
-<h3>7.1 Compute Shader 系统值</h3>
+### 7.1 Compute Shader 系统值
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>系统值</th><th>维度</th><th>语义</th><th>所属层级</th></tr></thead>
@@ -1539,7 +1369,8 @@ void CSMain(...) { /* ... */ }</code></pre>
 </table>
 </div>
 
-<h3>7.2 C++ 侧资源状态与依赖</h3>
+### 7.2 C++ 侧资源状态与依赖
+
 <pre><code>// 资源此前作为 SRV 读取，现在要作为 UAV 写入：先做状态转换
 D3D12_RESOURCE_BARRIER barrier = {};
 barrier.Type  = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -1568,9 +1399,11 @@ D3D12_RESOURCE_BARRIER uavBarrier = {};
 uavBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
 uavBarrier.UAV.pResource = uavResource;
 cmdList->ResourceBarrier(1, &uavBarrier);</code></pre>
+
 <blockquote class="note">不需要把 UAV barrier 和同一资源的后续状态转换机械地叠加。先确定后续用法和真实数据依赖，再选择对应 barrier；无依赖的 Dispatch 保留并行机会。</blockquote>
 
-<h3>7.3 Shader 侧标准模板</h3>
+### 7.3 Shader 侧标准模板
+
 <pre><code>// 输入
 StructuredBuffer&lt;MyInput&gt;   InputBuffer   : register(t0);
 cbuffer DispatchParams      : register(b0) { uint TotalCount; };
@@ -1591,7 +1424,8 @@ void CSMain(uint3 tid : SV_DispatchThreadID)
     OutputBuffer[tid.x] = output;
 }</code></pre>
 
-<h3>7.4 ThreadGroup 内同步</h3>
+### 7.4 ThreadGroup 内同步
+
 <pre><code>groupshared uint sharedData[64];
 
 [numthreads(64, 1, 1)]
@@ -1603,12 +1437,11 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID)
 
     uint neighborValue = sharedData[(gtid.x + 1) % 64];  // 安全读取
 }</code></pre>
-<blockquote class="note"><code>GroupMemoryBarrierWithGroupSync()</code> 等待组内线程都到达调用点，并完成此前的组共享内存访问。该调用位于线程组内发散分支时，行为未定义；因此所有未退出且需要参与的线程必须以一致控制流到达屏障。</blockquote>
-</section>
 
-<!-- ═══════════ SEC 8 ═══════════ -->
-<section id="sec8">
-<h2>8. Compute Pass 完整执行流程</h2>
+<blockquote class="note"><code>GroupMemoryBarrierWithGroupSync()</code> 等待组内线程都到达调用点，并完成此前的组共享内存访问。该调用位于线程组内发散分支时，行为未定义；因此所有未退出且需要参与的线程必须以一致控制流到达屏障。</blockquote>
+
+## 8. Compute Pass 完整执行流程 {#sec8}
+
 <blockquote class="important">硬件-软件全链路时序</blockquote>
 
 <div class="gpu-diagram">
@@ -1647,13 +1480,11 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID)
 </div>
 
 <blockquote class="important"><strong>两种“顺序”不要混淆：</strong>CPU 录制/提交命令通常不会等待 Shader 完成；GPU 上相邻 Dispatch 也不应被理解为天然的全局完成屏障。Microsoft 明确说明，相邻 Compute Dispatch 在没有相应 UAV barrier 时可以并行执行。只要后续工作读取前一 Dispatch 的写入结果，就必须用正确的资源状态转换、UAV barrier 或更高层同步表达依赖。</blockquote>
-</section>
 
-<!-- ═══════════ SEC 9 ═══════════ -->
-<section id="sec9">
-<h2>9. 工程规范与调优原则</h2>
+## 9. 工程规范与调优原则 {#sec9}
 
-<h3>9.1 numthreads 选型</h3>
+### 9.1 numthreads 选型
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>原则</th><th>说明</th></tr></thead>
@@ -1667,7 +1498,8 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID)
 </table>
 </div>
 
-<h3>9.2 Dispatch ThreadGroup 数量计算</h3>
+### 9.2 Dispatch ThreadGroup 数量计算
+
 <pre><code>#define DIV_UP(a, b) (((a) + (b) - 1) / (b))
 
 uint32_t totalWorkItems = clusterCount;
@@ -1676,16 +1508,19 @@ uint32_t groupCount = DIV_UP(totalWorkItems, threadsPerGroup);
 
 cmdList->Dispatch(groupCount, 1, 1);</code></pre>
 
-<h3>9.3 向上取整 Dispatch 时做越界判断</h3>
+### 9.3 向上取整 Dispatch 时做越界判断
+
 <pre><code>[numthreads(64, 1, 1)]
 void CSMain(uint3 tid : SV_DispatchThreadID)
 {
     if (tid.x >= TotalCount) return;
     // ...
 }</code></pre>
-<p>当工作数量不是组大小的整数倍时，最后一组会包含超出数据范围的线程，必须阻止它们访问越界资源。若 Dispatch 尺寸本来就与有效域完全匹配，则无需凭空增加检查。</p>
 
-<h3>9.4 降低寄存器压力</h3>
+当工作数量不是组大小的整数倍时，最后一组会包含超出数据范围的线程，必须阻止它们访问越界资源。若 Dispatch 尺寸本来就与有效域完全匹配，则无需凭空增加检查。
+
+### 9.4 降低寄存器压力
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>候选方法</th><th>注意事项</th></tr></thead>
@@ -1697,39 +1532,44 @@ void CSMain(uint3 tid : SV_DispatchThreadID)
 </tbody>
 </table>
 </div>
+
 <blockquote class="important"><strong>阈值效应：</strong>寄存器按硬件粒度分配，多一个源码变量不等于 Occupancy 立刻下降。只有编译后的分配跨过某个资源阈值时，常驻组/Warp 数才会阶梯式变化。</blockquote>
 
-<h3>9.5 内存访问模式优化</h3>
-<h4>合并访问（Coalesced Access）</h4>
+### 9.5 内存访问模式优化
+
+#### 合并访问（Coalesced Access）
+
 <pre><code>// 常见好模式：相邻 Lane 访问相邻元素
 Output[tid.x] = value;     // 合并为少量显存事务
 
 // 跨步访问可能增加内存事务；具体代价取决于元素大小、stride 和缓存行
 Output[tid.x * STRIDE] = value;</code></pre>
 
-<h4>避免 Bank Conflict（groupshared）</h4>
+#### 避免 Bank Conflict（groupshared）
+
 <pre><code>// Turing Shared Memory 有 32 个 Bank，连续 32-bit 字映射到连续 Bank。
 groupshared uint data[64];
 
 uint a = data[SV_GroupIndex];       // 相邻 Lane 通常落在不同 Bank
 uint b = data[SV_GroupIndex * 2];   // 一个 Warp 中可能形成 2-way conflict
 uint c = data[0];                   // 同一地址可走 broadcast，不应写成普通 conflict</code></pre>
-<p>Bank Conflict 指同一事务中多个 Lane 访问同一 Bank 的不同地址，需要拆分服务。padding 是否有效要结合真实索引公式计算。</p>
 
-<h3>9.6 原子操作优化</h3>
+Bank Conflict 指同一事务中多个 Lane 访问同一 Bank 的不同地址，需要拆分服务。padding 是否有效要结合真实索引公式计算。
+
+### 9.6 原子操作优化
+
 <pre><code>// 大量线程 InterlockedAdd 同一个地址，可能形成热点
 InterlockedAdd(counter, 1);
 
 // 常见优化：先做 Wave 或 ThreadGroup 归约/前缀计数，
 // 再由每个 Wave/Group 做一次原子操作。完整可用示例见 §6.4。</code></pre>
 
-<h3>9.7 负载均衡</h3>
-<p>1D、2D、3D 只是坐标表达，单纯把 2D Dispatch 展平成 1D 不会自动解决负载不均。真正要看的是每个 ThreadGroup 的工作量分布、是否存在少数长尾组，以及数据布局是否允许用队列、压缩列表或更细粒度工作分配改善平衡。</p>
-</section>
+### 9.7 负载均衡
 
-<!-- ═══════════ SEC 10 ═══════════ -->
-<section id="sec10">
-<h2>10. 可以直接依赖的结论</h2>
+1D、2D、3D 只是坐标表达，单纯把 2D Dispatch 展平成 1D 不会自动解决负载不均。真正要看的是每个 ThreadGroup 的工作量分布、是否存在少数长尾组，以及数据布局是否允许用队列、压缩列表或更细粒度工作分配改善平衡。
+
+## 10. 可以直接依赖的结论 {#sec10}
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>#</th><th>结论</th></tr></thead>
@@ -1741,17 +1581,15 @@ InterlockedAdd(counter, 1);
 <tr><td>5</td><td><code>groupshared</code> 是每组独立实例；组屏障只同步当前 ThreadGroup。</td></tr>
 <tr><td>6</td><td>普通 Dispatch 的不同 ThreadGroup 没有执行顺序保证，不能直接等待彼此。</td></tr>
 <tr><td>7</td><td>HLSL Wave 大小应查询；NVIDIA Turing 的具体 Warp 大小是 32。</td></tr>
-<tr><td>8</td><td>Turing 最多常驻 32 Warp/SM、1024 Thread/SM、16 Block/SM，Occupancy 还受寄存器和 Shared Memory 限制。</td></tr>
+<tr><td>8</td><td>Turing 最多常驻 32 Warp/SM（=1024 Thread/SM，同一 lane 槽）、16 Block/SM，Occupancy 还受寄存器和 Shared Memory 限制。</td></tr>
 <tr><td>9</td><td>控制流发散是同一 Wave/Warp 内 Lane 采用不同路径；具体成本取决于生成指令与路径长度。</td></tr>
 <tr><td>10</td><td>相邻 Dispatch 不构成隐式全局完成屏障；有数据依赖时必须使用正确的资源状态与 barrier。</td></tr>
 </tbody>
 </table>
 </div>
-</section>
 
-<!-- ═══════════ SEC 11 ═══════════ -->
-<section id="sec11">
-<h2>11. Compute Shader 限制速查</h2>
+## 11. Compute Shader 限制速查 {#sec11}
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>限制项</th><th>值</th><th>来源</th></tr></thead>
@@ -1765,11 +1603,9 @@ InterlockedAdd(counter, 1);
 </tbody>
 </table>
 </div>
-</section>
 
-<!-- ═══════════ SEC 12 ═══════════ -->
-<section id="sec12">
-<h2>12. 常见错误对照表</h2>
+## 12. 常见错误对照表 {#sec12}
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>错误认知</th><th>正确结论</th></tr></thead>
@@ -1787,13 +1623,11 @@ InterlockedAdd(counter, 1);
 </tbody>
 </table>
 </div>
-</section>
 
-<!-- ═══════════ SEC 13 ═══════════ -->
-<section id="sec13">
-<h2>13. 快速参考卡</h2>
+## 13. 快速参考卡 {#sec13}
 
-<h3>numthreads 候选（Turing 1D 示例）</h3>
+### numthreads 候选（Turing 1D 示例）
+
 <div class="diagram-struct">
   <div class="ds-outer" style="border-color:var(--accent)">
     <span class="ds-outer-title">numthreads 候选（Turing 1D 示例）</span>
@@ -1824,7 +1658,8 @@ InterlockedAdd(counter, 1);
   </div>
 </div>
 
-<h3>Occupancy 快速诊断</h3>
+### Occupancy 快速诊断
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>症状</th><th>可能原因</th><th>工具检查</th></tr></thead>
@@ -1837,27 +1672,28 @@ InterlockedAdd(counter, 1);
 </table>
 </div>
 
-<h3>关键公式速查</h3>
+### 关键公式速查
+
 <div class="card">
-<pre><code>ThreadsPerGroup = Nx &times; Ny &times; Nz
+<pre><code>ThreadsPerGroup = Nx &times; Ny &times; Nz                        // 线程/组
 DispatchID3D    = GroupID3D * uint3(Nx, Ny, Nz) + GroupThreadID3D
 GroupIndex      = localZ * Nx * Ny + localY * Nx + localX
 
 // 仅一维任务：
-GroupCountX     = ceil(TotalWorkItems / ThreadsPerGroup)
+GroupCountX     = ceil(TotalWorkItems / ThreadsPerGroup)      // 组
 
-// Turing：
-WarpsPerGroup   = ceil(ThreadsPerGroup / 32)
-ResidentGroups  = min(block约束, thread约束, warp约束, register约束, shared约束)
-Occupancy       = min(32, ResidentGroups * WarpsPerGroup) / 32</code></pre>
+// Turing（四大独立硬约束取最小 → 组/SM）：
+WarpsPerGroup   = ceil(ThreadsPerGroup / 32)                  // Warp/组
+ResidentGroups  = min( Block槽16, 线程/Warp槽32(=1024线程),
+                       寄存器池65536 GPR, Shared池64KB )       // 组/SM
+Occupancy       = ResidentGroups &times; WarpsPerGroup / 32
+                = (组/SM &times; Warp/组) &divide; 32 Warp/SM = 无单位比率</code></pre>
 </div>
 
-</section>
+## 14. 官方依据与修订记录 {#sec14}
 
-<!-- ═══════════ SEC 14 ═══════════ -->
-<section id="sec14">
-<h2>14. 官方依据与修订记录</h2>
-<p>以下来源均为 API/语言规范或硬件厂商官方文档。正文中的“规范保证”与“Turing 实现”按这些来源分开表述。</p>
+以下来源均为 API/语言规范或硬件厂商官方文档。正文中的“规范保证”与“Turing 实现”按这些来源分开表述。
+
 <div class="table-wrap">
 <table>
 <thead><tr><th>修订主题</th><th>采用的依据</th><th>支持的关键结论</th></tr></thead>
@@ -1875,38 +1711,5 @@ Occupancy       = min(32, ResidentGroups * WarpsPerGroup) / 32</code></pre>
 </tbody>
 </table>
 </div>
-<blockquote class="note"><strong>本次主要修正：</strong>Turing 64→32 Warp/SM；补齐 Occupancy 的 block/thread/warp/register/shared 五类约束；修正三维全局展平公式；区分 GroupIndex 与 Lane ID；移除 D3D12/Turing 主链路中不适用的 CUDA Hopper Cluster；修正 Independent Thread Scheduling、Pixel Shader、Wave、Barrier、Bank Conflict、工具范围及固定延迟数字等错误或过度绝对化表述。</blockquote>
-</section>
 
-</main>
-
-<!-- ═══════════ JS: 侧边栏滚动高亮 ═══════════ -->
-<script>
-(function(){
-  const nav = document.querySelectorAll('.sidebar nav a');
-  const sections = [];
-  nav.forEach(a => {
-    const id = a.getAttribute('href').slice(1);
-    const el = document.getElementById(id);
-    if (el) sections.push({ id, el, link: a });
-  });
-
-  function highlight() {
-    let current = '';
-    const top = window.scrollY + 100;
-    for (let i = sections.length - 1; i >= 0; i--) {
-      if (sections[i].el.offsetTop <= top) { current = sections[i].id; break; }
-    }
-    nav.forEach(a => {
-      const id = a.getAttribute('href').slice(1);
-      a.classList.toggle('active', id === current);
-    });
-  }
-
-  window.addEventListener('scroll', highlight, { passive: true });
-  highlight();
-})();
-</script>
-
-</body>
-</html>
+<blockquote class="note"><strong>本次主要修正：</strong>Turing 64→32 Warp/SM；补齐 Occupancy 的<strong>四大独立硬约束</strong>（Block管理槽 16 个、线程/Warp槽 1024线程=32Warp、寄存器 65536、Shared Memory 64KB）——其中「1024 线程/SM」与「32 Warp/SM」是<strong>同一 lane 槽容量的两种单位，不是两个独立约束</strong>，计算必须用 Warp 粒度（残量 Warp 也占满 32-lane 槽）；修正三维全局展平公式；区分 GroupIndex 与 Lane ID；移除 D3D12/Turing 主链路中不适用的 CUDA Hopper Cluster；修正 Independent Thread Scheduling、Pixel Shader、Wave、Barrier、Bank Conflict、工具范围及固定延迟数字等错误或过度绝对化表述。</blockquote>

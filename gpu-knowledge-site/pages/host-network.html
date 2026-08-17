@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -176,9 +176,9 @@ tr:hover{background:rgba(8,127,123,.04)}
   .topo-link-line{width:2px;height:30px}
 }
 </style>
-<link rel="stylesheet" href="./styles.css">
-<script src="./site-data.js" defer></script>
-<script src="./site.js" defer></script>
+<link rel="stylesheet" href="../styles.css">
+<script src="../site-data.js" defer></script>
+<script src="../site.js" defer></script>
 </head>
 <body>
 
@@ -236,9 +236,9 @@ tr:hover{background:rgba(8,127,123,.04)}
   <div class="bw-row"><div class="bw-label">NVLink 3 (A100)</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-nvlink" style="width:33.3%">600 GB/s/GPU 双向聚合</div></div></div>
   <div class="bw-row"><div class="bw-label">NVLink 4 (H100)</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-nvlink" style="width:50%">900 GB/s/GPU 双向聚合</div></div></div>
   <div class="bw-row"><div class="bw-label">NVLink 5 (B100/B200)</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-nvlink" style="width:100%">1800 GB/s/GPU 双向聚合</div></div></div>
-  <div class="bw-row"><div class="bw-label">NVLink-C2C (GH200)</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-c2c" style="width:25%">450 GB/s 单向</div></div></div>
-  <div class="bw-row"><div class="bw-label">InfiniBand NDR400</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-ib" style="width:3%">50 GB/s/port 单向线速</div></div></div>
-  <div class="bw-row"><div class="bw-label">InfiniBand NDR (4×)</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-ib" style="width:11.1%">200 GB/s 单向线速</div></div></div>
+  <div class="bw-row"><div class="bw-label">NVLink-C2C (GH200) 900 GB/s 双向</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-c2c" style="width:50%">900 GB/s 双向聚合</div></div></div>
+  <div class="bw-row"><div class="bw-label">InfiniBand NDR400</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-ib" style="width:3%">50 GB/s/port 单向原始线速（未扣 64b/66b 编码）</div></div></div>
+  <div class="bw-row"><div class="bw-label">NDR ×4 ports</div><div class="bw-bar-wrap"><div class="bw-bar bw-bar-ib" style="width:11.1%">4×50 GB/s 单向线速</div></div></div>
 </div>
 <blockquote class="note">图中同时存在“单链路单向”和“每 GPU 双向聚合”口径，只用于量级感知，不能直接当作应用吞吐比较。协议开销、拓扑、peer 数、消息大小和并发都会降低有效带宽。</blockquote>
 
@@ -258,7 +258,7 @@ tr:hover{background:rgba(8,127,123,.04)}
 
 <div class="card">
 <div class="card-title"><span class="badge badge-yellow">关键瓶颈</span> PCIe 带宽 vs GPU 计算吞吐</div>
-<p>以 H100 SXM 的约 <strong>3.35 TB/s</strong> 标称 HBM 带宽和 PCIe 5.0 ×16 的约 <strong>64 GB/s</strong> 单向理论 payload 量级相比，纸面比值约为 52。两者不是相同访问层级，且应用可达比例不同；这个比较只说明 Host 链路通常远窄于本地显存，不是传输时间的直接换算。</p>
+<p>以 H100 SXM 的约 <strong>3350 GB/s</strong> 标称 HBM 带宽和 PCIe 5.0 ×16 的约 <strong>64 GB/s</strong> 单向理论 payload 量级相比，纸面比值约为 52。两者不是相同访问层级，且应用可达比例不同；这个比较只说明 Host 链路通常远窄于本地显存，不是传输时间的直接换算。</p>
 <ul>
   <li>频繁搬运大块数据的离散 GPU 路径容易受 PCIe 带宽、延迟或同步限制；少量控制数据则可能由延迟主导。</li>
   <li>训练/渲染通常尽量提高设备侧驻留与复用，但容量、流送、检查点和 CPU 处理仍可能需要传输。</li>
@@ -363,7 +363,7 @@ tr:hover{background:rgba(8,127,123,.04)}
         <span class="ds-block-detail">Hopper GPU<br>HBM 容量按 GH200 配置</span>
       </div>
     </div>
-    <div style="text-align:center;padding:4px;color:#8ca0a6">▼ NVLink 4 (900 GB/s) ▼</div>
+    <div style="text-align:center;padding:4px;color:#8ca0a6">▼ NVLink 4（900 GB/s 双向聚合） ▼</div>
     <div class="ds-row">
       <div class="ds-block" style="text-align:center;flex:1;background:#f5f7f6">
         <span class="ds-block-title">其他 GPU / NVSwitch</span>

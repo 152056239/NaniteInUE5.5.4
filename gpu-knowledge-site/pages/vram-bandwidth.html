@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -149,9 +149,9 @@ tr:hover{background:rgba(8,127,123,.04)}
   .main{margin-left:0;width:100%;max-width:100%;min-width:0;padding:24px 20px 60px}
 }
 </style>
-<link rel="stylesheet" href="./styles.css">
-<script src="./site-data.js" defer></script>
-<script src="./site.js" defer></script>
+<link rel="stylesheet" href="../styles.css">
+<script src="../site-data.js" defer></script>
+<script src="../site.js" defer></script>
 </head>
 <body>
 
@@ -242,7 +242,7 @@ tr:hover{background:rgba(8,127,123,.04)}
 
 <div class="formula-box" style="border-color:var(--purple);">
   <div class="eq-label">等效速率公式（数据手册常用写法）</div>
-  <div class="eq">BW = effective_data_rate &times; bus_width ÷ 8</div>
+  <div class="eq">BW [GB/s] = effective_data_rate [Gbps] &times; bus_width [bit] ÷ 8 [bit/Byte]</div>
   <div style="margin-top:8px;font-size:.82em;color:var(--text-muted)">
     使用数据手册给出的等效数据率时直接乘总线位宽并除以 8；不要再按某种信号编码额外乘倍数。ECC、协议和实际访问效率另行核算。
   </div>
@@ -342,6 +342,7 @@ tr:hover{background:rgba(8,127,123,.04)}
 <tr><td>BC3 × 8</td><td>8 B</td><td>~66 MB/frame</td><td><span class="badge badge-green">~4.0 GB/s</span></td></tr>
 <tr><td>BC7 × 8</td><td>8 B</td><td>~66 MB/frame</td><td><span class="badge badge-green">~4.0 GB/s</span></td></tr>
 </tbody></table></div>
+<p style="margin-top:10px;"><strong>注：</strong>上表基准分辨率为 3840×2160（4K），数值采用十进制 MB（1 MB = 10<sup>6</sup> B），与本文纹理格式表中的 MiB（1 MiB = 2<sup>20</sup> B）口径不同。</p>
 <p style="margin-top:10px;"><strong>结论：</strong>BC3/BC7 的存储 bpp 是 RGBA8 的四分之一，但实际 DRAM bytes 不保证恰好降到四分之一。格式选择需同时验证质量、采样吞吐、Cache reuse 和整帧总流量。</p>
 </div>
 
@@ -416,7 +417,7 @@ tr:hover{background:rgba(8,127,123,.04)}
 </table></div>
 
 <blockquote class="note">
-<strong>容量 sweep 只是直觉：</strong><code>capacity / peak bandwidth</code> 给出读取等同于全部容量字节数的理论下界，不代表真实模型每 token 一定访问全部已分配显存。HBM 的主要优势是更高绝对容量和带宽；成本、功耗、软件与互连能力也必须一起考虑。
+<strong>容量 sweep 只是直觉：</strong><code>capacity / peak bandwidth</code> 给出读取等同于全部容量字节数的理论下界，不代表真实模型每 token 一定访问全部已分配显存。HBM 的主要优势是更高绝对容量和带宽；成本、功耗、软件与互连能力也必须一起考虑。<br><strong>单位口径：</strong>表中 sweep 时间的容量按十进制 GB 近似（非 GiB），实际 GiB 容量除以同一带宽结果会约大 7%。
 </blockquote>
 
 <h3 id="s3-2">3.2 Batch Size × 带宽约束 — 为什么显存没满就跑不动</h3>
@@ -642,7 +643,7 @@ ZeRO/FSDP、offload、低精度优化器或 PEFT 会改变账本。</code></pre>
 <tbody>
 <tr><td>RTX 4090 带宽</td><td>1008 GB/s</td><td>21 Gbps/pin &times; 384-bit / 8</td></tr>
 <tr><td>RTX 5090 带宽</td><td>1792 GB/s</td><td>28 Gbps/pin &times; 512-bit / 8 (GDDR7)</td></tr>
-<tr><td>H100 SXM 带宽</td><td>约 3.35 TB/s</td><td>采用 NVIDIA 当前产品页的整卡口径；不同形态需分开查</td></tr>
+<tr><td>H100 SXM 带宽</td><td>约 3350 GB/s</td><td>采用 NVIDIA 当前产品页的整卡口径；不同形态需分开查</td></tr>
 <tr><td>B200 带宽</td><td>最高 8000 GB/s</td><td>当前 NVIDIA HGX B200 规格；具体 GPU 容量为 180 GB</td></tr>
 <tr><td>NVSwitch (H100)</td><td>900 GB/s / GPU</td><td>8 GPU 全互联 (DGX H100)</td></tr>
 <tr><td>BC7 压缩比 (vs RGBA8)</td><td>4:1</td><td>8 bpp vs 32 bpp</td></tr>

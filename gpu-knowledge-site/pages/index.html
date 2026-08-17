@@ -105,6 +105,25 @@
       text-decoration: none;
     }
     .nav a:hover, .nav a.active { color: var(--teal); background: var(--teal-soft); }
+    .nav-layer {
+      flex: 0 0 auto;
+      align-self: center;
+      margin: 0 2px 0 6px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      color: #fff;
+      background: #7b8b91;
+      font-size: .66rem;
+      font-weight: 850;
+      letter-spacing: .04em;
+      white-space: nowrap;
+    }
+    .nav-layer[data-layer="L1"] { background: var(--coral); }
+    .nav-layer[data-layer="L2"] { background: var(--amber); }
+    .nav-layer[data-layer="L3"] { background: var(--teal); }
+    .nav-layer[data-layer="L4"] { background: var(--blue); }
+    .nav-layer[data-layer="L5"] { background: var(--violet); }
+    .nav-layer[data-layer="L6"] { background: #596970; }
 
     .band { border-bottom: 1px solid var(--line); background: var(--white); }
     .band:nth-of-type(even) { background: var(--paper); }
@@ -924,6 +943,74 @@
       color: var(--muted);
       font-size: 0.78rem;
     }
+
+    /* ── 知识体系分层总览 ── */
+    .layer-tower { display: flex; flex-direction: column; gap: 10px; margin-top: 26px; }
+    .layer-row {
+      display: grid;
+      grid-template-columns: 72px minmax(0, 1fr);
+      gap: 16px;
+      align-items: center;
+      padding: 13px 18px;
+      border: 1px solid var(--line);
+      border-left: 5px solid var(--teal);
+      border-radius: var(--radius);
+      background: var(--white);
+      transition: transform .15s, box-shadow .15s;
+    }
+    .layer-row:hover { transform: translateX(4px); box-shadow: 0 2px 12px rgba(0,0,0,.06); }
+    .layer-row:nth-child(1) { border-left-color: var(--green); }
+    .layer-row:nth-child(2) { border-left-color: var(--coral); }
+    .layer-row:nth-child(3) { border-left-color: var(--amber); }
+    .layer-row:nth-child(4) { border-left-color: var(--teal); }
+    .layer-row:nth-child(5) { border-left-color: var(--blue); }
+    .layer-row:nth-child(6) { border-left-color: var(--violet); }
+    .layer-row:nth-child(7) { border-left-color: #596970; }
+    .layer-row .layer-id { font-size: 1.15rem; font-weight: 850; color: var(--teal); }
+    .layer-row:nth-child(1) .layer-id { color: var(--green); }
+    .layer-row:nth-child(2) .layer-id { color: var(--coral); }
+    .layer-row:nth-child(3) .layer-id { color: var(--amber); }
+    .layer-row:nth-child(4) .layer-id { color: var(--teal); }
+    .layer-row:nth-child(5) .layer-id { color: var(--blue); }
+    .layer-row:nth-child(6) .layer-id { color: var(--violet); }
+    .layer-row:nth-child(7) .layer-id { color: #596970; }
+    .layer-row .layer-title { font-size: .98rem; font-weight: 800; }
+    .layer-row .layer-desc { margin: 1px 0 0; color: var(--muted); font-size: .79rem; }
+    .layer-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .layer-chips a {
+      padding: 4px 10px;
+      border: 1px solid #adbec3;
+      border-radius: 5px;
+      background: #fff;
+      color: #17242b;
+      font-size: .74rem;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .layer-chips a:hover { border-color: var(--teal); color: var(--teal); }
+
+    /* ── Guides 按层分组 ── */
+    .guide-layers { display: flex; flex-direction: column; gap: 34px; margin-top: 28px; }
+    .guide-layer-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .guide-layer-head .layer-badge {
+      flex: 0 0 auto;
+      min-width: 34px;
+      padding: 3px 8px;
+      border-radius: 5px;
+      text-align: center;
+      font-size: .78rem;
+      font-weight: 850;
+      color: #fff;
+      background: var(--teal);
+    }
+    .guide-layer-head h3 { margin: 0; font-size: 1.02rem; }
+    .guide-layer-head p { margin: 2px 0 0; color: var(--muted); font-size: .8rem; }
+    .guide-layer-head .layer-badge[data-layer="L1"] { background: var(--coral); }
+    .guide-layer-head .layer-badge[data-layer="L2"] { background: var(--amber); }
+    .guide-layer-head .layer-badge[data-layer="L3"] { background: var(--teal); }
+    .guide-layer-head .layer-badge[data-layer="L4"] { background: var(--blue); }
+    .guide-layer-head .layer-badge[data-layer="L5"] { background: var(--violet); }
+    .guide-layer-head .layer-badge[data-layer="L6"] { background: #596970; }
     @media (max-width: 1050px) {
       .intro-grid, .arch-layout, .roofline-layout { grid-template-columns: 1fr; }
       .journey { grid-template-columns: repeat(4, 1fr); }
@@ -1017,9 +1104,9 @@
       * { transition: none !important; }
     }
   </style>
-<link rel="stylesheet" href="./styles.css">
-<script src="./site-data.js" defer></script>
-<script src="./site.js" defer></script>
+<link rel="stylesheet" href="../styles.css">
+<script src="../site-data.js" defer></script>
+<script src="../site.js" defer></script>
 </head>
 <body>
   <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
@@ -1030,15 +1117,23 @@
         <span>渲染 × 通用计算 × AI · 事实修订版 2026.08</span>
       </div>
       <nav class="nav" aria-label="章节导航">
-        <a href="#map">总地图</a>
+        <a href="#layers">总地图</a>
+        <a href="#map">端到端路径</a>
         <a href="#history">演进</a>
-        <a href="#nvidia-arch">NVIDIA 代际</a>
-        <a href="#hardware">硬件</a>
-        <a href="#threads">线程</a>
+        <span class="nav-layer" data-layer="L1">L1 应用</span>
         <a href="#rendering">渲染</a>
         <a href="#ai">AI</a>
-        <a href="#memory">内存</a>
+        <span class="nav-layer" data-layer="L2">L2 编程</span>
+        <a href="#threads">线程</a>
+        <span class="nav-layer" data-layer="L3">L3 编译</span>
         <a href="#performance">性能</a>
+        <span class="nav-layer" data-layer="L4">L4 执行</span>
+        <a href="#hardware">硬件</a>
+        <a href="#nvidia-arch">NVIDIA 代际</a>
+        <span class="nav-layer" data-layer="L5">L5 存储</span>
+        <a href="#memory">内存层级</a>
+        <span class="nav-layer" data-layer="L6">L6 系统</span>
+        <a href="./host-network.html">主机互连</a>
         <a href="#guides">专题</a>
         <a href="./gcn-rdna.html">AMD 架构</a>
         <a href="#corrections">纠错</a>
@@ -1053,7 +1148,7 @@
         <div>
           <div class="title-kicker">
             <span class="status">端到端知识地图</span>
-            <span class="status secondary">14 页专题 · 官方依据复核</span>
+            <span class="status secondary">15 页专题 · 官方依据复核</span>
           </div>
           <h1>从一条工作负载，看懂整颗 GPU</h1>
           <p class="lede">
@@ -1061,7 +1156,8 @@
             同一套骨架同时解释实时渲染、Compute Shader、深度学习训练与大模型推理。
           </p>
           <div class="intro-actions">
-            <a class="command primary" href="#map">进入总地图</a>
+            <a class="command primary" href="#layers">进入总地图</a>
+            <a class="command" href="#map">沿端到端路径走一遍</a>
             <a class="command" href="#corrections">先看原文纠错</a>
             <a class="command" href="./thread-architecture.html">线程架构手册</a>
             <a class="command" href="./gcn-rdna.html">GCN / RDNA 2 架构</a>
@@ -1099,13 +1195,36 @@
       </div>
     </section>
 
+    <section class="band" id="layers">
+      <div class="shell section">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">01 · Knowledge map</p>
+            <h2>总地图：从软件到硬件的六层知识体系</h2>
+            <p class="lede">全站 15 个专题都归属明确的层级：从最上层的应用与工作负载，到编程模型与同步、编译栈与性能方法、执行组织、存储层级，再到最底层的系统与互连。进入专题时你始终知道自己站在体系的哪一层。</p>
+          </div>
+          <p class="section-note">L0 是入口总地图；L1→L6 从软件到硬件。下一节用一条工作负载把各层串起来（端到端路径）。</p>
+        </div>
+
+        <div class="layer-tower" aria-label="六层知识体系总览">
+          <div class="layer-row"><span class="layer-id">L0</span><div><div class="layer-title">入口 · 知识地图</div><p class="layer-desc">从一条工作负载看整颗 GPU 的端到端路径，先建立全局心智模型。</p><div class="layer-chips"><a href="./index.html">GPU 架构知识地图</a></div></div></div>
+          <div class="layer-row"><span class="layer-id">L1</span><div><div class="layer-title">应用与工作负载</div><p class="layer-desc">渲染、AI、数值格式与 Nanite 工作流：把具体任务映射到硬件能力上。</p><div class="layer-chips"><a href="./graphics-raytracing.html">图形流水线与光追</a><a href="./ai-kernels.html">AI Kernel 与精度</a><a href="./precision-formats.html">数值格式与精度</a><a href="./nanite-gpu-workflow.html">Nanite GPU 工作流</a></div></div></div>
+          <div class="layer-row"><span class="layer-id">L2</span><div><div class="layer-title">编程模型与同步</div><p class="layer-desc">Dispatch / ThreadGroup / Warp / Lane 与同步、内存模型语义。</p><div class="layer-chips"><a href="./thread-architecture.html">线程与 Occupancy</a><a href="./memory-model.html">同步与内存模型</a></div></div></div>
+          <div class="layer-row"><span class="layer-id">L3</span><div><div class="layer-title">编译栈与性能方法</div><p class="layer-desc">DXIL/PTX/SPIR-V、Profiler 与可证伪实验：软件与硬件之间的翻译与测量层。</p><div class="layer-chips"><a href="./compiler-profiling.html">编译栈与性能实验</a></div></div></div>
+          <div class="layer-row"><span class="layer-id">L4</span><div><div class="layer-title">执行组织与跨厂商</div><p class="layer-desc">SM / CU / Xe-core：芯片上真正重复的执行积木与跨厂商差异。</p><div class="layer-chips"><a href="./gcn-rdna.html">AMD GCN / RDNA 2</a><a href="./modern-architectures.html">现代 GPU 架构</a></div></div></div>
+          <div class="layer-row"><span class="layer-id">L5</span><div><div class="layer-title">存储层级</div><p class="layer-desc">寄存器 → Shared → L1/L2 → VRAM：容量、延迟与数据搬运。</p><div class="layer-chips"><a href="./register.html">寄存器与 Spill</a><a href="./shared-memory.html">Shared Memory / LDS</a><a href="./cache-l1l2.html">L1 / L2 Cache</a><a href="./vram-bandwidth.html">VRAM 与带宽</a></div></div></div>
+          <div class="layer-row"><span class="layer-id">L6</span><div><div class="layer-title">系统与互连</div><p class="layer-desc">主机、PCIe/NVLink 与多 GPU 系统：把 GPU 放回系统里看。</p><div class="layer-chips"><a href="./host-network.html">主机与多 GPU 互连</a></div></div></div>
+        </div>
+      </div>
+    </section>
+
     <section class="band" id="map">
       <div class="shell section">
         <div class="section-head">
           <div>
-            <p class="eyebrow">01 · End-to-end map</p>
-            <h2>一份工作，如何走完整颗 GPU</h2>
-            <p class="lede">渲染与 AI 在上层形态不同，但进入硬件以后都会变成批量工作、硬件子组、指令和数据移动。</p>
+            <p class="eyebrow">02 · End-to-end path</p>
+            <h2>端到端路径：一份工作，如何走完整颗 GPU</h2>
+            <p class="lede">上一节是全站分层；这一节把 L1 到 L6 的各层用一条具体工作负载纵向串起来——渲染与 AI 在上层形态不同，但进入硬件以后都会变成批量工作、硬件子组、指令和数据移动。</p>
           </div>
           <div class="segmented" role="group" aria-label="工作负载视角">
             <button class="seg-button active" type="button" data-mode="render">实时渲染</button>
@@ -1135,7 +1254,7 @@
       <div class="shell section">
         <div class="section-head">
           <div>
-            <p class="eyebrow">02 · Evolution</p>
+            <p class="eyebrow">03 · Evolution</p>
             <h2>GPU 架构为什么一步步变成今天这样</h2>
             <p class="lede">核心矛盾一直在变化：先是画得更快，然后是更可编程，再是数据并行、专用矩阵和光追，最后扩展到封装、互连与机架级系统。</p>
           </div>
@@ -1175,12 +1294,302 @@
       </div>
     </section>
 
+    <section class="band" id="rendering">
+      <div class="shell section">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">04 · Rendering</p>
+            <h2>渲染流水线如何落到 GPU 硬件</h2>
+            <p class="lede">API 展示的是逻辑顺序；硬件会深度流水、批处理和重叠执行。可编程 Shader 与固定功能模块共同完成一帧。</p>
+          </div>
+          <p class="section-note">现代 D3D12 还可用 Amplification + Mesh Shader 替换传统 VS/HS/DS/GS 几何前端；Compute Pipeline 则没有图形固定功能阶段。<a class="ref" href="#src-ms-pipeline">[M1]</a><a class="ref" href="#src-mesh">[M2]</a></p>
+        </div>
+
+        <div class="pipeline" aria-label="光栅化逻辑流水线">
+          <article class="stage"><span class="stage-type fixed">固定功能</span><h3>输入装配</h3><p>读取顶点/索引、解释拓扑；Mesh Shader 路径可以绕开传统 IA。</p></article>
+          <article class="stage"><span class="stage-type programmable">可编程</span><h3>几何处理</h3><p>Vertex 或 Amplification + Mesh Shader 生成顶点与图元，可做剔除。</p></article>
+          <article class="stage"><span class="stage-type fixed">固定功能</span><h3>图元与光栅</h3><p>裁剪、视口变换、三角形覆盖测试，产生 Fragment / Pixel 候选。</p></article>
+          <article class="stage"><span class="stage-type mixed">混合</span><h3>Early Depth</h3><p>条件允许时提前拒绝不可见样本；写深度、discard 等行为会影响优化。</p></article>
+          <article class="stage"><span class="stage-type programmable">可编程</span><h3>Pixel Shader</h3><p>材质、纹理和光照计算；常以 2×2 Quad 组织以支持屏幕导数。</p></article>
+          <article class="stage"><span class="stage-type fixed">固定功能</span><h3>输出合并</h3><p>深度/模板、Blend、MSAA resolve 与颜色写入，随后进入显示链路。</p></article>
+        </div>
+
+        <div class="branch-layout">
+          <article class="branch-panel">
+            <h3>光栅路径：先求“哪些像素可能被覆盖”</h3>
+            <p class="section-note">强项是高相干的三角形、纹理与屏幕空间处理，固定功能硬件能高效吞吐大量规则工作。</p>
+            <div class="flow-mini"><span>Triangles</span><i>→</i><span>Rasterizer</span><i>→</i><span>2×2 Quads</span><i>→</i><span>Pixel Shader</span><i>→</i><span>ROP/OM</span></div>
+          </article>
+          <article class="branch-panel ray">
+            <h3>光追路径：沿射线查询“最先碰到什么”</h3>
+            <p class="section-note">DXR 将光追作为与图形、计算并列的管线。固定功能可加速加速结构遍历和三角形相交，材质与命中逻辑仍由 Shader 执行。<a class="ref" href="#src-dxr">[M3]</a><a class="ref" href="#src-turing">[N4]</a></p>
+            <div class="flow-mini"><span>Ray Gen</span><i>→</i><span>BVH Traversal</span><i>→</i><span>Intersection</span><i>→</i><span>Hit / Miss Shader</span></div>
+          </article>
+        </div>
+
+        <div class="truth" style="margin-top: 22px;">
+          <strong>渲染与 AI 的交点：</strong>Tensor/XMX/AI Accelerator 不替代光栅器和 RT 单元，而是在超分辨率、降噪、帧生成、材质压缩与神经 Shader 中补充它们。Turing 首次在 RTX 消费级架构中组合 RT Core 与 Tensor Core；Blackwell RTX 又将神经网络更深地带入可编程 Shader。<a class="ref" href="#src-turing">[N4]</a><a class="ref" href="#src-neural-render">[N10]</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="ai">
+      <div class="shell section">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">05 · AI execution</p>
+            <h2>一个 PyTorch 算子，如何变成 GPU 上的矩阵与数据流</h2>
+            <p class="lede">“调用 <code>torch.matmul</code> 就一定跑 Tensor Core”并不准确。框架会按设备、dtype、形状、布局和后端选择实现，最终是否进入矩阵专用管线还取决于库与内核路径。</p>
+          </div>
+          <p class="section-note">Tensor Core、AMD Matrix Core、Intel XMX 都是矩阵/点积专用执行能力，不是可以独立调度任意线程的“另一颗 GPU”。</p>
+        </div>
+
+        <div class="ai-stack" aria-label="AI 软件到硬件栈">
+          <div class="ai-layer"><strong>Model</strong><span>Transformer / CNN / Diffusion</span></div>
+          <div class="ai-layer"><strong>Framework</strong><span>PyTorch / JAX / TensorFlow</span></div>
+          <div class="ai-layer"><strong>Graph / Compiler</strong><span>Fusion、Layout、Autotune</span></div>
+          <div class="ai-layer"><strong>Libraries</strong><span>cuBLAS/cuDNN、rocBLAS、oneDNN</span></div>
+          <div class="ai-layer"><strong>Kernel</strong><span>GEMM、Attention、Norm、Collective</span></div>
+          <div class="ai-layer"><strong>Thread hierarchy</strong><span>Grid → Block → Warp/Wave</span></div>
+          <div class="ai-layer"><strong>Hardware</strong><span>Matrix + Vector + Memory + Fabric</span></div>
+        </div>
+
+        <div class="workload-grid">
+          <article class="workload">
+            <div class="big">训练</div>
+            <h3>前向 + 反向 + 优化器</h3>
+            <ul><li>保存激活、梯度和优化器状态，容量压力通常更高。</li><li>大批次 GEMM 可有高算术强度，但多卡训练又受 Collective 通信约束。</li><li>混合精度需同时考虑吞吐、数值范围与收敛。</li></ul>
+          </article>
+          <article class="workload">
+            <div class="big">Prefill</div>
+            <h3>一次处理整段输入</h3>
+            <ul><li>较大矩阵乘法更容易喂满矩阵管线。</li><li>标准密集 Attention 随序列长度有二次计算/存储项。</li><li>FlashAttention 用片上分块减少 HBM 往返，而不是改变精确注意力结果。<a class="ref" href="#src-flash">[P2]</a></li></ul>
+          </article>
+          <article class="workload">
+            <div class="big">Decode</div>
+            <h3>逐 Token 生成</h3>
+            <ul><li>小批次下常需反复读取权重与 KV Cache，容易受容量、带宽和延迟限制。</li><li>Batch、并发、量化与 KV 管理会改变瓶颈位置。</li><li>“推理一定 Memory-bound”仍然过度绝对。</li></ul>
+          </article>
+        </div>
+
+        <div class="table-scroll" style="margin-top: 24px;">
+          <table class="compare-table">
+            <thead><tr><th>AI 算子</th><th>主要工作</th><th>常见硬件路径</th><th>常见限制</th><th>典型优化</th></tr></thead>
+            <tbody>
+              <tr><td><strong>GEMM / Linear</strong></td><td>矩阵乘加</td><td>Matrix Core + Register + Shared/LDS/SLM</td><td>形状、精度、搬运、尾块</td><td>Tiling、低精度、Fusion、Autotune</td></tr>
+              <tr><td><strong>Attention</strong></td><td>QKᵀ、Softmax、PV</td><td>矩阵管线 + SFU/Vector + 片上内存</td><td>中间量 I/O、长上下文、KV Cache</td><td>FlashAttention、Paged KV、Fusion</td></tr>
+              <tr><td><strong>Norm / Activation</strong></td><td>归约、逐元素、非线性</td><td>Vector/SFU + Cache</td><td>内存流量、启动开销</td><td>Kernel Fusion、向量化</td></tr>
+              <tr><td><strong>All-Reduce / All-to-All</strong></td><td>跨 GPU 同步数据</td><td>NVLink/Infinity Fabric/Xe Link/Network</td><td>拓扑、链路带宽、同步与负载不均</td><td>并行策略、通信重叠、拓扑感知</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="truth" style="margin-top: 22px;">
+          <strong>低精度是架构能力与软件策略的组合：</strong>Hopper 支持 FP8，Blackwell 又加入 NVFP4/MXFP8 等路径；是否能使用、是否保持精度，以及最终速度，取决于具体 GPU、框架版本、缩放策略和算子覆盖。不能把“Tensor Core 支持 FP4”无条件套到所有 Tensor Core 世代。<a class="ref" href="#src-transformer-engine">[P3]</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="threads">
+      <div class="shell section">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">06 · Software to hardware</p>
+            <h2>Thread Group、Warp、Lane 到底是什么关系</h2>
+            <p class="lede">最容易混淆的是把 API 的软件层级、GPU 的调度层级和芯片执行管线混成同一个“线程”。</p>
+          </div>
+          <p class="section-note">CUDA 的 Warp 固定为 32；AMD RDNA 常用 Wave32 且可有 Wave64，CDNA 通常为 Wave64；Intel Sub-group 常见 8/16/32。跨厂商代码应查询能力而不是硬编码。<a class="ref" href="#src-cuda">[C1]</a><a class="ref" href="#src-amd-hip">[A3]</a><a class="ref" href="#src-intel-subgroup">[I2]</a></p>
+        </div>
+
+        <div class="thread-stack">
+          <div class="stack-list">
+            <div class="stack-item"><strong>Dispatch / Grid</strong><span>一次提交定义全部工作范围，规模可远大于芯片的瞬时并行容量。</span></div>
+            <div class="stack-item"><strong>Group / Block</strong><span>可共享片上内存并做组内同步，是调度与资源分配边界。</span></div>
+            <div class="stack-item"><strong>Wave / Warp</strong><span>硬件实际发射与执行的线程子组，分支掩码和访存合并在此显现。</span></div>
+            <div class="stack-item"><strong>Lane</strong><span>硬件子组中的一个位置；不是独立 CPU 核，也不独占整套执行单元。</span></div>
+            <div class="stack-item"><strong>Instruction</strong><span>由调度器发往匹配的数据通路，可能跨多个周期完成。</span></div>
+          </div>
+          <div class="mapping-arrow" aria-hidden="true">⇄</div>
+          <div class="stack-list">
+            <div class="stack-item"><strong>Whole GPU</strong><span>许多 Cluster、缓存分区、内存控制器与固定功能模块。</span></div>
+            <div class="stack-item"><strong>SM / CU / Xe</strong><span>一个组通常在一个此类执行组织上完成；多个组可并发驻留。</span></div>
+            <div class="stack-item"><strong>Schedulers</strong><span>从驻留子组中选择可执行指令，用其他子组掩盖依赖或内存等待。</span></div>
+            <div class="stack-item"><strong>Execution lanes</strong><span>FP、INT、Matrix、Load/Store、SFU 等管线宽度与吞吐随架构变化。</span></div>
+            <div class="stack-item"><strong>Registers / Cache</strong><span>保存上下文和热数据；不足时会限制 Occupancy 或造成 Spill。</span></div>
+          </div>
+        </div>
+
+        <div class="formula">
+          HLSL 全局线程坐标：SV_DispatchThreadID.xyz = SV_GroupID.xyz × numthreads.xyz + SV_GroupThreadID.xyz<br>
+          HLSL 组内线性索引：SV_GroupIndex = x + y × Tx + z × Tx × Ty
+        </div>
+
+        <div class="table-scroll" style="margin-top: 24px;">
+          <table class="mapping-table">
+            <thead><tr><th>概念层级</th><th>HLSL / D3D12</th><th>CUDA</th><th>HIP / AMD</th><th>SYCL / Intel</th><th>能否同步/共享</th></tr></thead>
+            <tbody>
+              <tr><td><strong>完整问题空间</strong></td><td><code>Dispatch(x,y,z)</code> 的组网格</td><td>Grid</td><td>Grid</td><td>ND-range</td><td>通常不能假设全局同步</td></tr>
+              <tr><td><strong>协作工作单元</strong></td><td>Thread Group + <code>numthreads</code></td><td>Thread Block</td><td>Work-group / Block</td><td>Work-group</td><td>组内屏障 + Shared/LDS/SLM</td></tr>
+              <tr><td><strong>硬件子组</strong></td><td>Wave，宽度由设备能力给出</td><td>Warp = 32</td><td>Wave32 / Wave64，依架构</td><td>Sub-group，常见 8/16/32</td><td>子组操作，语义依 API</td></tr>
+              <tr><td><strong>最小编程实例</strong></td><td>Shader invocation / Thread</td><td>Thread</td><td>Work-item / Thread</td><td>Work-item</td><td>私有寄存器状态</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="demo-grid">
+          <div class="demo-panel">
+            <h3>分支发散：8 个方块只是缩略图</h3>
+            <div class="lane-row" id="laneRow" aria-label="线程子组分支示意">
+              <div class="lane path-a">L0</div><div class="lane path-a">L1</div><div class="lane path-a">L2</div><div class="lane path-a">L3</div>
+              <div class="lane path-a">L4</div><div class="lane path-a">L5</div><div class="lane path-a">L6</div><div class="lane path-a">L7</div>
+            </div>
+            <div class="demo-controls">
+              <button class="command branch-button active" type="button" data-pattern="uniform">全部同路</button>
+              <button class="command branch-button" type="button" data-pattern="split">奇偶分支</button>
+              <button class="command branch-button" type="button" data-pattern="tail">边界尾波</button>
+            </div>
+            <div class="meter" aria-hidden="true"><span id="laneMeter"></span></div>
+          </div>
+          <aside class="explain-panel">
+            <h3 id="branchTitle">一致控制流</h3>
+            <p class="demo-copy" id="branchCopy">所有 Lane 走同一路径时，当前指令的活跃掩码可以覆盖整个子组。这里描述的是利用率，不代表每条指令都在单周期完成。</p>
+            <div class="truth"><strong>关键修正：</strong>分支发散不会让“整个 GPU 效率归零”。通常是同一 Warp/Wave 的不同路径被掩码执行；其他可就绪子组仍可能运行。Volta 以后还需考虑 Independent Thread Scheduling。<a class="ref" href="#src-cuda">[C1]</a></div>
+          </aside>
+        </div>
+
+        <div class="deep-read" style="margin-top:28px;">
+          <strong>深入阅读</strong>
+          <a href="./thread-architecture.html">GPU Compute 线程架构手册</a>
+          <span>Thread Group / Warp / Lane / 寄存器分配 / Occupancy 计算 / 发散与溢出 —— 完整拆解</span>
+        </div>
+
+        <div class="deep-read" style="margin-top:16px;">
+          <strong>深入阅读</strong>
+          <a href="./memory-model.html">同步、内存模型与虚拟内存</a>
+          <span>Barrier / 可见性 / 作用域 / 分页与驻留 —— 与线程同步同属编程模型层</span>
+        </div>
+
+      </div>
+    </section>
+
+    <section class="band" id="performance">
+      <div class="shell section">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">07 · Compilation & performance method</p>
+            <h2>不要猜瓶颈，用测量把它归类</h2>
+            <p class="lede">Roofline 用算术强度和吞吐展示“计算上限”与“带宽上限”，很适合第一轮判断；但启动、依赖、同步、分支、缓存未命中、CPU 提交和跨 GPU 通信也可能主导。</p>
+          </div>
+          <p class="section-note">更高 Occupancy 不保证更高性能。只要已有足够子组隐藏延迟，继续压低寄存器或增加并发，反而可能减少数据复用与单线程效率。<a class="ref" href="#src-intel-occupancy">[I3]</a></p>
+        </div>
+
+        <div class="roofline-layout">
+          <div class="roofline-chart" aria-label="简化 Roofline 图">
+            <span class="axis-y">性能 / 吞吐</span><span class="axis-x">算术强度 FLOP / Byte</span>
+            <span class="roof-slope"></span><span class="roof-flat"></span>
+            <span class="roof-label memory">内存带宽上限</span><span class="roof-label compute">计算峰值上限</span>
+            <span class="plot-point p1" data-label="带宽受限"></span><span class="plot-point p2" data-label="混合区域"></span><span class="plot-point p3" data-label="计算受限"></span>
+          </div>
+          <div class="diagnostic">
+            <h3>瓶颈定位器</h3>
+            <div class="field"><label for="workloadSelect">工作负载</label><select id="workloadSelect"><option value="render">实时渲染</option><option value="train">AI 训练</option><option value="prefill">LLM Prefill</option><option value="decode">LLM Decode</option><option value="compute">Compute Shader / 通用 Kernel</option></select></div>
+            <div class="field"><label for="symptomSelect">首要现象</label><select id="symptomSelect"><option value="bandwidth">显存带宽高、计算单元不满</option><option value="compute">计算管线接近满载</option><option value="occupancy">驻留子组少或寄存器/共享内存压力高</option><option value="latency">大量 Stall、依赖或小 Kernel</option><option value="host">GPU 有空洞，CPU/队列提交跟不上</option><option value="communication">多 GPU 扩展效率差</option></select></div>
+            <div class="diagnostic-output" id="diagnosticOutput"><strong>更像：数据移动受限</strong><p>先看 DRAM/L2 吞吐、Cache Hit、请求合并和 Overfetch。渲染中同时检查 Render Target、纹理与深度流量；随后尝试压缩、重排访问、提高复用或降低中间结果写回。</p></div>
+          </div>
+        </div>
+
+        <div class="metrics">
+          <div class="metric"><strong>先量时间</strong><span>Frame / Pass / Kernel / Collective 的真实 GPU 时间，而不是只看理论 TFLOPS。</span></div>
+          <div class="metric"><strong>再看利用</strong><span>各管线忙碌度、活跃 Lane、Occupancy、Issue 与 Stall 原因。</span></div>
+          <div class="metric"><strong>再看数据</strong><span>DRAM/L2 带宽、Cache Hit、事务、Bank Conflict、Spill 与容量。</span></div>
+          <div class="metric"><strong>最后改结构</strong><span>Tiling、Fusion、批量、异步、精度、算法、并行策略和资源布局。</span></div>
+        </div>
+
+        <div class="method-note">
+          <p><strong>工具对应：</strong>渲染用 PIX、Nsight Graphics、Radeon GPU Profiler；CUDA Kernel 用 Nsight Compute；AMD Compute 用 ROCm Compute Profiler；Intel 用 VTune / GPA。工具计数器名称和可见范围随 GPU 与驱动变化。<a class="ref" href="#src-pix">[T1]</a><a class="ref" href="#src-roofline">[T2]</a></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="hardware">
+      <div class="shell section">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">08 · Physical architecture</p>
+            <h2>芯片上真正重复的“积木”是什么</h2>
+            <p class="lede">SM、CU、Xe-core 是不同厂商的核心执行组织。它们大致同层，但内部划分、宽度和功能不能直接按名字等同。</p>
+          </div>
+          <div class="tabs" role="tablist" aria-label="厂商架构">
+            <button class="tab-button active" type="button" role="tab" data-arch="nvidia">NVIDIA</button>
+            <button class="tab-button" type="button" role="tab" data-arch="amd">AMD</button>
+            <button class="tab-button" type="button" role="tab" data-arch="intel">Intel</button>
+          </div>
+        </div>
+
+        <div class="arch-layout">
+          <div class="chip-figure" aria-label="GPU 物理架构抽象图">
+            <div class="chip-header">
+              <div><div class="chip-title" id="archChipTitle">GPU → GPC / TPC → SM</div><div class="chip-subtitle" id="archChipSubtitle">抽象结构，不对应某一款具体 SKU 的数量</div></div>
+              <span class="tag" id="archFamilyTag">NVIDIA terminology</span>
+            </div>
+            <div class="chip-body">
+              <div class="chip-rail">
+                <div class="rail-block" id="archFront">Front End<br>GigaThread</div>
+                <div class="rail-block">Copy / DMA</div>
+                <div class="rail-block">Video / Display</div>
+              </div>
+              <div class="cluster-field" id="clusterField">
+                <div class="compute-cluster"><strong id="clusterName1">GPC / TPC</strong><div class="unit">Scheduler<br>+ Registers</div><div class="unit">FP / INT<br>ALU</div><div class="unit matrix">Tensor<br>Core</div><div class="unit ray">RT<br>Core</div><div class="unit cache">L1 / Shared</div><div class="unit">Load Store<br>Texture</div></div>
+                <div class="compute-cluster"><strong id="clusterName2">GPC / TPC</strong><div class="unit">Scheduler<br>+ Registers</div><div class="unit">FP / INT<br>ALU</div><div class="unit matrix">Tensor<br>Core</div><div class="unit ray">RT<br>Core</div><div class="unit cache">L1 / Shared</div><div class="unit">Load Store<br>Texture</div></div>
+                <div class="compute-cluster"><strong id="clusterName3">GPC / TPC</strong><div class="unit">Scheduler<br>+ Registers</div><div class="unit">FP / INT<br>ALU</div><div class="unit matrix">Tensor<br>Core</div><div class="unit ray">RT<br>Core</div><div class="unit cache">L1 / Shared</div><div class="unit">Load Store<br>Texture</div></div>
+                <div class="compute-cluster"><strong id="clusterName4">GPC / TPC</strong><div class="unit">Scheduler<br>+ Registers</div><div class="unit">FP / INT<br>ALU</div><div class="unit matrix">Tensor<br>Core</div><div class="unit ray">RT<br>Core</div><div class="unit cache">L1 / Shared</div><div class="unit">Load Store<br>Texture</div></div>
+              </div>
+              <div class="chip-rail">
+                <div class="rail-block">L2 Cache</div>
+                <div class="rail-block" id="archMemory">GDDR / HBM<br>Controllers</div>
+                <div class="rail-block" id="archLink">PCIe / NVLink</div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="arch-copy">
+            <div>
+              <h3 id="archTitle">NVIDIA：SM 是主要执行与驻留单位</h3>
+              <p class="section-note" id="archSummary">Thread Block 被分配给某个 SM，SM 将其中的线程划分成 32 线程 Warp 并调度。多个 Block 可以同时驻留，数量受寄存器、共享内存、线程数和架构上限共同限制。</p>
+            </div>
+            <div>
+              <h3>内部不只有“核心”</h3>
+              <ul id="archBullets">
+                <li>Warp Scheduler 选择已就绪 Warp 发射指令。</li>
+                <li>FP/INT、Load/Store、SFU、Texture、Tensor 等管线处理不同指令。</li>
+                <li>Register File 与 L1/Shared 是限制并发驻留和数据复用的关键资源。</li>
+                <li>RT Core 加速遍历/相交，不负责材质着色的全部工作。</li>
+              </ul>
+            </div>
+            <div class="truth" id="archTruth"><strong>不要这样类比：</strong>“1 个 CUDA Core = 1 个 CPU Core = 1 个线程”。CUDA Core 更接近执行 FP/INT 指令的数据通路线；线程状态、调度和缓存资源由更大的 SM 组织共同承载。</div>
+          </aside>
+        </div>
+
+        <div class="deep-read" style="margin-top:28px;">
+          <strong>深入阅读</strong>
+          <a href="./gcn-rdna.html">AMD GCN / RDNA 2 架构详解</a>
+          <span>从 Wave64 到 Wave32 / CU → WGP / Infinity Cache / Ray Accelerator —— Wavefront 执行模型的根本改变</span>
+        </div>
+
+        <div class="deep-read" style="margin-top:16px;">
+          <strong>深入阅读</strong>
+          <a href="./modern-architectures.html">现代 NVIDIA / AMD / Intel / Apple 架构</a>
+          <span>能力映射与可移植策略 —— 跨厂商执行组织对照</span>
+        </div>
+      </div>
+    </section>
+
     <!-- ========== NVIDIA 代际详解 ========== -->
     <section class="band" id="nvidia-arch">
       <div class="shell section">
         <div class="section-head">
           <div>
-            <p class="eyebrow">02B · NVIDIA SM Architecture</p>
+            <p class="eyebrow">09 · NVIDIA SM Architecture</p>
             <h2>NVIDIA GPU 架构代际详解：SM 参数与落地场景</h2>
             <p class="lede">从 Turing（2018）到 Blackwell（2025），消费级图形卡与数据中心计算卡的 SM 核心参数、专用硬件单元与游戏/AI 应用，按引擎架构师视角逐代拆解。</p>
           </div>
@@ -1450,7 +1859,7 @@
         <!-- == SUMMARY == -->
         <div class="gen-panel" id="gen-summary">
           <div class="table-scroll">
-            <table class="mapping-table" style="min-width:1180px;">
+            <table class="mapping-table" style="min-width:1080px;">
               <thead>
                 <tr><th>架构</th><th>CC</th><th>GPR</th><th>共享内存</th><th>最大 Warp</th><th>最大线程</th><th>最大 Block/SM</th><th>RT Core</th><th>Tensor Core</th></tr>
               </thead>
@@ -1497,7 +1906,7 @@
           <div class="arch-app-box" style="margin-top:16px;">
             <h3>演进趋势总结（引擎架构师 × AI 架构师）</h3>
             <ul>
-              <li><strong>编程模型相对稳定，资源上限持续变化：</strong>NVIDIA Warp 在所列代际为 32 lanes，但每 SM Warp、GPR、Shared、Block 和指令能力必须按 Compute Capability 查询；旧 Shader 还受 API/Shader Model/驱动兼容性约束。</li>
+              <li><strong>编程模型相对稳定，资源上限持续变化：</strong>NVIDIA Warp 在所列代际为 32 lanes，但 Block 管理槽、线程/Warp 槽、GPR、Shared Memory 这四大独立硬约束以及指令能力都必须按 Compute Capability 查询；旧 Shader 还受 API/Shader Model/驱动兼容性约束。</li>
               <li><strong>产品线不能只按架构品牌合并：</strong>消费图形和数据中心 SKU 在显存、互联、FP64、RT、虚拟化与可靠性能力上可能明显不同。</li>
               <li><strong>渲染路径更加多样：</strong>纯光栅、混合光追和路径追踪会长期共存；项目按目标平台、画质、功耗和帧预算选择组合，不能把代际演进理解为旧路径被统一替代。</li>
               <li><strong>AI 进入实时图形关键路径：</strong>超分、Ray Reconstruction、帧生成与神经材质扩大了低精度矩阵计算的作用，但通用 Shader、纹理、光栅和带宽仍不可替代。</li>
@@ -1509,250 +1918,11 @@
       </div>
     </section>
 
-    <section class="band" id="hardware">
-      <div class="shell section">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">03 · Physical architecture</p>
-            <h2>芯片上真正重复的“积木”是什么</h2>
-            <p class="lede">SM、CU、Xe-core 是不同厂商的核心执行组织。它们大致同层，但内部划分、宽度和功能不能直接按名字等同。</p>
-          </div>
-          <div class="tabs" role="tablist" aria-label="厂商架构">
-            <button class="tab-button active" type="button" role="tab" data-arch="nvidia">NVIDIA</button>
-            <button class="tab-button" type="button" role="tab" data-arch="amd">AMD</button>
-            <button class="tab-button" type="button" role="tab" data-arch="intel">Intel</button>
-          </div>
-        </div>
-
-        <div class="arch-layout">
-          <div class="chip-figure" aria-label="GPU 物理架构抽象图">
-            <div class="chip-header">
-              <div><div class="chip-title" id="archChipTitle">GPU → GPC / TPC → SM</div><div class="chip-subtitle" id="archChipSubtitle">抽象结构，不对应某一款具体 SKU 的数量</div></div>
-              <span class="tag" id="archFamilyTag">NVIDIA terminology</span>
-            </div>
-            <div class="chip-body">
-              <div class="chip-rail">
-                <div class="rail-block" id="archFront">Front End<br>GigaThread</div>
-                <div class="rail-block">Copy / DMA</div>
-                <div class="rail-block">Video / Display</div>
-              </div>
-              <div class="cluster-field" id="clusterField">
-                <div class="compute-cluster"><strong id="clusterName1">GPC / TPC</strong><div class="unit">Scheduler<br>+ Registers</div><div class="unit">FP / INT<br>ALU</div><div class="unit matrix">Tensor<br>Core</div><div class="unit ray">RT<br>Core</div><div class="unit cache">L1 / Shared</div><div class="unit">Load Store<br>Texture</div></div>
-                <div class="compute-cluster"><strong id="clusterName2">GPC / TPC</strong><div class="unit">Scheduler<br>+ Registers</div><div class="unit">FP / INT<br>ALU</div><div class="unit matrix">Tensor<br>Core</div><div class="unit ray">RT<br>Core</div><div class="unit cache">L1 / Shared</div><div class="unit">Load Store<br>Texture</div></div>
-                <div class="compute-cluster"><strong id="clusterName3">GPC / TPC</strong><div class="unit">Scheduler<br>+ Registers</div><div class="unit">FP / INT<br>ALU</div><div class="unit matrix">Tensor<br>Core</div><div class="unit ray">RT<br>Core</div><div class="unit cache">L1 / Shared</div><div class="unit">Load Store<br>Texture</div></div>
-                <div class="compute-cluster"><strong id="clusterName4">GPC / TPC</strong><div class="unit">Scheduler<br>+ Registers</div><div class="unit">FP / INT<br>ALU</div><div class="unit matrix">Tensor<br>Core</div><div class="unit ray">RT<br>Core</div><div class="unit cache">L1 / Shared</div><div class="unit">Load Store<br>Texture</div></div>
-              </div>
-              <div class="chip-rail">
-                <div class="rail-block">L2 Cache</div>
-                <div class="rail-block" id="archMemory">GDDR / HBM<br>Controllers</div>
-                <div class="rail-block" id="archLink">PCIe / NVLink</div>
-              </div>
-            </div>
-          </div>
-
-          <aside class="arch-copy">
-            <div>
-              <h3 id="archTitle">NVIDIA：SM 是主要执行与驻留单位</h3>
-              <p class="section-note" id="archSummary">Thread Block 被分配给某个 SM，SM 将其中的线程划分成 32 线程 Warp 并调度。多个 Block 可以同时驻留，数量受寄存器、共享内存、线程数和架构上限共同限制。</p>
-            </div>
-            <div>
-              <h3>内部不只有“核心”</h3>
-              <ul id="archBullets">
-                <li>Warp Scheduler 选择已就绪 Warp 发射指令。</li>
-                <li>FP/INT、Load/Store、SFU、Texture、Tensor 等管线处理不同指令。</li>
-                <li>Register File 与 L1/Shared 是限制并发驻留和数据复用的关键资源。</li>
-                <li>RT Core 加速遍历/相交，不负责材质着色的全部工作。</li>
-              </ul>
-            </div>
-            <div class="truth" id="archTruth"><strong>不要这样类比：</strong>“1 个 CUDA Core = 1 个 CPU Core = 1 个线程”。CUDA Core 更接近执行 FP/INT 指令的数据通路线；线程状态、调度和缓存资源由更大的 SM 组织共同承载。</div>
-          </aside>
-        </div>
-      </div>
-    </section>
-
-    <section class="band" id="threads">
-      <div class="shell section">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">04 · Software to hardware</p>
-            <h2>Thread Group、Warp、Lane 到底是什么关系</h2>
-            <p class="lede">最容易混淆的是把 API 的软件层级、GPU 的调度层级和芯片执行管线混成同一个“线程”。</p>
-          </div>
-          <p class="section-note">CUDA 的 Warp 固定为 32；AMD RDNA 常用 Wave32 且可有 Wave64，CDNA 通常为 Wave64；Intel Sub-group 常见 8/16/32。跨厂商代码应查询能力而不是硬编码。<a class="ref" href="#src-cuda">[C1]</a><a class="ref" href="#src-amd-hip">[A3]</a><a class="ref" href="#src-intel-subgroup">[I2]</a></p>
-        </div>
-
-        <div class="thread-stack">
-          <div class="stack-list">
-            <div class="stack-item"><strong>Dispatch / Grid</strong><span>一次提交定义全部工作范围，规模可远大于芯片的瞬时并行容量。</span></div>
-            <div class="stack-item"><strong>Group / Block</strong><span>可共享片上内存并做组内同步，是调度与资源分配边界。</span></div>
-            <div class="stack-item"><strong>Wave / Warp</strong><span>硬件实际发射与执行的线程子组，分支掩码和访存合并在此显现。</span></div>
-            <div class="stack-item"><strong>Lane</strong><span>硬件子组中的一个位置；不是独立 CPU 核，也不独占整套执行单元。</span></div>
-            <div class="stack-item"><strong>Instruction</strong><span>由调度器发往匹配的数据通路，可能跨多个周期完成。</span></div>
-          </div>
-          <div class="mapping-arrow" aria-hidden="true">⇄</div>
-          <div class="stack-list">
-            <div class="stack-item"><strong>Whole GPU</strong><span>许多 Cluster、缓存分区、内存控制器与固定功能模块。</span></div>
-            <div class="stack-item"><strong>SM / CU / Xe</strong><span>一个组通常在一个此类执行组织上完成；多个组可并发驻留。</span></div>
-            <div class="stack-item"><strong>Schedulers</strong><span>从驻留子组中选择可执行指令，用其他子组掩盖依赖或内存等待。</span></div>
-            <div class="stack-item"><strong>Execution lanes</strong><span>FP、INT、Matrix、Load/Store、SFU 等管线宽度与吞吐随架构变化。</span></div>
-            <div class="stack-item"><strong>Registers / Cache</strong><span>保存上下文和热数据；不足时会限制 Occupancy 或造成 Spill。</span></div>
-          </div>
-        </div>
-
-        <div class="formula">
-          HLSL 全局线程坐标：SV_DispatchThreadID.xyz = SV_GroupID.xyz × numthreads.xyz + SV_GroupThreadID.xyz<br>
-          HLSL 组内线性索引：SV_GroupIndex = x + y × Tx + z × Tx × Ty
-        </div>
-
-        <div class="table-scroll" style="margin-top: 24px;">
-          <table class="mapping-table">
-            <thead><tr><th>概念层级</th><th>HLSL / D3D12</th><th>CUDA</th><th>HIP / AMD</th><th>SYCL / Intel</th><th>能否同步/共享</th></tr></thead>
-            <tbody>
-              <tr><td><strong>完整问题空间</strong></td><td><code>Dispatch(x,y,z)</code> 的组网格</td><td>Grid</td><td>Grid</td><td>ND-range</td><td>通常不能假设全局同步</td></tr>
-              <tr><td><strong>协作工作单元</strong></td><td>Thread Group + <code>numthreads</code></td><td>Thread Block</td><td>Work-group / Block</td><td>Work-group</td><td>组内屏障 + Shared/LDS/SLM</td></tr>
-              <tr><td><strong>硬件子组</strong></td><td>Wave，宽度由设备能力给出</td><td>Warp = 32</td><td>Wave32 / Wave64，依架构</td><td>Sub-group，常见 8/16/32</td><td>子组操作，语义依 API</td></tr>
-              <tr><td><strong>最小编程实例</strong></td><td>Shader invocation / Thread</td><td>Thread</td><td>Work-item / Thread</td><td>Work-item</td><td>私有寄存器状态</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="demo-grid">
-          <div class="demo-panel">
-            <h3>分支发散：8 个方块只是缩略图</h3>
-            <div class="lane-row" id="laneRow" aria-label="线程子组分支示意">
-              <div class="lane path-a">L0</div><div class="lane path-a">L1</div><div class="lane path-a">L2</div><div class="lane path-a">L3</div>
-              <div class="lane path-a">L4</div><div class="lane path-a">L5</div><div class="lane path-a">L6</div><div class="lane path-a">L7</div>
-            </div>
-            <div class="demo-controls">
-              <button class="command branch-button active" type="button" data-pattern="uniform">全部同路</button>
-              <button class="command branch-button" type="button" data-pattern="split">奇偶分支</button>
-              <button class="command branch-button" type="button" data-pattern="tail">边界尾波</button>
-            </div>
-            <div class="meter" aria-hidden="true"><span id="laneMeter"></span></div>
-          </div>
-          <aside class="explain-panel">
-            <h3 id="branchTitle">一致控制流</h3>
-            <p class="demo-copy" id="branchCopy">所有 Lane 走同一路径时，当前指令的活跃掩码可以覆盖整个子组。这里描述的是利用率，不代表每条指令都在单周期完成。</p>
-            <div class="truth"><strong>关键修正：</strong>分支发散不会让“整个 GPU 效率归零”。通常是同一 Warp/Wave 的不同路径被掩码执行；其他可就绪子组仍可能运行。Volta 以后还需考虑 Independent Thread Scheduling。<a class="ref" href="#src-cuda">[C1]</a></div>
-          </aside>
-        </div>
-
-        <div class="deep-read" style="margin-top:28px;">
-          <strong>深入阅读</strong>
-          <a href="./thread-architecture.html">GPU Compute 线程架构手册</a>
-          <span>Thread Group / Warp / Lane / 寄存器分配 / Occupancy 计算 / 发散与溢出 —— 完整拆解</span>
-        </div>
-
-        <div class="deep-read" style="margin-top:16px;">
-          <strong>深入阅读</strong>
-          <a href="./gcn-rdna.html">AMD GCN / RDNA 2 架构详解</a>
-          <span>从 Wave64 到 Wave32 / CU → WGP / Infinity Cache / Ray Accelerator —— Wavefront 执行模型的根本改变</span>
-        </div>
-
-      </div>
-    </section>
-
-    <section class="band" id="rendering">
-      <div class="shell section">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">05 · Rendering</p>
-            <h2>渲染流水线如何落到 GPU 硬件</h2>
-            <p class="lede">API 展示的是逻辑顺序；硬件会深度流水、批处理和重叠执行。可编程 Shader 与固定功能模块共同完成一帧。</p>
-          </div>
-          <p class="section-note">现代 D3D12 还可用 Amplification + Mesh Shader 替换传统 VS/HS/DS/GS 几何前端；Compute Pipeline 则没有图形固定功能阶段。<a class="ref" href="#src-ms-pipeline">[M1]</a><a class="ref" href="#src-mesh">[M2]</a></p>
-        </div>
-
-        <div class="pipeline" aria-label="光栅化逻辑流水线">
-          <article class="stage"><span class="stage-type fixed">固定功能</span><h3>输入装配</h3><p>读取顶点/索引、解释拓扑；Mesh Shader 路径可以绕开传统 IA。</p></article>
-          <article class="stage"><span class="stage-type programmable">可编程</span><h3>几何处理</h3><p>Vertex 或 Amplification + Mesh Shader 生成顶点与图元，可做剔除。</p></article>
-          <article class="stage"><span class="stage-type fixed">固定功能</span><h3>图元与光栅</h3><p>裁剪、视口变换、三角形覆盖测试，产生 Fragment / Pixel 候选。</p></article>
-          <article class="stage"><span class="stage-type mixed">混合</span><h3>Early Depth</h3><p>条件允许时提前拒绝不可见样本；写深度、discard 等行为会影响优化。</p></article>
-          <article class="stage"><span class="stage-type programmable">可编程</span><h3>Pixel Shader</h3><p>材质、纹理和光照计算；常以 2×2 Quad 组织以支持屏幕导数。</p></article>
-          <article class="stage"><span class="stage-type fixed">固定功能</span><h3>输出合并</h3><p>深度/模板、Blend、MSAA resolve 与颜色写入，随后进入显示链路。</p></article>
-        </div>
-
-        <div class="branch-layout">
-          <article class="branch-panel">
-            <h3>光栅路径：先求“哪些像素可能被覆盖”</h3>
-            <p class="section-note">强项是高相干的三角形、纹理与屏幕空间处理，固定功能硬件能高效吞吐大量规则工作。</p>
-            <div class="flow-mini"><span>Triangles</span><i>→</i><span>Rasterizer</span><i>→</i><span>2×2 Quads</span><i>→</i><span>Pixel Shader</span><i>→</i><span>ROP/OM</span></div>
-          </article>
-          <article class="branch-panel ray">
-            <h3>光追路径：沿射线查询“最先碰到什么”</h3>
-            <p class="section-note">DXR 将光追作为与图形、计算并列的管线。固定功能可加速加速结构遍历和三角形相交，材质与命中逻辑仍由 Shader 执行。<a class="ref" href="#src-dxr">[M3]</a><a class="ref" href="#src-turing">[N4]</a></p>
-            <div class="flow-mini"><span>Ray Gen</span><i>→</i><span>BVH Traversal</span><i>→</i><span>Intersection</span><i>→</i><span>Hit / Miss Shader</span></div>
-          </article>
-        </div>
-
-        <div class="truth" style="margin-top: 22px;">
-          <strong>渲染与 AI 的交点：</strong>Tensor/XMX/AI Accelerator 不替代光栅器和 RT 单元，而是在超分辨率、降噪、帧生成、材质压缩与神经 Shader 中补充它们。Turing 首次在 RTX 消费级架构中组合 RT Core 与 Tensor Core；Blackwell RTX 又将神经网络更深地带入可编程 Shader。<a class="ref" href="#src-turing">[N4]</a><a class="ref" href="#src-neural-render">[N10]</a>
-        </div>
-      </div>
-    </section>
-
-    <section class="band" id="ai">
-      <div class="shell section">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">06 · AI execution</p>
-            <h2>一个 PyTorch 算子，如何变成 GPU 上的矩阵与数据流</h2>
-            <p class="lede">“调用 <code>torch.matmul</code> 就一定跑 Tensor Core”并不准确。框架会按设备、dtype、形状、布局和后端选择实现，最终是否进入矩阵专用管线还取决于库与内核路径。</p>
-          </div>
-          <p class="section-note">Tensor Core、AMD Matrix Core、Intel XMX 都是矩阵/点积专用执行能力，不是可以独立调度任意线程的“另一颗 GPU”。</p>
-        </div>
-
-        <div class="ai-stack" aria-label="AI 软件到硬件栈">
-          <div class="ai-layer"><strong>Model</strong><span>Transformer / CNN / Diffusion</span></div>
-          <div class="ai-layer"><strong>Framework</strong><span>PyTorch / JAX / TensorFlow</span></div>
-          <div class="ai-layer"><strong>Graph / Compiler</strong><span>Fusion、Layout、Autotune</span></div>
-          <div class="ai-layer"><strong>Libraries</strong><span>cuBLAS/cuDNN、rocBLAS、oneDNN</span></div>
-          <div class="ai-layer"><strong>Kernel</strong><span>GEMM、Attention、Norm、Collective</span></div>
-          <div class="ai-layer"><strong>Thread hierarchy</strong><span>Grid → Block → Warp/Wave</span></div>
-          <div class="ai-layer"><strong>Hardware</strong><span>Matrix + Vector + Memory + Fabric</span></div>
-        </div>
-
-        <div class="workload-grid">
-          <article class="workload">
-            <div class="big">训练</div>
-            <h3>前向 + 反向 + 优化器</h3>
-            <ul><li>保存激活、梯度和优化器状态，容量压力通常更高。</li><li>大批次 GEMM 可有高算术强度，但多卡训练又受 Collective 通信约束。</li><li>混合精度需同时考虑吞吐、数值范围与收敛。</li></ul>
-          </article>
-          <article class="workload">
-            <div class="big">Prefill</div>
-            <h3>一次处理整段输入</h3>
-            <ul><li>较大矩阵乘法更容易喂满矩阵管线。</li><li>标准密集 Attention 随序列长度有二次计算/存储项。</li><li>FlashAttention 用片上分块减少 HBM 往返，而不是改变精确注意力结果。<a class="ref" href="#src-flash">[P2]</a></li></ul>
-          </article>
-          <article class="workload">
-            <div class="big">Decode</div>
-            <h3>逐 Token 生成</h3>
-            <ul><li>小批次下常需反复读取权重与 KV Cache，容易受容量、带宽和延迟限制。</li><li>Batch、并发、量化与 KV 管理会改变瓶颈位置。</li><li>“推理一定 Memory-bound”仍然过度绝对。</li></ul>
-          </article>
-        </div>
-
-        <div class="table-scroll" style="margin-top: 24px;">
-          <table class="compare-table">
-            <thead><tr><th>AI 算子</th><th>主要工作</th><th>常见硬件路径</th><th>常见限制</th><th>典型优化</th></tr></thead>
-            <tbody>
-              <tr><td><strong>GEMM / Linear</strong></td><td>矩阵乘加</td><td>Matrix Core + Register + Shared/LDS/SLM</td><td>形状、精度、搬运、尾块</td><td>Tiling、低精度、Fusion、Autotune</td></tr>
-              <tr><td><strong>Attention</strong></td><td>QKᵀ、Softmax、PV</td><td>矩阵管线 + SFU/Vector + 片上内存</td><td>中间量 I/O、长上下文、KV Cache</td><td>FlashAttention、Paged KV、Fusion</td></tr>
-              <tr><td><strong>Norm / Activation</strong></td><td>归约、逐元素、非线性</td><td>Vector/SFU + Cache</td><td>内存流量、启动开销</td><td>Kernel Fusion、向量化</td></tr>
-              <tr><td><strong>All-Reduce / All-to-All</strong></td><td>跨 GPU 同步数据</td><td>NVLink/Infinity Fabric/Xe Link/Network</td><td>拓扑、链路带宽、同步与负载不均</td><td>并行策略、通信重叠、拓扑感知</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="truth" style="margin-top: 22px;">
-          <strong>低精度是架构能力与软件策略的组合：</strong>Hopper 支持 FP8，Blackwell 又加入 NVFP4/MXFP8 等路径；是否能使用、是否保持精度，以及最终速度，取决于具体 GPU、框架版本、缩放策略和算子覆盖。不能把“Tensor Core 支持 FP4”无条件套到所有 Tensor Core 世代。<a class="ref" href="#src-transformer-engine">[P3]</a>
-        </div>
-      </div>
-    </section>
-
     <section class="band" id="memory">
       <div class="shell section">
         <div class="section-head">
           <div>
-            <p class="eyebrow">07 · Memory & data movement</p>
+            <p class="eyebrow">10 · Memory & data movement</p>
             <h2>GPU 性能往往输在“数据没到”</h2>
             <p class="lede">越靠近执行管线，容量通常越小、访问通常越低延迟；越远容量越大，搬运成本越高。具体时延、带宽和共享范围随架构变化，因此这里给出关系而非虚假的固定倍数。</p>
           </div>
@@ -1788,50 +1958,11 @@
       </div>
     </section>
 
-    <section class="band" id="performance">
-      <div class="shell section">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">08 · Performance diagnosis</p>
-            <h2>不要猜瓶颈，用测量把它归类</h2>
-            <p class="lede">Roofline 用算术强度和吞吐展示“计算上限”与“带宽上限”，很适合第一轮判断；但启动、依赖、同步、分支、缓存未命中、CPU 提交和跨 GPU 通信也可能主导。</p>
-          </div>
-          <p class="section-note">更高 Occupancy 不保证更高性能。只要已有足够子组隐藏延迟，继续压低寄存器或增加并发，反而可能减少数据复用与单线程效率。<a class="ref" href="#src-intel-occupancy">[I3]</a></p>
-        </div>
-
-        <div class="roofline-layout">
-          <div class="roofline-chart" aria-label="简化 Roofline 图">
-            <span class="axis-y">性能 / 吞吐</span><span class="axis-x">算术强度 FLOP / Byte</span>
-            <span class="roof-slope"></span><span class="roof-flat"></span>
-            <span class="roof-label memory">内存带宽上限</span><span class="roof-label compute">计算峰值上限</span>
-            <span class="plot-point p1" data-label="带宽受限"></span><span class="plot-point p2" data-label="混合区域"></span><span class="plot-point p3" data-label="计算受限"></span>
-          </div>
-          <div class="diagnostic">
-            <h3>瓶颈定位器</h3>
-            <div class="field"><label for="workloadSelect">工作负载</label><select id="workloadSelect"><option value="render">实时渲染</option><option value="train">AI 训练</option><option value="prefill">LLM Prefill</option><option value="decode">LLM Decode</option><option value="compute">Compute Shader / 通用 Kernel</option></select></div>
-            <div class="field"><label for="symptomSelect">首要现象</label><select id="symptomSelect"><option value="bandwidth">显存带宽高、计算单元不满</option><option value="compute">计算管线接近满载</option><option value="occupancy">驻留子组少或寄存器/共享内存压力高</option><option value="latency">大量 Stall、依赖或小 Kernel</option><option value="host">GPU 有空洞，CPU/队列提交跟不上</option><option value="communication">多 GPU 扩展效率差</option></select></div>
-            <div class="diagnostic-output" id="diagnosticOutput"><strong>更像：数据移动受限</strong><p>先看 DRAM/L2 吞吐、Cache Hit、请求合并和 Overfetch。渲染中同时检查 Render Target、纹理与深度流量；随后尝试压缩、重排访问、提高复用或降低中间结果写回。</p></div>
-          </div>
-        </div>
-
-        <div class="metrics">
-          <div class="metric"><strong>先量时间</strong><span>Frame / Pass / Kernel / Collective 的真实 GPU 时间，而不是只看理论 TFLOPS。</span></div>
-          <div class="metric"><strong>再看利用</strong><span>各管线忙碌度、活跃 Lane、Occupancy、Issue 与 Stall 原因。</span></div>
-          <div class="metric"><strong>再看数据</strong><span>DRAM/L2 带宽、Cache Hit、事务、Bank Conflict、Spill 与容量。</span></div>
-          <div class="metric"><strong>最后改结构</strong><span>Tiling、Fusion、批量、异步、精度、算法、并行策略和资源布局。</span></div>
-        </div>
-
-        <div class="method-note">
-          <p><strong>工具对应：</strong>渲染用 PIX、Nsight Graphics、Radeon GPU Profiler；CUDA Kernel 用 Nsight Compute；AMD Compute 用 ROCm Compute Profiler；Intel 用 VTune / GPA。工具计数器名称和可见范围随 GPU 与驱动变化。<a class="ref" href="#src-pix">[T1]</a><a class="ref" href="#src-roofline">[T2]</a></p>
-        </div>
-      </div>
-    </section>
-
     <section class="band" id="corrections">
       <div class="shell section">
         <div class="section-head">
           <div>
-            <p class="eyebrow">09 · Corrections</p>
+            <p class="eyebrow">11 · Corrections</p>
             <h2>两篇原文中需要加条件或直接修正的地方</h2>
             <p class="lede">这里不是挑文字毛病，而是防止建立错误心智模型。表述均为归纳转述，不是对文章的逐字引用。</p>
           </div>
@@ -1864,7 +1995,7 @@
       <div class="shell section">
         <div class="section-head">
           <div>
-            <p class="eyebrow">10 · Vocabulary</p>
+            <p class="eyebrow">12 · Vocabulary</p>
             <h2>跨厂商术语对照</h2>
             <p class="lede">名字相近不代表微架构相同；这份词典只帮助定位概念层级。</p>
           </div>
@@ -1898,26 +2029,63 @@
       <div class="shell section">
         <div class="section-head">
           <div>
-            <p class="eyebrow">11 · Reviewed guides</p>
+            <p class="eyebrow">13 · Reviewed guides</p>
             <h2>从知识地图进入可复核专题</h2>
             <p class="lede">每页都声明适用范围、技术复核日期和官方依据。带架构常量的关键数字接入统一事实注册表；实现相关结论明确要求在目标 GPU、驱动和工具版本上复测。</p>
           </div>
-          <p class="section-note">建议顺序：线程与存储 → 同步与虚拟内存 → 图形/AI → 编译与实验 → 跨厂商与 Nanite。</p>
+          <p class="section-note">建议沿知识体系从 L1 到 L6 阅读：应用与工作负载 → 编程模型与同步 → 编译栈与性能方法 → 执行组织 → 存储层级 → 系统与互连。</p>
         </div>
-        <div class="knowledge-guide-grid">
-          <a class="knowledge-guide-card" href="./thread-architecture.html"><span>执行</span><strong>线程与 Occupancy</strong><p>ThreadGroup、Warp/Wave、发散、驻留与资源约束。</p></a>
-          <a class="knowledge-guide-card" href="./register.html"><span>存储</span><strong>寄存器与 Spill</strong><p>目标 ISA、活跃区间、Local Memory 与可证伪优化。</p></a>
-          <a class="knowledge-guide-card" href="./shared-memory.html"><span>存储</span><strong>Shared Memory / LDS</strong><p>Bank、冲突、广播、Tiling 和容量对 Occupancy 的影响。</p></a>
-          <a class="knowledge-guide-card" href="./cache-l1l2.html"><span>存储</span><strong>L1 / L2 Cache</strong><p>合并访问、sector、缓存提示与跨代边界。</p></a>
-          <a class="knowledge-guide-card" href="./vram-bandwidth.html"><span>系统</span><strong>VRAM 与带宽</strong><p>GDDR/HBM、实际流量、压缩、模型与纹理内存账本。</p></a>
-          <a class="knowledge-guide-card" href="./host-network.html"><span>系统</span><strong>主机与多 GPU 互连</strong><p>PCIe、NVLink/NVSwitch、C2C、RDMA 与 Collective。</p></a>
-          <a class="knowledge-guide-card" href="./memory-model.html"><span>正确性</span><strong>同步、内存模型与虚拟内存</strong><p>Barrier、可见性、作用域、分页、迁移与驻留。</p></a>
-          <a class="knowledge-guide-card" href="./graphics-raytracing.html"><span>图形</span><strong>图形流水线与光追</strong><p>Quad、Early-Z、输出合并、BLAS/TLAS 与 DXR 发散。</p></a>
-          <a class="knowledge-guide-card" href="./ai-kernels.html"><span>AI</span><strong>AI Kernel、精度与量化</strong><p>GEMM、Attention、KV Cache、训练内存和低精度验证。</p></a>
-          <a class="knowledge-guide-card" href="./compiler-profiling.html"><span>方法</span><strong>编译栈与性能实验</strong><p>DXIL/PTX/SPIR-V、目标 ISA、Profiler 与回归协议。</p></a>
-          <a class="knowledge-guide-card" href="./gcn-rdna.html"><span>AMD</span><strong>GCN / RDNA 2</strong><p>Wave、CU/WGP、LDS、Infinity Cache 与控制台边界。</p></a>
-          <a class="knowledge-guide-card" href="./modern-architectures.html"><span>跨厂商</span><strong>现代 GPU 架构</strong><p>NVIDIA、AMD、Intel、Apple 的能力映射与可移植策略。</p></a>
-          <a class="knowledge-guide-card" href="./nanite-gpu-workflow.html"><span>UE 5.5.4</span><strong>Nanite GPU 工作流</strong><p>Cluster、Hierarchy、Page、Culling、Raster 与 VisBuffer。</p></a>
+
+        <div class="guide-layers">
+          <div class="guide-layer">
+            <div class="guide-layer-head"><span class="layer-badge" data-layer="L1">L1</span><div><h3>应用与工作负载</h3><p>把具体任务映射到硬件能力：渲染、AI、数值与 Nanite。</p></div></div>
+            <div class="knowledge-guide-grid">
+              <a class="knowledge-guide-card" href="./graphics-raytracing.html"><span>图形</span><strong>图形流水线与光追</strong><p>Quad、Early-Z、输出合并、BLAS/TLAS 与 DXR 发散。</p></a>
+              <a class="knowledge-guide-card" href="./ai-kernels.html"><span>AI</span><strong>AI Kernel、精度与量化</strong><p>GEMM、Attention、KV Cache、训练内存和低精度验证。</p></a>
+              <a class="knowledge-guide-card" href="./precision-formats.html"><span>数值</span><strong>数值格式与精度</strong><p>FP32→FP4、INT8→INT4、NF4 的位分布、范围与架构支持。</p></a>
+              <a class="knowledge-guide-card" href="./nanite-gpu-workflow.html"><span>UE 5.5.4</span><strong>Nanite GPU 工作流</strong><p>Cluster、Hierarchy、Page、Culling、Raster 与 VisBuffer。</p></a>
+            </div>
+          </div>
+
+          <div class="guide-layer">
+            <div class="guide-layer-head"><span class="layer-badge" data-layer="L2">L2</span><div><h3>编程模型与同步</h3><p>软件线程如何映射到硬件调度，以及同步与内存模型语义。</p></div></div>
+            <div class="knowledge-guide-grid">
+              <a class="knowledge-guide-card" href="./thread-architecture.html"><span>执行</span><strong>线程与 Occupancy</strong><p>ThreadGroup、Warp/Wave、发散、驻留与资源约束。</p></a>
+              <a class="knowledge-guide-card" href="./memory-model.html"><span>正确性</span><strong>同步、内存模型与虚拟内存</strong><p>Barrier、可见性、作用域、分页、迁移与驻留。</p></a>
+            </div>
+          </div>
+
+          <div class="guide-layer">
+            <div class="guide-layer-head"><span class="layer-badge" data-layer="L3">L3</span><div><h3>编译栈与性能方法</h3><p>DXIL/PTX/SPIR-V、Profiler 与可证伪实验。</p></div></div>
+            <div class="knowledge-guide-grid">
+              <a class="knowledge-guide-card" href="./compiler-profiling.html"><span>方法</span><strong>编译栈与性能实验</strong><p>DXIL/PTX/SPIR-V、目标 ISA、Profiler 与回归协议。</p></a>
+            </div>
+          </div>
+
+          <div class="guide-layer">
+            <div class="guide-layer-head"><span class="layer-badge" data-layer="L4">L4</span><div><h3>执行组织与跨厂商</h3><p>SM / CU / Xe-core 与跨厂商执行单元。</p></div></div>
+            <div class="knowledge-guide-grid">
+              <a class="knowledge-guide-card" href="./gcn-rdna.html"><span>AMD</span><strong>GCN / RDNA 2</strong><p>Wave、CU/WGP、LDS、Infinity Cache 与控制台边界。</p></a>
+              <a class="knowledge-guide-card" href="./modern-architectures.html"><span>跨厂商</span><strong>现代 GPU 架构</strong><p>NVIDIA、AMD、Intel、Apple 的能力映射与可移植策略。</p></a>
+            </div>
+          </div>
+
+          <div class="guide-layer">
+            <div class="guide-layer-head"><span class="layer-badge" data-layer="L5">L5</span><div><h3>存储层级</h3><p>寄存器 → Shared → L1/L2 → VRAM 的容量、延迟与搬运。</p></div></div>
+            <div class="knowledge-guide-grid">
+              <a class="knowledge-guide-card" href="./register.html"><span>存储</span><strong>寄存器与 Spill</strong><p>目标 ISA、活跃区间、Local Memory 与可证伪优化。</p></a>
+              <a class="knowledge-guide-card" href="./shared-memory.html"><span>存储</span><strong>Shared Memory / LDS</strong><p>Bank、冲突、广播、Tiling 和容量对 Occupancy 的影响。</p></a>
+              <a class="knowledge-guide-card" href="./cache-l1l2.html"><span>存储</span><strong>L1 / L2 Cache</strong><p>合并访问、sector、缓存提示与跨代边界。</p></a>
+              <a class="knowledge-guide-card" href="./vram-bandwidth.html"><span>存储</span><strong>VRAM 与带宽</strong><p>GDDR/HBM、实际流量、压缩、模型与纹理内存账本。</p></a>
+            </div>
+          </div>
+
+          <div class="guide-layer">
+            <div class="guide-layer-head"><span class="layer-badge" data-layer="L6">L6</span><div><h3>系统与互连</h3><p>把 GPU 放回系统里看：主机、互连与多 GPU。</p></div></div>
+            <div class="knowledge-guide-grid">
+              <a class="knowledge-guide-card" href="./host-network.html"><span>系统</span><strong>主机与多 GPU 互连</strong><p>PCIe、NVLink/NVSwitch、C2C、RDMA 与 Collective。</p></a>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -1926,7 +2094,7 @@
       <div class="shell section">
         <div class="section-head">
           <div>
-            <p class="eyebrow">12 · Evidence ledger</p>
+            <p class="eyebrow">14 · Evidence ledger</p>
             <h2>依据与版本边界</h2>
             <p class="lede">全站于 2026-08-13 进行技术复核。厂商性能倍数受具体产品、软件版本和基准条件限制，因此正文优先保留架构事实，不把营销倍数当普遍规律。</p>
           </div>
@@ -1981,13 +2149,12 @@
           <p><strong>阅读边界：</strong>本页描述的是跨架构稳定的心智模型。SM 数量、每 SM ALU 数、缓存容量、共享内存、支持精度、Wave/Sub-group 宽度、光追能力和互连带宽，必须继续查具体芯片与 API Capability。厂商白皮书中的“完整芯片”也可能不同于实际销售 SKU 的启用单元数。</p>
         </div>
       </div>
-    </section>
-  </main>
+    </section></main>
 
   <footer>
     <div class="shell">
       <p>GPU 架构知识地图 · 内容版本 2.0.0 · 技术复核 2026-08-13</p>
-      <p><a href="#map">回到总地图</a> · <a href="./thread-architecture.html">打开线程架构手册</a></p>
+      <p><a href="#layers">回到总地图</a> · <a href="#map">端到端路径</a> · <a href="./thread-architecture.html">打开线程架构手册</a></p>
     </div>
   </footer>
 
