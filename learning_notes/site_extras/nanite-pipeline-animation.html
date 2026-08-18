@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Nanite 管线交互式动画 · Nanite Learning Notes</title>
+<style>
+:root {
+  --ink:#17242b; --muted:#5c6b73; --line:#d8e0e3; --paper:#f7f9f8; --white:#fff;
+  --teal:#087f7b; --teal-dark:#06645f; --teal-soft:#e5f4f1;
+  --amber:#b96f00; --amber-soft:#fff2d7;
+  --coral:#b7433d; --coral-soft:#fdecea;
+  --blue:#315fa8; --blue-soft:#eaf0fa;
+  --green:#477b3b; --green-soft:#edf5e9;
+  --violet:#71558f; --violet-soft:#f2edf7;
+  --radius:8px; --shadow:0 8px 28px rgba(23,36,43,.08);
+  --stage-bg:#0d1b20;
+  --stage-line:#24434b;
+  --stage-ink:#e6f4f1;
+  --stage-muted:#8fb0ae;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;color:var(--ink);background:var(--paper);font-family:Inter,ui-sans-serif,system-ui,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;line-height:1.65}
+a{color:var(--blue)}
+code{padding:.12rem .34rem;border:1px solid #dbe3e5;border-radius:4px;background:#f0f4f4;font-family:"SFMono-Regular",Consolas,"Courier New",monospace;font-size:.88em}
+.topbar{position:sticky;top:0;z-index:90;border-bottom:1px solid var(--line);background:rgba(255,255,255,.96);backdrop-filter:blur(12px)}
+.topbar-inner{display:flex;align-items:center;gap:20px;max-width:1360px;min-height:64px;margin:0 auto;padding:8px 24px}
+.brand{display:flex;flex-direction:column;text-decoration:none;color:var(--ink)}
+.brand strong{font-size:.98rem;color:var(--teal)}
+.brand span{font-size:.72rem;color:var(--muted)}
+.nav{display:flex;flex:1 1 auto;gap:4px;overflow-x:auto;scrollbar-width:none}
+.nav::-webkit-scrollbar{display:none}
+.nav a{flex:0 0 auto;padding:6px 10px;border-radius:6px;color:#3f5058;font-size:.8rem;font-weight:650;text-decoration:none;white-space:nowrap}
+.nav a:hover,.nav a.active{color:var(--teal);background:var(--teal-soft)}
+.wrap{max-width:1360px;margin:0 auto;padding:0 24px 80px}
+.hero{background:linear-gradient(180deg,#0a1a1e 0%,#0f2a2e 45%,#084642 100%);color:#e6f4f1;padding:44px 24px 40px;text-align:center}
+.hero h1{margin:0 0 12px;font-size:clamp(1.8rem,4.5vw,2.8rem);line-height:1.12;color:#fff}
+.hero p{max-width:820px;margin:0 auto 20px;color:#a8d8d2;font-size:1.02rem;line-height:1.7}
+.hero .hero-tags{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.hero .hero-tag{padding:6px 14px;border:1px solid rgba(8,127,123,.55);border-radius:6px;background:rgba(8,127,123,.18);color:#7fd4cd;font-size:.8rem;font-weight:700}
+.controls{position:sticky;top:64px;z-index:80;background:rgba(255,255,255,.97);border-bottom:1px solid var(--line);backdrop-filter:blur(12px)}
+.controls-inner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1360px;margin:0 auto;padding:12px 24px}
+.ctrl-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;height:40px;padding:0 14px;border:1px solid #b9c8cd;border-radius:8px;background:var(--white);color:var(--ink);font-size:.85rem;font-weight:700;cursor:pointer;transition:all .15s}
+.ctrl-btn:hover{border-color:var(--teal);color:var(--teal)}
+.ctrl-btn.primary{background:var(--teal);border-color:var(--teal);color:#fff}
+.ctrl-btn.primary:hover{background:var(--teal-dark)}
+.ctrl-btn.icon{font-size:1rem}
+.ctrl-group{display:flex;gap:6px;align-items:center}
+.ctrl-divider{width:1px;height:26px;background:var(--line)}
+.speed-seg{display:inline-flex;border:1px solid #b9c8cd;border-radius:8px;overflow:hidden}
+.speed-seg button{border:0;background:var(--white);color:#4a5a62;padding:0 12px;height:38px;font-size:.8rem;font-weight:700;cursor:pointer}
+.speed-seg button.active{background:var(--teal);color:#fff}
+.loop-toggle{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;color:#4a5a62;font-weight:650;cursor:pointer;user-select:none}
+.loop-toggle input{accent-color:var(--teal);width:16px;height:16px;cursor:pointer}
+.stage-wrap{margin:28px 0 0;border:1px solid var(--stage-line);border-radius:14px;background:var(--stage-bg);box-shadow:0 20px 60px rgba(10,26,30,.35);overflow:hidden}
+.stage-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px;border-bottom:1px solid var(--stage-line);color:var(--stage-ink)}
+.stage-head .st-title{font-size:.9rem;font-weight:750}
+.stage-head .st-title small{color:var(--stage-muted);font-weight:500;margin-left:6px}
+.stage-head .st-hint{font-size:.74rem;color:var(--stage-muted)}
+.stage{position:relative;padding:36px 16px 30px;overflow:hidden}
+.nodes{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px;align-items:stretch}
+.node{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 8px 12px;border:1px solid var(--stage-line);border-radius:10px;background:rgba(255,255,255,.03);color:var(--stage-ink);cursor:pointer;transition:transform .18s ease,border-color .18s ease,background .18s ease;text-align:center}
+.node:hover{transform:translateY(-2px);border-color:var(--stage-muted)}
+.node .n-ico{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:.8rem;font-weight:800;color:#fff}
+.node .n-name{font-size:.82rem;font-weight:750;line-height:1.25}
+.node .n-sub{font-size:.66rem;color:var(--stage-muted);line-height:1.3}
+.node .n-kind{position:absolute;top:8px;right:8px;font-size:.56rem;font-weight:800;letter-spacing:.03em;padding:1px 6px;border-radius:4px}
+.node[data-kind="compute"] .n-kind{background:var(--blue);color:#fff}
+.node[data-kind="graphics"] .n-kind{background:var(--coral);color:#fff}
+.node[data-kind="data"] .n-kind{background:#5c6b73;color:#fff}
+.node[data-kind="output"] .n-kind{background:var(--green);color:#fff}
+.node.active{border-color:#f0f6ff;background:rgba(255,255,255,.09);box-shadow:0 0 0 2px rgba(125,211,252,.6),0 0 30px rgba(56,189,248,.35);transform:translateY(-2px) scale(1.03)}
+.node.passed{border-color:rgba(127,212,205,.45)}
+.node .n-progress{position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:0 0 9px 9px;overflow:hidden;background:rgba(255,255,255,.08)}
+.node .n-progress > span{display:block;height:100%;width:0;background:linear-gradient(90deg,#7fd4cd,#38bdf8)}
+.packet{position:absolute;z-index:20;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#fff;pointer-events:none;box-shadow:0 0 0 0 rgba(125,211,252,.7),0 0 18px 6px rgba(56,189,248,.75);animation:packet-pulse 1.2s ease-out infinite}
+@keyframes packet-pulse{0%{box-shadow:0 0 0 0 rgba(125,211,252,.7),0 0 18px 6px rgba(56,189,248,.75)}70%{box-shadow:0 0 0 14px rgba(125,211,252,0),0 0 24px 10px rgba(56,189,248,.55)}100%{box-shadow:0 0 0 0 rgba(125,211,252,0),0 0 18px 6px rgba(56,189,248,.75)}}
+.packet-label{position:absolute;z-index:21;transform:translate(-50%,-100%);margin-top:-14px;padding:4px 10px;border-radius:6px;background:rgba(8,15,18,.92);border:1px solid #24434b;color:#a8d8d2;font-size:.7rem;font-weight:650;white-space:nowrap;pointer-events:none}
+.packet-label b{color:#7fd4cd}
+.detail{margin-top:20px;border:1px solid var(--line);border-radius:12px;background:var(--white);box-shadow:var(--shadow);overflow:hidden}
+.detail-head{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);background:#fafcfc}
+.detail-head .d-ico{width:38px;height:38px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.85rem;color:#fff}
+.detail-head h2{margin:0;font-size:1.05rem;flex:1}
+.detail-head .d-kind{padding:3px 10px;border-radius:5px;font-size:.72rem;font-weight:750;color:#fff}
+.detail-body{display:grid;grid-template-columns:1.15fr 1fr;gap:0}
+@media(max-width:900px){.detail-body{grid-template-columns:1fr}}
+.detail-col{padding:18px 20px}
+.detail-col + .detail-col{border-left:1px solid var(--line)}
+@media(max-width:900px){.detail-col + .detail-col{border-left:0;border-top:1px solid var(--line)}}
+.detail-col h3{margin:0 0 10px;font-size:.8rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.io-row{display:flex;align-items:baseline;gap:8px;margin-bottom:7px;font-size:.86rem}
+.io-tag{flex:0 0 auto;padding:1px 7px;border-radius:4px;font-size:.68rem;font-weight:800;color:#fff}
+.io-tag.in{background:var(--blue)}
+.io-tag.out{background:var(--green)}
+.io-tag.rw{background:var(--amber)}
+.io-code{font-family:Consolas,monospace;font-size:.82rem;color:var(--ink)}
+.io-desc{color:var(--muted);font-size:.78rem}
+.detail-desc{margin:0 0 14px;color:#3f5058;font-size:.92rem;line-height:1.7}
+.detail-desc b{color:var(--teal-dark)}
+.cmd-box{margin-top:4px;padding:10px 14px;border-radius:8px;background:#0f1e24;color:#e6edf0;font-family:Consolas,monospace;font-size:.8rem;overflow-x:auto;white-space:nowrap}
+.flow-table{margin-top:24px;border:1px solid var(--line);border-radius:12px;background:var(--white);box-shadow:var(--shadow);overflow:hidden}
+.flow-table table{width:100%;border-collapse:collapse;font-size:.84rem}
+.flow-table th,.flow-table td{padding:10px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.flow-table th{background:#eef5f3;color:var(--teal-dark);font-weight:750;font-size:.8rem}
+.flow-table tr:last-child td{border-bottom:0}
+.flow-table tr.hl-row td{background:#eaf6f4}
+.script-box{margin-top:24px;padding:18px 22px;border-left:4px solid var(--teal);background:var(--teal-soft);border-radius:0 10px 10px 0}
+.script-box h3{margin:0 0 8px;font-size:.9rem;color:var(--teal-dark)}
+.script-box p{margin:0;color:#2a3a42;font-size:.9rem;line-height:1.75}
+.footer{margin-top:36px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:.82rem;text-align:center}
+.footer a{color:var(--teal);text-decoration:none}
+@media(max-width:1100px){.nodes{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:640px){.nodes{grid-template-columns:repeat(2,minmax(0,1fr))}.controls-inner{gap:8px}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <strong>Nanite Learning Notes</strong>
+      <span>管线交互式动画</span>
+    </a>
+    <nav class="nav">
+      <a href="index.html">总目录</a>
+      <a href="readme.html">README</a>
+      <a href="learning-state.html">进度</a>
+      <a href="content-scope.html">证据规则</a>
+      <a href="ai-context-card.html">AI 卡</a>
+      <a href="hierarchy-memory-layout.html">内存布局</a>
+      <a href="aos-vs-soa.html">AoS vs SoA</a>
+      <a href="dx12-nanite-framework.html">DX12 框架</a>
+      <a href="nanite-architecture-overview.html">架构总览</a>
+      <a href="nanite-pipeline-animation.html" class="active">管线动画</a>
+      <a href="index.html#stages">阶段 0–10</a>
+    </nav>
+  </div>
+</div>
+
+<section class="hero">
+  <h1>Nanite GPU-Driven 管线 · 交互式动画</h1>
+  <p>按帧观看数据如何流经 6 个 Pass：从离线数据与清屏开始，经过层级剔除、Cluster 筛选、硬件光栅，最终把可见性结果画到屏幕。点播放或手动单步，观察每个 Pass 的输入、输出与命令形态。</p>
+  <div class="hero-tags">
+    <span class="hero-tag">GPU-Driven Pipeline</span>
+    <span class="hero-tag">Compute / Graphics</span>
+    <span class="hero-tag">VisBuffer64</span>
+    <span class="hero-tag">ExecuteIndirect</span>
+    <span class="hero-tag">038 项目事实</span>
+  </div>
+</section>
+
+<div class="controls">
+  <div class="controls-inner">
+    <div class="ctrl-group">
+      <button class="ctrl-btn icon" id="btn-stepback" title="上一步 (←)">⏮</button>
+      <button class="ctrl-btn primary" id="btn-play" title="播放/暂停 (空格)">▶ 播放</button>
+      <button class="ctrl-btn icon" id="btn-stepfwd" title="下一步 (→)">⏭</button>
+      <button class="ctrl-btn icon" id="btn-reset" title="重置">↺</button>
+    </div>
+    <div class="ctrl-divider"></div>
+    <div class="ctrl-group">
+      <span style="font-size:.78rem;color:#4a5a62;font-weight:700">速度</span>
+      <div class="speed-seg" id="speed-seg">
+        <button data-speed="0.5">0.5×</button>
+        <button data-speed="1" class="active">1×</button>
+        <button data-speed="2">2×</button>
+      </div>
+    </div>
+    <div class="ctrl-divider"></div>
+    <label class="loop-toggle"><input type="checkbox" id="loop" checked> 循环播放</label>
+    <div style="flex:1"></div>
+    <div style="font-size:.78rem;color:#4a5a62;font-weight:700" id="step-indicator">步骤 1 / 8</div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="stage-wrap">
+    <div class="stage-head">
+      <div class="st-title">每帧渲染管线<small>点击节点或拖动下方进度条跳转</small></div>
+      <div class="st-hint">← 数据包沿管线流动，途经 Pass 高亮 →</div>
+    </div>
+    <div class="stage" id="stage">
+      <div class="nodes" id="nodes"></div>
+      <div class="packet" id="packet" style="opacity:0"></div>
+      <div class="packet-label" id="packet-label" style="opacity:0"></div>
+    </div>
+    <input type="range" id="scrub" min="0" max="700" value="0" step="1" style="display:block;width:100%;margin:0;height:22px;accent-color:#38bdf8;cursor:pointer;background:transparent">
+  </div>
+
+  <div class="detail" id="detail"></div>
+  <div class="flow-table" id="flow-table"></div>
+  <div class="script-box" id="script-box"></div>
+
+  <div class="footer">
+    <p>本页展示 038 项目的实际 Pass 链路与资源契约，属于「038 项目事实」；完整 UE Nanite 的 SW 光栅、HZB、Residency 等在此工程中未实现，详见 <a href="content-scope.html">CONTENT_SCOPE</a>。</p>
+    <p><a href="index.html">← 返回总目录</a></p>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var PIPELINE = [
+    { id: "offline", name: "离线数据", sub: "bvh + nanitemesh", kind: "data", icon: "📦", color: "#5c6b73",
+      detail: {
+        headline: "离线构建产出（每帧之前已就绪）",
+        desc: "离线导出器把高模切分为 <b>Cluster</b>，构建 <b>Hierarchy（BVH）</b> 并回填叶子引用，写出 <code>mitsuba.bvh</code> 与 <code>mitsuba.nanitemesh</code>，启动时一次性上传为 GPU Buffer。",
+        cmd: "LoadFileContent → UploadDataToGPUBuffer → HierarchyBuffer / ClusterPageData",
+        inputs: [],
+        outputs: [
+          { code: "Nanite.HierarchyBuffer", tag: "out", desc: "4 MB DEFAULT Buffer，来自 mitsuba.bvh" },
+          { code: "Nanite.ClusterPageData", tag: "out", desc: "4 MB DEFAULT Buffer，来自 mitsuba.nanitemesh" }
+        ]
+      }
+    },
+    { id: "rasterclear", name: "RasterClear", sub: "清空 VisBuffer 与工作队列", kind: "compute", icon: "🧹", color: "#315fa8",
+      detail: {
+        headline: "清空可见性缓冲与工作队列",
+        desc: "每个 Pass 开始前先复位状态：把 <b>VisBuffer64</b> 清成无效值，把 <b>QueueState</b> 与 <b>WorkArgs</b> 计数归零，为后续 GPU-driven 遍历铺路。",
+        cmd: "RasterClear.hlsl · MainCS · cs_6_0 · Dispatch(175, 60, 1)",
+        inputs: [],
+        outputs: [
+          { code: "u0 = VisBuffer64", tag: "rw", desc: "R32G32_UINT 纹理，清成无效值" },
+          { code: "u1 = QueueState", tag: "rw", desc: "8 B 计数/写偏移清零" },
+          { code: "u2/u3 = WorkArgs", tag: "rw", desc: "遍历入口与空 Draw Args 初始化" }
+        ]
+      }
+    },
+    { id: "nodecull", name: "NodeAndClusterCull", sub: "分层遍历 Hierarchy", kind: "compute", icon: "🌳", color: "#087f7b",
+      detail: {
+        headline: "分层遍历 Hierarchy，生成候选 Cluster 地址",
+        desc: "从根开始逐层遍历 <b>HierarchyBuffer</b>，做 LOD 误差判断；遇到叶子 child 就把 <code>ChildStartReference</code> 拆成 <code>(pageIndex, clusterIndex)</code>，按 <code>NumChildren</code> 展开成连续候选。",
+        cmd: "NodeAndClusterCull.hlsl · MainCS · cs_6_0 · Dispatch（每层一次）",
+        inputs: [
+          { code: "t0 = HierarchyBuffer", tag: "in", desc: "BVH 决策目录" },
+          { code: "t1 = CurrentArgs", tag: "in", desc: "当前层 offset/count（WorkArgs）" }
+        ],
+        outputs: [
+          { code: "u0 = NextArgs", tag: "out", desc: "下一层 offset/count" },
+          { code: "u2 = Batches", tag: "out", desc: "候选 uint2(pageIndex, clusterIndex)" }
+        ]
+      }
+    },
+    { id: "clustercull", name: "ClusterCull", sub: "LOD 阈值筛选 Cluster", kind: "compute", icon: "🎯", color: "#b96f00",
+      detail: {
+        headline: "按 LOD Error 阈值过滤候选 Cluster",
+        desc: "读取候选地址，通过 <code>GetClusterinfo</code> 取 <b>ClusterPageData</b> 中的 Bounds / LODError / EdgeLength，仅保留通过当前 LOD 阈值的 Cluster，写入可见列表。",
+        cmd: "ClusterCull.hlsl · MainCS · cs_6_0 · Dispatch(1, 1, 1)",
+        inputs: [
+          { code: "t0 = Batches", tag: "in", desc: "候选 Cluster 地址列表" },
+          { code: "t1 = ClusterPageData", tag: "in", desc: "Cluster 元数据" }
+        ],
+        outputs: [
+          { code: "u2 = VisibleClustersSWHW", tag: "out", desc: "通过阈值的 Cluster 地址" },
+          { code: "u0 = WorkArgs", tag: "rw", desc: "InstanceCount = 可见 Cluster 数" }
+        ]
+      }
+    },
+    { id: "hwraster", name: "HWRasterize", sub: "ExecuteIndirect 硬件光栅", kind: "graphics", icon: "🖥", color: "#b7433d",
+      detail: {
+        headline: "硬件光栅化可见 Cluster，写 VisBuffer64",
+        desc: "通过 <b>ExecuteIndirect</b> 读取 GPU 生成的 <code>D3D12_DRAW_ARGUMENTS</code>；VS 按 cluster id 从 <b>ClusterPageData</b> 拉取索引与顶点，光栅化后把 <code>(page, cluster)</code> 与深度写入 <b>VisBuffer64</b>。",
+        cmd: "HWRasterize.hlsl · MainVS/MainPS · vs_6_6/ps_6_6 · ExecuteIndirect",
+        inputs: [
+          { code: "t0 = ClusterPageData", tag: "in", desc: "索引 / 顶点位置" },
+          { code: "t1 = VisibleClustersSWHW", tag: "in", desc: "可见 Cluster 地址" }
+        ],
+        outputs: [
+          { code: "u0 = VisBuffer64", tag: "out", desc: "R32G32_UINT：高 32 位深度，低 32 位 page/cluster" }
+        ]
+      }
+    },
+    { id: "visualize", name: "Visualization", sub: "VisBuffer → 调试颜色", kind: "compute", icon: "🎨", color: "#71558f",
+      detail: {
+        headline: "把可见性缓冲转成调试颜色",
+        desc: "读取 <b>VisBuffer64</b>，按 page/cluster 生成调试颜色写入 <b>VisualizeBuffer</b>，方便在屏幕上观察可见性结果。",
+        cmd: "Visualization.hlsl · MainCS · cs_6_0 · Dispatch(175, 60, 1)",
+        inputs: [ { code: "t0 = VisBuffer64", tag: "in", desc: "可见性缓冲" } ],
+        outputs: [ { code: "u0 = VisualizeBuffer", tag: "out", desc: "1399×479 R32G32B32A32_FLOAT" } ]
+      }
+    },
+    { id: "swapchain", name: "SwapChain", sub: "全屏三角形 Present", kind: "graphics", icon: "🖼", color: "#477b3b",
+      detail: {
+        headline: "全屏三角形输出并 Present",
+        desc: "用覆盖屏幕的超大全屏三角形采样 <b>VisualizeBuffer</b>，把结果写入 SwapChain RTV，最后 Present 到窗口。",
+        cmd: "SwapChainPresent.hlsl · MainVS/MainPS · DrawInstanced(3,1,0,0)",
+        inputs: [
+          { code: "t0 = VisualizeBuffer", tag: "in", desc: "调试颜色图" },
+          { code: "s0 = LinearClamp", tag: "in", desc: "采样器" }
+        ],
+        outputs: [ { code: "Back Buffer", tag: "out", desc: "RENDER_TARGET → PRESENT" } ]
+      }
+    },
+    { id: "present", name: "屏幕", sub: "最终可见结果", kind: "output", icon: "✅", color: "#477b3b",
+      detail: {
+        headline: "完成一帧",
+        desc: "本帧结束。CPU 会等待 fence 后再录制下一帧。038 工程为教学清晰起见，每个 Pass 都单独提交并等待，生产引擎会批量录制以减少 CPU/GPU 串行等待。",
+        cmd: "Present → 下一帧",
+        inputs: [],
+        outputs: []
+      }
+    }
+  ];
+
+  var EDGE_LABELS = [
+    "已就绪：<b>HierarchyBuffer</b> + <b>ClusterPageData</b>",
+    "清空后：<b>VisBuffer64</b> / <b>WorkArgs</b>",
+    "候选：<b>Batches</b> (page, cluster)",
+    "可见：<b>VisibleClustersSWHW</b>",
+    "可见性：<b>VisBuffer64</b>",
+    "颜色：<b>VisualizeBuffer</b>",
+    "<b>Present</b> → 屏幕"
+  ];
+
+  var N = PIPELINE.length;
+  var SEGS = N - 1;
+  var DUR = 2.4;
+  var speed = 1;
+  var playing = false;
+  var loop = true;
+  var t = 0;
+  var rafId = null;
+  var lastTs = null;
+
+  var stageEl = document.getElementById("stage");
+  var nodesEl = document.getElementById("nodes");
+  var packetEl = document.getElementById("packet");
+  var packetLabelEl = document.getElementById("packet-label");
+  var detailEl = document.getElementById("detail");
+  var flowEl = document.getElementById("flow-table");
+  var scriptEl = document.getElementById("script-box");
+  var scrubEl = document.getElementById("scrub");
+  var playBtn = document.getElementById("btn-play");
+  var stepIndEl = document.getElementById("step-indicator");
+  var nodeEls = [];
+  var nodeCenters = [];
+
+  function buildNodes() {
+    var html = "";
+    PIPELINE.forEach(function (p, i) {
+      var kindLabel = { compute: "CS", graphics: "GFX", data: "DATA", output: "OUT" }[p.kind] || "";
+      html +=
+        '<div class="node" data-kind="' + p.kind + '" data-idx="' + i + '">' +
+          '<span class="n-kind">' + kindLabel + '</span>' +
+          '<span class="n-ico" style="background:' + p.color + '">' + p.icon + '</span>' +
+          '<span class="n-name">' + p.name + '</span>' +
+          '<span class="n-sub">' + p.sub + '</span>' +
+          '<span class="n-progress"><span></span></span>' +
+        '</div>';
+    });
+    nodesEl.innerHTML = html;
+    nodeEls = Array.prototype.slice.call(nodesEl.querySelectorAll(".node"));
+    nodeEls.forEach(function (el) {
+      el.addEventListener("click", function () {
+        jumpTo(parseInt(el.getAttribute("data-idx"), 10));
+      });
+    });
+  }
+
+  function measure() {
+    nodeCenters = nodeEls.map(function (el) {
+      var r = el.getBoundingClientRect();
+      var sr = stageEl.getBoundingClientRect();
+      return r.left - sr.left + r.width / 2;
+    });
+    placePacket();
+  }
+
+  function renderNodes() {
+    var cur = Math.floor(t);
+    var seg = t - cur;
+    nodeEls.forEach(function (el, i) {
+      el.classList.toggle("active", i === cur);
+      el.classList.toggle("passed", i < cur);
+      var bar = el.querySelector(".n-progress span");
+      if (bar) {
+        if (i === cur) { bar.style.width = Math.round(seg * 100) + "%"; }
+        else if (i < cur) { bar.style.width = "100%"; }
+        else { bar.style.width = "0%"; }
+      }
+    });
+  }
+
+  function placePacket() {
+    if (!nodeCenters.length) return;
+    var cur = Math.min(SEGS, Math.floor(t));
+    var seg = Math.min(1, t - Math.floor(t));
+    var a = nodeCenters[cur];
+    var b = nodeCenters[Math.min(SEGS, cur + 1)];
+    var x = a + (b - a) * easeInOut(seg);
+    var nodeRect = nodeEls[cur].getBoundingClientRect();
+    var stageRect = stageEl.getBoundingClientRect();
+    var y = nodeRect.top - stageRect.top + nodeRect.height * 0.28;
+    packetEl.style.left = x + "px";
+    packetEl.style.top = y + "px";
+    packetEl.style.opacity = "1";
+    packetLabelEl.style.left = x + "px";
+    packetLabelEl.style.top = (y - 6) + "px";
+    packetLabelEl.innerHTML = EDGE_LABELS[cur] || "";
+    packetLabelEl.style.opacity = "1";
+  }
+
+  function easeInOut(x) { return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; }
+
+  function renderDetail(idx) {
+    var p = PIPELINE[idx];
+    var kindLabel = { compute: "Compute", graphics: "Graphics", data: "数据", output: "输出" }[p.kind];
+    function ioBlock(tag, code, desc) {
+      var cls = tag === "in" ? "in" : (tag === "out" ? "out" : "rw");
+      return '<div class="io-row"><span class="io-tag ' + cls + '">' +
+        (tag === "in" ? "IN" : (tag === "out" ? "OUT" : "R/W")) +
+        '</span><code class="io-code">' + code + '</code><span class="io-desc">' + desc + '</span></div>';
+    }
+    var ins = (p.detail.inputs || []).map(function (x) { return ioBlock("in", x.code, x.desc); }).join("");
+    var outs = (p.detail.outputs || []).map(function (x) { return ioBlock(x.tag, x.code, x.desc); }).join("");
+    if (!ins) ins = '<div style="color:var(--muted);font-size:.82rem">— 无（初始化/终点）</div>';
+    if (!outs) outs = '<div style="color:var(--muted);font-size:.82rem">— 无（终点）</div>';
+    detailEl.innerHTML =
+      '<div class="detail-head">' +
+        '<span class="d-ico" style="background:' + p.color + '">' + p.icon + '</span>' +
+        '<h2>' + p.name + '</h2>' +
+        '<span class="d-kind" style="background:' + p.color + '">' + kindLabel + '</span>' +
+      '</div>' +
+      '<div class="detail-body">' +
+        '<div class="detail-col">' +
+          '<h3>说明</h3>' +
+          '<p class="detail-desc">' + p.detail.desc + '</p>' +
+          '<h3>命令形态</h3>' +
+          '<div class="cmd-box">' + p.detail.cmd + '</div>' +
+        '</div>' +
+        '<div class="detail-col">' +
+          '<h3>输入</h3>' + ins +
+          '<h3 style="margin-top:14px">输出</h3>' + outs +
+        '</div>' +
+      '</div>';
+  }
+
+  function renderFlowTable() {
+    var rows = [
+      ["RasterClear", "Compute Dispatch", "VisBuffer64 / WorkArgs", "清空后的 VisBuffer64 / WorkArgs"],
+      ["NodeAndClusterCull", "Compute Dispatch", "HierarchyBuffer、queue/work args", "候选节点 / 候选 Cluster / indirect args"],
+      ["ClusterCull", "Compute Dispatch(1,1,1)", "候选 Cluster、ClusterPageData", "VisibleClustersSWHW 地址列表"],
+      ["HWRasterize", "Graphics ExecuteIndirect", "draw args、ClusterPageData、可见列表", "VisBuffer64"],
+      ["Visualization", "Compute Dispatch", "VisBuffer64", "VisualizeBuffer"],
+      ["SwapChain", "Graphics DrawInstanced", "VisualizeBuffer", "back buffer → Present"]
+    ];
+    var html = '<table><thead><tr><th style="width:20%">Pass</th><th style="width:22%">命令形态</th><th style="width:30%">主要输入</th><th>主要输出</th></tr></thead><tbody>';
+    rows.forEach(function (r, i) {
+      html += '<tr' + (i === Math.max(0, Math.floor(t) - 1) ? ' class="hl-row"' : '') + '>' +
+        '<td><b>' + r[0] + '</b></td><td><code>' + r[1] + '</code></td><td>' + r[2] + '</td><td>' + r[3] + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    flowEl.innerHTML = '<div style="padding:14px 20px;border-bottom:1px solid var(--line);font-weight:750;color:var(--ink)">Pass 数据流总表（当前 Pass 高亮）</div>' + html;
+  }
+
+  function renderScript() {
+    var s10 = "Nanite 运行时是一串 GPU Pass：CPU 录制清空、层级遍历、Cluster 筛选、光栅与解析命令；GPU 先用 Compute 处理 Hierarchy 和 Cluster 列表，再用 Graphics 把结果光栅化进 Visibility Buffer，Resource Barrier 保证读写顺序。";
+    var s1m = "当前 038 工程的主链路是：RasterClear 清空 VisBuffer64 与工作队列 → NodeAndClusterCull 分层遍历 Hierarchy 产出候选 Cluster → ClusterCull 按 LOD Error 阈值过滤 → HWRasterize 用 ExecuteIndirect 把可见 Cluster 光栅化写入 VisBuffer64 → Visualization 转成调试颜色 → SwapChain 用全屏三角形 Present。CPU 只准备常量并录制命令，GPU 端用 Compute 做剔除、Graphics 做光栅，体现了 GPU-driven 的核心闭环。";
+    scriptEl.innerHTML =
+      '<h3>面试表达（管线级）</h3>' +
+      '<p><b>10 秒版：</b>' + s10 + '</p>' +
+      '<p style="margin-top:8px"><b>1 分钟版：</b>' + s1m + '</p>';
+  }
+
+  function frame(ts) {
+    if (!playing) { rafId = null; return; }
+    if (lastTs === null) lastTs = ts;
+    var dt = (ts - lastTs) / 1000;
+    lastTs = ts;
+    t += (dt * speed) / DUR;
+    if (t >= SEGS) {
+      if (loop) { t = t - SEGS; }
+      else { t = SEGS; pause(); }
+    }
+    syncFromT();
+    rafId = requestAnimationFrame(frame);
+  }
+
+  function syncFromT() {
+    var cur = Math.min(SEGS, Math.floor(t));
+    renderNodes();
+    placePacket();
+    renderDetail(cur);
+    renderFlowTable();
+    renderScript();
+    scrubEl.value = String(Math.round(t * 100));
+    stepIndEl.textContent = "步骤 " + (cur + 1) + " / " + N;
+  }
+
+  function jumpTo(i) {
+    t = Math.max(0, Math.min(SEGS, i));
+    syncFromT();
+  }
+
+  function step(delta) {
+    t = Math.max(0, Math.min(SEGS, Math.floor(t) + delta));
+    syncFromT();
+  }
+
+  function play() {
+    playing = true;
+    playBtn.textContent = "⏸ 暂停";
+    lastTs = null;
+    if (rafId === null) rafId = requestAnimationFrame(frame);
+  }
+
+  function pause() {
+    playing = false;
+    playBtn.textContent = "▶ 播放";
+    if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+  }
+
+  function reset() {
+    pause();
+    t = 0;
+    syncFromT();
+  }
+
+  document.getElementById("btn-play").addEventListener("click", function () { playing ? pause() : play(); });
+  document.getElementById("btn-stepback").addEventListener("click", function () { step(-1); });
+  document.getElementById("btn-stepfwd").addEventListener("click", function () { step(1); });
+  document.getElementById("btn-reset").addEventListener("click", reset);
+
+  var speedBtns = document.querySelectorAll("#speed-seg button");
+  speedBtns.forEach(function (b) {
+    b.addEventListener("click", function () {
+      speedBtns.forEach(function (x) { x.classList.remove("active"); });
+      b.classList.add("active");
+      speed = parseFloat(b.getAttribute("data-speed"));
+    });
+  });
+
+  document.getElementById("loop").addEventListener("change", function (e) { loop = e.target.checked; });
+
+  scrubEl.addEventListener("input", function () {
+    t = parseFloat(scrubEl.value) / 100;
+    syncFromT();
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.code === "Space") { e.preventDefault(); playing ? pause() : play(); }
+    else if (e.code === "ArrowRight") { step(1); }
+    else if (e.code === "ArrowLeft") { step(-1); }
+  });
+
+  window.addEventListener("resize", measure);
+
+  function applyUrlParams() {
+    var qs = new URLSearchParams(window.location.search);
+    if (qs.has("step")) {
+      var s = parseInt(qs.get("step"), 10);
+      if (!isNaN(s)) { t = Math.max(0, Math.min(SEGS, s - 1)); }
+    }
+    if (qs.has("seg")) {
+      var seg = parseFloat(qs.get("seg"));
+      if (!isNaN(seg)) { t = Math.max(0, Math.min(SEGS, seg)); }
+    }
+    if (qs.get("autoplay") === "1") { play(); }
+  }
+
+  buildNodes();
+  measure();
+  applyUrlParams();
+  syncFromT();
+  // autoplay=0 时保持暂停（便于截图/调试）；默认自动播放
+  var qs0 = new URLSearchParams(window.location.search);
+  if (qs0.get("autoplay") !== "0") { play(); }
+})();
+</script>
+</body>
+</html>

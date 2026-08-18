@@ -92,6 +92,12 @@ EXTRA_PAGES = [
         "summary": "用缓存访问和 GPU 并行读取场景比较两种数据组织方式。",
         "status": "概念页已校准",
     },
+    {
+        "filename": "nanite-pipeline-animation.html",
+        "title": "Nanite 管线交互式动画",
+        "summary": "可播放 / 可单步的 GPU-driven 管线动画，随数据包流动观察每个 Pass 的输入、输出与命令形态。",
+        "status": "动画讲解已上线",
+    },
 ]
 
 # --------------------------------------------------------------------------- #
@@ -100,6 +106,7 @@ EXTRA_PAGES = [
 CATEGORY_ORDER = {
     "概览与协议": [
         "README.md",
+        "Nanite_Interview_Learning_Plan.md",
         "CONTENT_SCOPE.md",
         "AI_CONTEXT_CARD.md",
         "AI_LEARNING_PROTOCOL.md",
@@ -825,6 +832,7 @@ def build_nav_html(active_slug: str = "") -> str:
         ("aos-vs-soa.html", "AoS vs SoA"),
         ("dx12-nanite-framework.html", "DX12 框架"),
         ("nanite-architecture-overview.html", "架构总览"),
+        ("nanite-pipeline-animation.html", "管线动画"),
     ]
     for href, label in quick:
         items.append(f'<a href="{href}">{label}</a>')

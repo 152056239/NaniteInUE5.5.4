@@ -24,6 +24,7 @@
 <a href="aos-vs-soa.html">AoS vs SoA</a>
 <a href="dx12-nanite-framework.html">DX12 框架</a>
 <a href="nanite-architecture-overview.html">架构总览</a>
+<a href="nanite-pipeline-animation.html">管线动画</a>
 <a href="index.html#stages">阶段 0–10</a></nav>
       <button class="nav-toggle" aria-label="菜单">☰</button>
     </div>
@@ -349,7 +350,7 @@ GetClusterInfo(pageIndex, clusterIndex)
 
 <p>Cull 阶段可以使用 Bounds / Error，Raster 阶段使用 Index / Position。这体现了同一 Cluster header 同时服务“是否要画”和“如何画”。</p>
 <p>HWRasterize 的 C++ 侧创建只有一个 DRAW 参数的 Command Signature，<code>ByteStride = 16</code>；执行时：</p>
-<div class="codehilite"><pre><span></span><code><span class="n">ExecuteIndirect</span><span class="p">(</span><span class="n">commandSignature</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">drawArgs</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="k">nullptr</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+<div class="codehilite"><pre><span></span><code><span class="n">ExecuteIndirect</span><span class="p">(</span><span class="n">commandSignature</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">drawArgs</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nb">nullptr</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
 </code></pre></div>
 
 <p>也就是说只执行一个 <code>D3D12_DRAW_ARGUMENTS</code>，由它的 <code>InstanceCount</code> 批量驱动可见 Cluster。</p>

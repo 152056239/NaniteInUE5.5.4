@@ -15,6 +15,7 @@ EXTRA_PAGES = {
     "nanite-architecture-overview.html",
     "hierarchy-memory-layout.html",
     "aos-vs-soa.html",
+    "nanite-pipeline-animation.html",
 }
 
 

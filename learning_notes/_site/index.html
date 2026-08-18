@@ -24,6 +24,7 @@
 <a href="aos-vs-soa.html">AoS vs SoA</a>
 <a href="dx12-nanite-framework.html">DX12 框架</a>
 <a href="nanite-architecture-overview.html">架构总览</a>
+<a href="nanite-pipeline-animation.html">管线动画</a>
 <a href="index.html#stages">阶段 0–10</a></nav>
       <button class="nav-toggle" aria-label="菜单">☰</button>
     </div>
@@ -55,6 +56,15 @@
 
       <h3>Nanite Learning Notes</h3>
       <p>这个目录用于归档 Nanite 面试学习过程中的阶段讲解、项目映射、RenderDoc 证据和面试表达。内容明确区分“038 项目事实”“UE 5.5.4 对照”和“通用概念”；判定规则见 CONTENTSCOPE.md。</p>
+      <div class="card-foot">
+        <span class="mini-badge info">笔记</span>
+      </div>
+    </a>
+
+    <a class="card" href="nanite-interview-learning-plan.html">
+
+      <h3>Nanite DX12 Project Learning Plan for Interview-Oriented Mastery</h3>
+      <p>本计划的目标不是做短期面试突击，也不是工作级完整复刻 UE5 Nanite 源码，而是在面试边界内系统掌握 Nanite 核心框架。</p>
       <div class="card-foot">
         <span class="mini-badge info">笔记</span>
       </div>
@@ -143,6 +153,15 @@
       <p>用缓存访问和 GPU 并行读取场景比较两种数据组织方式。</p>
       <div class="card-foot">
         <span class="mini-badge info">概念页已校准</span>
+      </div>
+    </a>
+
+    <a class="card" href="nanite-pipeline-animation.html">
+      <div class="card-stage">专题图解</div>
+      <h3>Nanite 管线交互式动画</h3>
+      <p>可播放 / 可单步的 GPU-driven 管线动画，随数据包流动观察每个 Pass 的输入、输出与命令形态。</p>
+      <div class="card-foot">
+        <span class="mini-badge info">动画讲解已上线</span>
       </div>
     </a>
       </div>
@@ -256,7 +275,7 @@
   </main>
 
   <footer class="index-foot">
-    <p>共 20 篇内容 · 由 <code>build_site.py</code> 从 <code>*.md</code> 与 <code>site_extras/*.html</code> 生成 · 修改源码后重跑构建与检查。</p>
+    <p>共 22 篇内容 · 由 <code>build_site.py</code> 从 <code>*.md</code> 与 <code>site_extras/*.html</code> 生成 · 修改源码后重跑构建与检查。</p>
   </footer>
 
   <script src="assets/nav.js"></script>
